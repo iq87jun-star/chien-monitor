@@ -17,12 +17,13 @@
   4. 成行で購入(/trading/buy)。1 秒に 1 回。_diag/live_state.json で同じ日・同じ脚の二重発注を防ぐ。
   5. 記録: out/live_<口座>_<日付>.jsonl、out/live_entries_<口座>.csv(date,strategy_id,pair,direction,payout_actual,stake,trade_id,strike,note)。
      --settle で /history/trades を引いて out/live_trades_<口座>.csv に結果(income 等)を追記(週次突合用)。
+      v1.23(追補119): 実口座で買えた脚と同じ商品を、実口座の発注がすべて終わった後にお試し口座でも 1,000 円だけ買う(判定・建てレートの突き合わせ用)。to_config.json の "shadow_demo": false で止められる。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.22"
+VERSION = "1.23"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -408,6 +409,32 @@ def legs_for_slot(now_jst, window_min=5, ignore_holiday=False):
             if -180 <= d <= window_min * 60: out.append(dict(leg, _day=day))
     return out
 
+SHADOW_DEMO = True; SHADOW_STAKE = 1000   # v1.23(追補119): 実口座で買えた脚と同じ商品を、後からお試し口座でも 1,000 円だけ買う(判定レート・建てレートを実口座と突き合わせるため)
+def run_shadow(out_dir, log, now_jst, ids):
+    """実口座の発注がすべて終わった後に呼ぶ。失敗しても何もしない(実口座の発注には影響しない)。再試行なし・1 脚 1 回。"""
+    k = key_for("demo")
+    if not k or not key_matches_account("demo", k): return 0
+    legs = [l for l in legs_for_slot(now_jst) if l["id"] in (ids or ())]
+    if not legs: return 0
+    day = legs[0]["_day"]; diag = os.path.join(out_dir, "_diag"); sh_path = os.path.join(diag, "live_shadow.json")
+    try: done = json.load(open(os.path.join(diag, "live_state.json"), encoding="utf-8")).get(str(day), {})
+    except Exception: return 0
+    try: sh = json.load(open(sh_path, encoding="utf-8"))
+    except Exception: sh = {}
+    got = sh.get(str(day), {}); base, _ = HOSTS["demo"]; n = 0
+    hdr = ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"]
+    for l in legs:
+        rec = done.get(l["id"]) or {}
+        if l["id"] in got or not rec.get("stake") or not rec.get("exp") or not rec.get("contract"): continue
+        st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], SHADOW_STAKE), timeout=10); resp = resp or {}
+        d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
+        log.write("shadow", {"leg": l["id"], "http": st, "real_trade": rec.get("trade"), "real_strike": rec.get("strike"), "demo_trade": d.get("trade"), "demo_strike": op.get("strike"), "codes": err_codes(resp), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
+        got[l["id"]] = {"trade": str(d.get("trade")) if ok else "", "strike": op.get("strike"), "real_trade": rec.get("trade")}
+        append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], rec["contract"].rsplit("|", 1)[-1], rec.get("payout"), SHADOW_STAKE if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", rec["contract"], f"shadow(実口座 trade {rec.get('trade')})" + ("" if ok else " 拒否 " + str(err_codes(resp)))])
+        n += ok; sh[str(day)] = got; json.dump(sh, open(sh_path, "w", encoding="utf-8"), ensure_ascii=False); time.sleep(FAST_GAP)
+    log.say("お試し口座の突き合わせ用の購入:", n, "本")
+    return n
+
 def stake_for(leg, payout, day=None):
     """倍率規則: 下限未満は 0(見送り)、BOOST 以上は 1.5 倍(上限 MAX_STAKE)。v1.7: 仲値脚はゴトー日の種類で ×1.5/×0.75(100 円単位に丸め)。"""
     try: p = float(payout)
@@ -584,7 +611,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         nonlocal today_total
         if resp and resp.get("status") == "success":
             d = resp.get("data") or {}; op = d.get("order_properties") or {}
-            rec = {"stake": stake, "trade": str(d.get("trade")), "strike": op.get("strike"), "contract": c["name"], "payout": c["payout"]}
+            rec = {"stake": stake, "trade": str(d.get("trade")), "strike": op.get("strike"), "contract": c["name"], "payout": c["payout"], "exp": c["expiration_time"]}
             today_total += stake; log.say(leg["id"], "購入", stake, "円", "trade", d.get("trade"), "strike", op.get("strike"), "倍率", c["payout"])
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], stake, d.get("trade"), op.get("strike"), c["name"], ""])
         else:
@@ -709,6 +736,9 @@ def main(argv=None):
         log.say(f"v{VERSION} 口座={acc}" + (f" 脚={sorted(ids)}" if ids else ""))
         r = run_settle(acc, k, a.out, log) if a.settle else run_entries(acc, k, a.out, log, now, only_ids=ids)
         rc = max(rc, r or 0)
+    if not a.settle and SHADOW_DEMO and cfg.get("shadow_demo") is not False and groups.get("real"):   # v1.23: 実口座の発注の後で、同じ商品をお試し口座でも買う(失敗は無視)
+        try: run_shadow(a.out, Log(os.path.join(a.out, f"live_demo_{now:%Y%m%d}.jsonl")), now, groups["real"])
+        except Exception as e: print("shadow:", repr(e)[:200])
     return rc
 
 if __name__ == "__main__": sys.exit(main())

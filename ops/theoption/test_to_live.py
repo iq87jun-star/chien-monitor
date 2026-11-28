@@ -654,3 +654,29 @@ def test_v122_no_legs_run_still_logs_balance(monkeypatch):
     monkeypatch.setattr(L, "rest", boom)
     with tempfile.TemporaryDirectory() as tmp:
         assert L.run_entries("real", REAL, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 11, 28, 22, 58, tzinfo=L.JST)) == 0
+
+def test_v123_shadow_demo_buys_same_contract_after_real(monkeypatch):
+    """v1.23: 実口座で買えた脚と同じ商品を、お試し口座で 1,000 円だけ買う。実口座で買えなかった脚・2 回目の呼び出しでは買わない。失敗しても例外を出さない。"""
+    monkeypatch.setattr(L, "STAKE_SCALE", 1.67); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None)
+    monkeypatch.setattr(L, "fetch_hourly", lambda pair, timeout=12: [])
+    monkeypatch.setenv("THEOPTION_API_KEY", DEMO); calls = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 450000}}
+        if path == "/trading/buy": calls.append((base, key, body)); return 200, {"status": "success", "data": {"trade": 7 if "demo" in base else 4, "order_properties": {"strike": 105.5}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    async def fake_scan(wss, key, secs, done=None): return [upd("AUDJPY|FE|23H|HIGHLOW|HIGH", "2026-12-01T21:00:00.000Z")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan)
+    now = dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl"))
+        assert L.run_shadow(tmp, log, now, {"AUDJPY_02"}) == 0 and calls == []          # 実口座の記録が無ければ何もしない
+        assert L.run_entries("real", REAL, tmp, log, now) == 0 and len(calls) == 1 and calls[0][0] == L.HOSTS["real"][0]
+        assert L.run_shadow(tmp, log, now, {"AUDJPY_02"}) == 1
+        base, key, body = calls[1]; assert base == L.HOSTS["demo"][0] and key == DEMO and body == L.buy_body("AUDJPY|FE|23H|HIGHLOW|HIGH", "2026-12-01T21:00:00.000Z", 1000)
+        assert L.run_shadow(tmp, log, now, {"AUDJPY_02"}) == 0 and len(calls) == 2      # 同じ日の 2 回目は買わない
+        rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8-sig").read(); assert "shadow(実口座 trade 4)" in rows and ",1000,7," in rows
+        assert L.run_shadow(tmp, log, now, set()) == 0                                   # 実口座の脚が無い
+    monkeypatch.delenv("THEOPTION_API_KEY")
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_shadow(tmp, L.Log(os.path.join(tmp, "l.jsonl")), now, {"AUDJPY_02"}) == 0   # お試しのキーが無ければ何もしない
