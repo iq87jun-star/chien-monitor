@@ -105,6 +105,10 @@ jobs:
           mkdir -p site-dist/dairi
           cp satei/public/dairi.html site-dist/dairi/index.html
           cp -r satei/public/lib site-dist/dairi/lib
+          # 仲介の分割の売り手ページ(入金状況・預かり額・受け取り予定・シート・チャット。Worker の /api/chukai)。game-souba.com/chukai/?t=…
+          mkdir -p site-dist/chukai
+          cp satei/public/chukai.html site-dist/chukai/index.html
+          cp -r satei/public/lib site-dist/chukai/lib
           # 引き継ぎ情報フォーム(売主が記入。回答は Worker の /api/form に送る)。game-souba.com/torihiki/form/?t=…
           mkdir -p site-dist/torihiki/form
           cp satei/public/form.html site-dist/torihiki/form/index.html
