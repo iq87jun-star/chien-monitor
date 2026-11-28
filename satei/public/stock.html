@@ -230,6 +230,9 @@ setGameOptions();
 let all = null, allConsign = [];
 let unread = {}; // 分割のお客様からの未読メッセージ { split_id: 数 }
 const PORTAL_URL = "https://game-souba.com/shiharai/?t=";
+const CHUKAI_URL = "https://game-souba.com/chukai/?t=";
+const FORM_URL = "https://game-souba.com/torihiki/form/?t=";
+let sellerUnread = {};
 function applyAcct() {
   data = { ...all, stock: all.stock.filter((s) => inAcct(s.game)), split: all.split.filter((s) => inAcct(s.game)), wants: all.wants.filter((w) => inAcct(w.game)) };
   consign = allConsign.filter((c) => inAcct(c.game));
@@ -666,7 +669,7 @@ function renderSplit() {
     const st = splitState(s, s.pays, today);
     const pct = Math.min(100, Math.round((st.paid / s.total) * 100));
     return `<article class="card" data-split="${s.id}">
-      <header><b>分割 No.${s.id}</b><b>${esc(s.buyer)}さん</b><span class="tag">${GAME[s.game] ?? esc(s.game)}</span><span class="tag${st.late ? " warn" : s.status === "完済" ? " ok" : ""}">${st.late ? `${st.late.days}日遅れ` : esc(s.status)}</span>${unread[s.id] ? `<span class="tag warn">💬 新着 ${unread[s.id]}</span>` : ""}
+      <header><b>分割 No.${s.id}</b><b>${esc(s.buyer)}さん</b><span class="tag">${GAME[s.game] ?? esc(s.game)}</span><span class="tag${st.late ? " warn" : s.status === "完済" ? " ok" : ""}">${st.late ? `${st.late.days}日遅れ` : esc(s.status)}</span>${unread[s.id] ? `<span class="tag warn">💬 新着 ${unread[s.id]}</span>` : ""}${sellerUnread[s.id] ? `<span class="tag warn">🤝 売り手から ${sellerUnread[s.id]}</span>` : ""}
         <span class="muted">${esc(s.contact)}${s.middle ? ` ・ 間: ${esc(s.middle)}` : ""}</span>${cautionHit(data.caution, s.contact) ? `<span class="tag warn">⚠️ 要注意リスト</span>` : ""}</header>
       <p style="margin:6px 0 0"><b>${yen(st.paid)}</b> / ${yen(s.total)} ・ 残り ${yen(st.remaining)} ・ ${st.count[0]} / ${st.count[1]}回 ${st.next ? `・ 次は <b>${md(st.next.due_on)} ${yen(st.next.amount)}</b>` : ""}${st.mismatch ? ` <span class="tag warn">予定の合計が総額と違います</span>` : ""}</p>
       <div class="bar"><i style="width:${pct}%"></i></div>
@@ -682,6 +685,7 @@ function renderSplit() {
           <label>仲介・間に入る人<input data-f="middle" value="${esc(s.middle)}" /></label>
           <label>総額(円)<input data-f="total" type="number" step="1000" value="${s.total}" /></label>
           <label>毎月の支払日<input data-f="due_day" type="number" min="1" max="31" value="${s.due_day ?? ""}" /></label>
+          <label>売り手の呼び名(仲介)<input data-f="seller" value="${esc(s.seller)}" /></label>
           <label>🏦 仲介(お金を預かる)<select data-f="escrow"><option value="0">しない</option><option value="1"${s.escrow ? " selected" : ""}>預かる</option></select></label>
           <label>仲介手数料(円)<input data-f="fee" type="number" step="1000" min="0" value="${s.fee ?? ""}" /></label>
           <label>売り手へ支払った日(精算日)<input data-f="payout_on" type="date" value="${esc(s.payout_on)}" /></label>
@@ -696,6 +700,14 @@ function renderSplit() {
         <div data-msgs class="chat"><p class="muted">開くと読み込みます</p></div>
         <div class="row"><textarea data-msg rows="2" placeholder="お客様へのメッセージ" style="flex:1;min-width:180px"></textarea><button type="button" data-act="send">送信</button></div>
       </details>
+      ${s.escrow ? `<details style="margin-top:6px" data-schat><summary class="muted">🤝 仲介の売り手ページ・取り返し対策シート${sellerUnread[s.id] ? `(新着 ${sellerUnread[s.id]})` : ""}</summary>
+        ${s.seller_portal
+          ? `<div class="row"><input readonly value="${CHUKAI_URL}${esc(s.seller_portal)}" style="flex:1;min-width:180px" /><button type="button" class="sub" data-act="sellercopy">DM用の文をコピー</button></div>`
+          : `<div class="row"><button type="button" class="sub" data-act="sellerportal">売り手ページのリンクを作る</button><span class="muted">入金状況・預かり額・受け取る額と日・シート・チャットを売り手が見られるページ</span></div>`}
+        <div class="row"><button type="button" class="sub" data-act="sheetlink">🛡️ 取り返し対策シートの記入リンクをコピー</button><span class="muted">${s.sheet_id ? "作成済み(シート #" + s.sheet_id + ")" : "まだ作っていません(押すと作ります)"}・完済後に買い手へ渡す</span></div>
+        <div data-smsgs class="chat"><p class="muted">開くと読み込みます</p></div>
+        <div class="row"><textarea data-smsg rows="2" placeholder="売り手へのメッセージ" style="flex:1;min-width:180px"></textarea><button type="button" data-act="ssend">送信</button></div>
+      </details>` : ""}
       ${imgSection("split", s.id)}
       ${safeBlock(s, s.status !== "支払い中")}
     </article>`;
@@ -709,6 +721,7 @@ async function load() {
     api("/api/consign").then((d) => d.items).catch(() => []),
     api("/api/portal-unread").then((d) => d.unread).catch(() => ({})),
   ]);
+  sellerUnread = await api("/api/split-seller-unread").then((d) => d.unread).catch(() => ({}));
   applyAcct();
   render();
 }
@@ -762,6 +775,26 @@ $("splitList").addEventListener("click", (e) => {
     if (!ta.value.trim()) return;
     return api(`/api/split/${id}/msgs`, { method: "POST", body: JSON.stringify({ body: ta.value }) }).then(() => { ta.value = ""; toast("送信しました"); return loadMsgs(card, id); }, (err) => toast(`送れませんでした(${err.message})`));
   }
+  if (act === "sellerportal") return run(() => api(`/api/split/${id}/seller-portal`, { method: "POST" }), "売り手ページのリンクを作りました");
+  if (act === "sellercopy") {
+    const s = data.split.find((x) => x.id === id);
+    const who = s.seller ? `${s.seller}様\n` : "";
+    const text = `${who}仲介のお取引(No.${id})の状況は、こちらのページでいつでもご確認いただけます🌸\n買い手様のお支払い状況・お預かり額・お受け取りの予定が分かり、ページ下のメッセージ欄からご連絡もできます。\n${CHUKAI_URL}${s.seller_portal}\n※このリンクは売り手様専用です。他の方には共有しないでください。`;
+    return navigator.clipboard.writeText(text).then(() => toast("DM用の文をコピーしました"), () => toast("コピーできませんでした"));
+  }
+  if (act === "sheetlink") {
+    return api(`/api/split/${id}/sheet`, { method: "POST" }).then(async (d) => {
+      if (d.submitted) { toast("取り返し対策シートは記入済みです(査定ツールの管理 → 引き継ぎ でPDFにできます)"); return; }
+      const text = `アカウントの引き継ぎ情報のご記入をお願いします🙇‍♀️\n取り返し対策のため、こちらのフォームにご記入ください(記入は1回だけです。パスワードは書かないでください)。\n${FORM_URL}${d.token}`;
+      await navigator.clipboard.writeText(text).then(() => toast("記入リンクの文をコピーしました"), () => toast("コピーできませんでした"));
+      await load();
+    }, (err) => toast(`作れませんでした(${err.message})`));
+  }
+  if (act === "ssend") {
+    const ta = card.querySelector("[data-smsg]");
+    if (!ta.value.trim()) return;
+    return api(`/api/split/${id}/seller-msgs`, { method: "POST", body: JSON.stringify({ body: ta.value }) }).then(() => { ta.value = ""; toast("送信しました"); return loadSellerMsgs(card, id); }, (err) => toast(`送れませんでした(${err.message})`));
+  }
   if (act === "handed") return confirm("引き渡し完了にしますか?") && run(() => api(`/api/split/${id}`, { method: "PATCH", body: JSON.stringify({ handover: handoverOf(card), handed_on: today, status: "引き渡し済み" }) }), "引き渡し完了。1・3・7日後に見守りを出します");
 });
 // チャット: 開いた時に読み込む(お客様からのものは既読になる)
@@ -772,6 +805,19 @@ async function loadMsgs(card, id) {
   box.scrollTop = box.scrollHeight;
   delete unread[id]; // バッジは次の読み込みで消える(開いているチャットを閉じないよう、ここでは描き直さない)
 }
+// 仲介の売り手とのチャット(開いた時に読み込む)
+async function loadSellerMsgs(card, id) {
+  const box = card.querySelector("[data-smsgs]");
+  const d = await api(`/api/split/${id}/seller-msgs`);
+  box.innerHTML = d.msgs.map((m) => `<div class="msg ${m.from_me ? "me" : "you"}"><span>${esc(m.body)}</span><small>${m.from_me ? "メルル" : "売り手"} ${new Date(m.at).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}</small></div>`).join("") || `<p class="muted">まだメッセージはありません</p>`;
+  box.scrollTop = box.scrollHeight;
+  delete sellerUnread[id];
+}
+$("splitList").addEventListener("toggle", (e) => {
+  if (!e.target.matches?.("[data-schat]") || !e.target.open) return;
+  const card = e.target.closest("[data-split]");
+  loadSellerMsgs(card, Number(card.dataset.split)).catch((err) => toast(`読み込めませんでした(${err.message})`));
+}, true);
 $("splitList").addEventListener("toggle", (e) => {
   if (!e.target.matches?.("[data-chat]") || !e.target.open) return;
   const card = e.target.closest("[data-split]");

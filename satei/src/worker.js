@@ -17,6 +17,8 @@
 //   /api/cover(合言葉が必要)… 在庫一覧の表紙画像(在庫・代理出品に1枚ずつ)
 //   GET /api/portal/:token・POST /api/portal/:token/msg … 分割払いのお客様ページとチャット(public/shiharai.html)
 //   /api/split/:id/portal・/api/split/:id/msgs・/api/portal-unread(合言葉が必要)… お客様ページのリンク・チャットの返信・未読数
+//   GET /api/chukai/:token・POST /api/chukai/:token/msg … 仲介の分割の売り手ページとチャット(public/chukai.html)
+//   /api/split/:id/seller-portal・/api/split/:id/seller-msgs・/api/split/:id/sheet・/api/split-seller-unread(合言葉が必要)… 仲介の売り手ページ・取り返し対策シート
 //   GET /api/seller/:token・POST /api/seller/:token/msg … 代理出品の売り手ページとチャット(public/dairi.html)
 //   /api/consign/:id/portal・/api/consign/:id/msgs・/api/consign-unread(合言葉が必要)… 売り手ページのリンク・チャットの返信・未読数
 //   /api/caution(合言葉が必要)… 要注意リスト。引き渡し完了は詐欺対策のチェックが全部そろってから(409 で断る)
@@ -35,7 +37,7 @@ import checkModel from "../public/check-model.json" with { type: "json" };
 import { validEvent, record, stats } from "./events.js";
 import { validStock, validSplit, validPay, createStock, updateStock, listStock, createSplit, updateSplit, listSplit, addPay, updatePay, deletePay, validImage, addImage, listImages, getImage, replaceImage, deleteImage, validWant, createWant, updateWant, listWants, handoverMissing, listCaution, addCaution, deleteCaution, findCaution } from "./stock.js";
 import { validSheet, createSheet, listSheets, getSheet, deleteSheet, formInfo, validSubmit, submitSheet } from "./sheet.js";
-import { portalToken, portalView, portalPost, adminMsgs, adminPost, unreadCounts } from "./portal.js";
+import { portalToken, portalView, portalPost, adminMsgs, adminPost, unreadCounts, sellerPortalToken, sellerPortalView, sellerPortalPost, sellerPortalAdminMsgs, sellerPortalAdminPost, sellerPortalUnread, splitSheet } from "./portal.js";
 import { sellerToken, sellerView, sellerPost, sellerAdminMsgs, sellerAdminPost, sellerUnread } from "./seller.js";
 import { listCatalog, catalogImage, validCover, setCover, deleteCover, listCovers } from "./catalog.js";
 import { listFollow, importFollow, setFollowStatus } from "./follow.js";
@@ -247,6 +249,16 @@ async function handle(req, env, ctx) {
     const r = await sellerPost(env, sl[1], (await readJson(req, 10_000))?.body);
     return json(r, r.ok ? 200 : 400);
   }
+  // 仲介の分割の売り手ページ(リンクの token を知っている売り手だけ)
+  const ck = /^\/api\/chukai\/([0-9a-f]{32})(\/msg)?$/.exec(pathname);
+  if (ck && !ck[2] && req.method === "GET") {
+    const v = await sellerPortalView(env, ck[1]);
+    return v ? json({ ok: true, ...v }) : json({ ok: false, error: "リンクが正しくありません" }, 404);
+  }
+  if (ck && ck[2] && req.method === "POST") {
+    const r = await sellerPortalPost(env, ck[1], (await readJson(req, 10_000))?.body);
+    return json(r, r.ok ? 200 : 400);
+  }
   // 分割払いのお客様ページ(リンクの token を知っているお客様だけ)
   const pt = /^\/api\/portal\/([0-9a-f]{32})(\/msg)?$/.exec(pathname);
   if (pt && !pt[2] && req.method === "GET") {
@@ -327,6 +339,19 @@ async function handle(req, env, ctx) {
     return json({ ok: true });
   }
   if (pathname === "/api/portal-unread" && req.method === "GET") return json({ ok: true, unread: await unreadCounts(env) });
+  // 仲介の売り手ページ・取り返し対策シート(合言葉が必要)
+  if (pathname === "/api/split-seller-unread" && req.method === "GET") return json({ ok: true, unread: await sellerPortalUnread(env) });
+  const ss = /^\/api\/split\/(\d+)\/(seller-portal|seller-msgs|sheet)$/.exec(pathname);
+  if (ss && ss[2] === "seller-portal" && req.method === "POST") {
+    const token = await sellerPortalToken(env, Number(ss[1]));
+    return token ? json({ ok: true, token }) : json({ ok: false, error: "仲介(預かる)の分割だけ作れます" }, 400);
+  }
+  if (ss && ss[2] === "seller-msgs" && req.method === "GET") return json({ ok: true, msgs: await sellerPortalAdminMsgs(env, Number(ss[1])) });
+  if (ss && ss[2] === "seller-msgs" && req.method === "POST") return json({ ok: await sellerPortalAdminPost(env, Number(ss[1]), (await readJson(req, 10_000))?.body) });
+  if (ss && ss[2] === "sheet" && req.method === "POST") {
+    const sh = await splitSheet(env, Number(ss[1]));
+    return sh ? json({ ok: true, ...sh }) : json({ ok: false, error: "not found" }, 404);
+  }
   const sp = /^\/api\/split\/(\d+)\/(portal|msgs)$/.exec(pathname);
   if (sp && sp[2] === "portal" && req.method === "POST") {
     const token = await portalToken(env, Number(sp[1]));

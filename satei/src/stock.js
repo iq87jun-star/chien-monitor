@@ -66,6 +66,7 @@ export function validSplit(body, games) {
     buyer: (v) => clean(v ?? "", 40) || undefined,
     contact: text(60),
     middle: text(60),
+    seller: text(40),
     total: (v) => yen(v) ?? undefined,
     due_day: (v) => (v === "" || v == null ? null : Number(v) >= 1 && Number(v) <= 31 ? Number(v) : undefined),
     status: oneOf(SPLIT_STATUSES),

@@ -511,3 +511,41 @@ test("仲介の預かり金: 完済→引き渡し→見守り7日のあとに�
   assert.deepEqual(validSplit({ escrow: "1", fee: "5000", payout_on: "2027-01-03" }, ["genshin-impact"]), { escrow: 1, fee: 5000, payout_on: "2027-01-03" });
   assert.deepEqual(validSplit({ fee: "" }, ["genshin-impact"]), { fee: null });
 });
+
+test("仲介の分割: 売り手ページ・チャットの分け方・取り返し対策シート", async () => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const st = await import("../src/stock.js");
+  const pt = await import("../src/portal.js");
+  const db = new DatabaseSync(":memory:");
+  const dir = new URL("../migrations/", import.meta.url);
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) db.exec(readFileSync(new URL(f, dir), "utf8"));
+  const stmt = (q, a = []) => ({
+    first: async () => db.prepare(q).get(...a) ?? null,
+    run: async () => ({ meta: { changes: Number(db.prepare(q).run(...a).changes) } }),
+    all: async () => ({ results: db.prepare(q).all(...a) }),
+  });
+  const env = { DB: { prepare: (q) => ({ ...stmt(q), bind: (...a) => stmt(q, a) }), batch: (list) => Promise.all(list.map((s) => s.all())) } };
+  const games = ["genshin-impact"];
+  const plain = await st.createSplit(env, st.validSplit({ game: "genshin-impact", buyer: "B", total: 10000 }, games), []);
+  assert.equal(await pt.sellerPortalToken(env, plain), null); // 仲介でない分割は作れない
+  const id = await st.createSplit(env, st.validSplit({ game: "genshin-impact", buyer: "あ", seller: "ニキ", total: 90000, escrow: "1", fee: "5000" }, games), [st.validPay({ due_on: "2026-11-11", amount: 50000, paid_on: "2026-11-11" }), st.validPay({ due_on: "2026-12-25", amount: 40000 })]);
+  const token = await pt.sellerPortalToken(env, id);
+  assert.match(token, /^[0-9a-f]{32}$/);
+  const v = await pt.sellerPortalView(env, token);
+  assert.deepEqual([v.seller, v.held, v.fee, v.toSeller, v.phase, v.sheet], ["ニキ", 50000, 5000, 45000, "預かり中", null]);
+  assert.equal("contact" in v || "memo" in v, false);
+  // シート: 1回目で作る・2回目は同じもの。売り手には記入リンク、買い手には記入済みかだけ
+  const sh = await pt.splitSheet(env, id);
+  assert.deepEqual(await pt.splitSheet(env, id), sh);
+  assert.match((await pt.sellerPortalView(env, token)).sheet.url, new RegExp(sh.token));
+  const buyerToken = await pt.portalToken(env, id);
+  assert.deepEqual((await pt.portalView(env, buyerToken)).sheet, { submitted: false });
+  // チャットは買い手と売り手で分かれる
+  assert.equal((await pt.sellerPortalPost(env, token, "入金ありがとうございます")).ok, true);
+  assert.equal((await pt.portalPost(env, buyerToken, "払いました")).ok, true);
+  assert.deepEqual([await pt.sellerPortalUnread(env), await pt.unreadCounts(env)], [{ [id]: 1 }, { [id]: 1 }]);
+  assert.equal((await pt.portalView(env, buyerToken)).msgs.length, 1);
+  assert.equal((await pt.sellerPortalAdminMsgs(env, id))[0].body, "入金ありがとうございます");
+  assert.deepEqual([await pt.sellerPortalUnread(env), await pt.unreadCounts(env)], [{}, { [id]: 1 }]);
+});

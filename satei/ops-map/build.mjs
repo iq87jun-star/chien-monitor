@@ -17,6 +17,7 @@ const [st, cs, stats, sheets, unread, sellerUnread] = await Promise.all([
   get("/api/stock"), get("/api/consign"), get("/api/stats?days=30"), get("/api/sheet"), get("/api/portal-unread").then((d) => d.unread),
   get("/api/consign-unread").then((d) => d.unread).catch(() => ({})),
 ]);
+const splitSellerUnread = await get("/api/split-seller-unread").then((d) => d.unread).catch(() => ({}));
 
 const now = new Date(Date.now() + 9 * 3600_000); // 日本時間
 const today = now.toISOString().slice(0, 10);
@@ -102,6 +103,8 @@ if (lateSplits.length) todos.push({ t: `分割の入金遅れ ${lateSplits.lengt
 const unreadN = Object.values(unread).reduce((a, b) => a + b, 0);
 if (unreadN) todos.push({ t: `お客様ページの新着 ${unreadN}件`, chip: ["warn", "返信"], body: "<p>在庫と分割の管理 → 分割 → 「💬 お客様ページ・チャット」</p>" });
 if (payoutDue.length) todos.push({ t: `売り手への支払い ${payoutDue.length}件`, chip: ["ng", "支払う"], body: `<ul>${payoutDue.map(({ s, paid }) => `<li>仲介 No.${s.id}:売り手へ ${yen(Math.max(0, paid - (s.fee ?? 0)))}(預かり ${yen(paid)} − 手数料 ${yen(s.fee ?? 0)})</li>`).join("")}</ul><p>支払ったら、在庫と分割の管理 → 分割 → 「売り手へ支払った日」を入れる。</p>` });
+const splitSellerN = Object.values(splitSellerUnread).reduce((a, b) => a + b, 0);
+if (splitSellerN) todos.push({ t: `仲介の売り手から新着 ${splitSellerN}件`, chip: ["warn", "返信"], body: `<p>${Object.entries(splitSellerUnread).map(([id, n]) => `分割 No.${id}(${n}件)`).join("・")}</p><p>在庫と分割の管理 → 分割 → 「🤝 仲介の売り手ページ」</p>` });
 const sellerN = Object.values(sellerUnread).reduce((a, b) => a + b, 0);
 if (sellerN) todos.push({ t: `売り手ページの新着 ${sellerN}件`, chip: ["warn", "返信"], body: `<p>${Object.entries(sellerUnread).map(([id, n]) => `代理出品 No.${id}(${n}件)`).join("・")}</p><p>査定ツールの管理 → 代理出品 → 「💬 チャット」</p>` });
 const soon = splits.flatMap((s) => s.pays.filter((p) => !p.paid_on && p.due_on >= today && p.due_on <= addDays(today, 7)).map((p) => `${md(p.due_on)} ${s.buyer}さん ${yen(p.amount)}`));
