@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="color-scheme" content="light" />
+<title>仲介の状況(売り手)|メルル</title>
+<style>
+  :root {
+    --bg: #fff9fc; --card: #ffffff; --ink: #2a2230; --sub: #6b5f72; --line: #f3dde8;
+    --accent: #ec4f8c; --accent-ink: #ffffff; --soft: #ffeef5; --ok: #157a4c; --ok-bg: #dff7ea; --warn: #b3261e; --warn-bg: #fde8e7; --next-bg: #fff6d9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: linear-gradient(180deg, #ffeef6 0, var(--bg) 240px); color: var(--ink); font: 16px/1.7 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 2px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .lead { color: var(--sub); margin: 0 0 16px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(236, 79, 140, .06); }
+  .sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .sum div { background: var(--soft); border-radius: 12px; padding: 10px 4px; }
+  .sum small { display: block; color: var(--sub); font-size: 12px; }
+  .sum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 12px; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ff8fb8, var(--accent)); }
+  .count { text-align: right; color: var(--sub); font-size: 13px; margin: 4px 0 0; }
+  .next { background: var(--next-bg); border-radius: 12px; padding: 12px 14px; }
+  .next.late { background: var(--warn-bg); color: var(--warn); }
+  .next b { font-size: 20px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--sub); font-size: 13px; font-weight: 600; }
+  td.r, th.r { text-align: right; }
+  .st { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .st.paid { background: var(--ok-bg); color: var(--ok); }
+  .st.late { background: var(--warn-bg); color: var(--warn); }
+  .st.next { background: var(--next-bg); color: #8a5a00; }
+  .st.later { background: #f1edf3; color: var(--sub); }
+  .chat { max-height: 420px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px; }
+  .msg { max-width: 85%; display: flex; flex-direction: column; }
+  .msg span { padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-break: break-word; }
+  .msg small { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .msg.me { align-self: flex-start; } .msg.me span { background: var(--soft); }
+  .msg.you { align-self: flex-end; text-align: right; } .msg.you span { background: var(--accent); color: var(--accent-ink); }
+  .send { display: flex; gap: 8px; margin-top: 10px; }
+  textarea { flex: 1; min-height: 48px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); font: inherit; resize: vertical; }
+  button { padding: 10px 16px; border-radius: 10px; border: 0; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
+  button:disabled { opacity: .5; }
+  .muted { color: var(--sub); font-size: 13px; }
+  .err { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 12px; }
+  .info { font-size: 14px; color: var(--sub); }
+  .info a { color: var(--accent); }
+  [hidden] { display: none !important; }
+  .phase { border-radius: 12px; padding: 12px 14px; background: var(--next-bg); }
+  .phase b { font-size: 20px; }
+  .phase.done { background: var(--ok-bg); color: var(--ok); }
+  .phase.warn { background: var(--warn-bg); color: var(--warn); }
+  .demo { background: #eaf4ff; color: #2f6fb3; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; font-weight: 700; }
+  .sheetbox a { display: inline-block; margin-top: 6px; padding: 10px 16px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="demo" id="demo" hidden>これはサンプル表示です。実際のページでは、お取引ごとの内容が表示されます。</div>
+  <h1>仲介の状況(売り手様)🌸</h1>
+  <p class="lead" id="who">読み込み中…</p>
+  <div id="error" class="err" hidden></div>
+
+  <div id="view" hidden>
+    <section class="card">
+      <h2>お受け取りの予定</h2>
+      <div class="phase" id="phase"></div>
+      <p class="muted" style="margin:8px 0 0">買い手様のお支払いはメルルがお預かりし、完済・お引き渡し・7日間の見守りのあと、手数料を引いた額をお支払いします。</p>
+    </section>
+
+    <section class="card">
+      <h2>買い手様のお支払い状況</h2>
+      <div class="sum">
+        <div><small>お預かり中</small><b id="held"></b></div>
+        <div><small>残り</small><b id="remaining"></b></div>
+        <div><small>総額</small><b id="total"></b></div>
+      </div>
+      <div class="bar"><i id="bar"></i></div>
+      <p class="count" id="count"></p>
+      <table style="margin-top:8px"><thead><tr><th>回</th><th>期日</th><th class="r">金額</th><th class="r">状況</th></tr></thead><tbody id="pays"></tbody></table>
+    </section>
+
+    <section class="card sheetbox" id="sheetBox" hidden>
+      <h2>🛡️ 取り返し対策シート</h2>
+      <p id="sheetText" style="margin:0"></p>
+    </section>
+
+    <section class="card">
+      <h2>💬 メルルへのメッセージ</h2>
+      <div class="chat" id="chat"></div>
+      <div class="send">
+        <textarea id="text" maxlength="1000" placeholder="ご質問・ご連絡など"></textarea>
+        <button id="sendBtn">送信</button>
+      </div>
+      <p class="muted" id="sendMsg" style="margin:6px 0 0">メルルが確認しだいお返事します。お急ぎの場合は X の DM でもご連絡ください。</p>
+    </section>
+
+    <p class="info">このページは売り手様専用です。リンクは他の方に共有しないでください。お取引の流れは <a href="/torihiki/">お取引ガイド</a> をご覧ください。</p>
+  </div>
+</main>
+
+<script type="module">
+import { GAMES } from "./lib/games.js";
+const $ = (id) => document.getElementById(id);
+const API = /(^localhost$|\.workers\.dev$)/.test(location.hostname) ? "" : "https://satei.iq87jun.workers.dev";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const yen = (v) => `${Number(v ?? 0).toLocaleString("ja-JP")}円`;
+const ymd = (d) => { const [, m, dd] = d.split("-"); return `${Number(m)}月${Number(dd)}日`; };
+const token = new URLSearchParams(location.search).get("t") ?? "";
+const DEMO = token === "demo";
+let lastMsgs = "";
+
+// サンプル表示(投稿に貼る用)。実在のお取引ではない
+const SAMPLE = {
+  no: 0, seller: "サンプル", buyer: "買い手A", game: "genshin-impact", total: 90000, status: "支払い中",
+  paid: 50000, remaining: 40000, count: [2, 4], late: null, held: 50000, fee: 5000, toSeller: 45000, payDay: null, phase: "預かり中", payout_on: null,
+  pays: [{ due_on: "2026-11-11", amount: 30000, paid_on: "2026-11-11" }, { due_on: "2026-12-11", amount: 20000, paid_on: "2026-12-10" }, { due_on: "2027-01-11", amount: 20000, paid_on: null }, { due_on: "2027-02-11", amount: 20000, paid_on: null }],
+  sheet: { submitted: true, url: "" }, today: "2026-12-20",
+  msgs: [{ from_me: 1, body: "買い手様から2回目のお支払いがありました🌸 お預かり中です。", at: "2026-12-10T12:00:00Z" }, { from_me: 0, body: "ありがとうございます!", at: "2026-12-10T13:00:00Z" }],
+};
+
+function fail(msg) {
+  $("who").textContent = "";
+  $("error").textContent = msg;
+  $("error").hidden = false;
+  $("view").hidden = true;
+}
+function renderChat(msgs) {
+  const key = JSON.stringify(msgs.map((m) => m.at));
+  if (key === lastMsgs) return;
+  lastMsgs = key;
+  const at = (s) => new Date(s).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  $("chat").innerHTML = msgs.map((m) => `<div class="msg ${m.from_me ? "me" : "you"}"><span>${esc(m.body)}</span><small>${m.from_me ? "メルル" : "あなた"} ・ ${at(m.at)}</small></div>`).join("")
+    || `<p class="muted">まだメッセージはありません。</p>`;
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+function render(d) {
+  $("who").textContent = `${d.seller ? `${d.seller}様 ・ ` : ""}${GAMES[d.game] ?? ""}アカウントの仲介${d.no ? `(No.${d.no})` : ""}`;
+  const P = {
+    預かり中: ["", `買い手様のお支払い中です。完済後にお引き渡し → 7日間の見守り → <b>${yen(Math.max(0, d.total - d.fee))}</b> をお支払いします。`],
+    引き渡し待ち: ["", "買い手様の完済を確認しました。アカウントのお引き渡しを進めています。"],
+    見守り中: ["", `お引き渡し済みです。見守りが終わる <b>${d.payDay ? ymd(d.payDay) : ""}</b> に <b>${yen(d.toSeller)}</b> をお支払いします。`],
+    支払う日: ["", `見守りが終わりました。<b>${yen(d.toSeller)}</b> をお支払いします。`],
+    支払い済み: ["done", `<b>${yen(d.toSeller)}</b> をお支払いしました${d.payout_on ? `(${ymd(d.payout_on)})` : ""}🎉 ありがとうございました。`],
+    精算待ち: ["warn", "お取引が中止になりました。お預かりしたお金の精算について、メルルからご連絡します。"],
+  }[d.phase] ?? ["", ""];
+  $("phase").className = `phase ${P[0]}`;
+  $("phase").innerHTML = `${P[1]}<br><span class="muted">${d.phase === "預かり中" ? `総額 ${yen(d.total)} − 仲介手数料 ${yen(d.fee)}(現在のお預かり ${yen(d.held)})` : `お預かり ${yen(d.held || d.paid)} − 仲介手数料 ${yen(d.fee)}`}</span>`;
+  $("held").textContent = yen(d.held);
+  $("remaining").textContent = yen(d.remaining);
+  $("total").textContent = yen(d.total);
+  $("bar").style.width = `${Math.min(100, Math.round((d.paid / d.total) * 100))}%`;
+  $("count").textContent = `${d.count[0]} / ${d.count[1]} 回お支払い済み`;
+  const firstOpen = d.pays.findIndex((p) => !p.paid_on);
+  $("pays").innerHTML = d.pays.map((p, i) => {
+    const st = p.paid_on ? ["paid", "済み"] : p.due_on < d.today ? ["late", "期日超過"] : i === firstOpen ? ["next", "次回"] : ["later", "予定"];
+    return `<tr><td>${i + 1}</td><td>${ymd(p.due_on)}</td><td class="r">${yen(p.amount)}</td><td class="r"><span class="st ${st[0]}">${st[1]}</span></td></tr>`;
+  }).join("");
+  if (d.sheet) {
+    $("sheetBox").hidden = false;
+    $("sheetText").innerHTML = d.sheet.submitted
+      ? "✅ ご記入ありがとうございました。完済後に買い手様へお渡しします。"
+      : `お引き渡しの前に、アカウントの引き継ぎ情報のご記入をお願いします(記入は1回だけです。パスワードは書かないでください)。<br><a href="${esc(d.sheet.url)}" target="_blank" rel="noopener">シートに記入する</a>`;
+  }
+  renderChat(d.msgs);
+  $("view").hidden = false;
+}
+async function load() {
+  if (DEMO) return render(SAMPLE);
+  const res = await fetch(`${API}/api/chukai/${token}`);
+  const d = await res.json();
+  if (!d.ok) throw new Error(d.error || res.status);
+  render(d);
+}
+
+$("sendBtn").addEventListener("click", async () => {
+  const body = $("text").value.trim();
+  if (!body) return;
+  if (DEMO) { $("sendMsg").textContent = "サンプル表示のため送信できません。"; return; }
+  $("sendBtn").disabled = true;
+  try {
+    const d = await (await fetch(`${API}/api/chukai/${token}/msg`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) })).json();
+    if (!d.ok) throw new Error(d.error);
+    $("text").value = "";
+    $("sendMsg").textContent = "送信しました。メルルが確認しだいお返事します。";
+    await load();
+  } catch (err) {
+    $("sendMsg").textContent = `送れませんでした(${err.message})`;
+  }
+  $("sendBtn").disabled = false;
+});
+
+$("demo").hidden = !DEMO;
+if (!DEMO && !/^[0-9a-f]{32}$/.test(token)) fail("リンクが正しくありません。メルルからお送りしたリンクを、そのまま開いてください。");
+else {
+  load().catch((err) => fail(`読み込めませんでした(${err.message})。リンクをご確認ください。`));
+  if (!DEMO) setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, 30_000);
+}
+</script>
+</body>
+</html>

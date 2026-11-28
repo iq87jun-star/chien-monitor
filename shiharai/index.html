@@ -52,10 +52,12 @@
   .info { font-size: 14px; color: var(--sub); }
   .info a { color: var(--accent); }
   [hidden] { display: none !important; }
+  .demo { background: #eaf4ff; color: #2f6fb3; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
+  <div class="demo" id="demo" hidden>これはサンプル表示です。実際のページでは、お取引ごとの内容が表示されます。</div>
   <h1>お支払い状況🌸</h1>
   <p class="lead" id="who">読み込み中…</p>
   <div id="error" class="err" hidden></div>
@@ -75,6 +77,11 @@
       <h2>次のお支払い</h2>
       <div class="next" id="next"></div>
       <p class="muted" style="margin:8px 0 0">お支払いは PayPay でお願いします。お振り込み後は、下のメッセージ欄か DM でお知らせください。</p>
+    </section>
+
+    <section class="card" id="sheetBox" hidden>
+      <h2>🛡️ 取り返し対策シート</h2>
+      <p id="sheetText" style="margin:0"></p>
     </section>
 
     <section class="card">
@@ -105,6 +112,14 @@ const yen = (v) => `${Number(v ?? 0).toLocaleString("ja-JP")}円`;
 const ymd = (d) => { const [y, m, dd] = d.split("-"); return `${Number(m)}月${Number(dd)}日`; };
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400_000);
 const token = new URLSearchParams(location.search).get("t") ?? "";
+const DEMO = token === "demo";
+// サンプル表示(投稿に貼る用)。実在のお取引ではない
+const SAMPLE = {
+  buyer: "サンプル", game: "genshin-impact", total: 60000, due_day: 25, status: "支払い中", paid: 20000, remaining: 40000, count: [2, 6],
+  next: { due_on: "2026-12-25", amount: 10000 }, late: null, today: "2026-12-20", sheet: { submitted: true },
+  pays: [{ due_on: "2026-10-25", amount: 10000, paid_on: "2026-10-25" }, { due_on: "2026-11-25", amount: 10000, paid_on: "2026-11-24" }, { due_on: "2026-12-25", amount: 10000, paid_on: null }, { due_on: "2027-01-25", amount: 10000, paid_on: null }, { due_on: "2027-02-25", amount: 10000, paid_on: null }, { due_on: "2027-03-25", amount: 10000, paid_on: null }],
+  msgs: [{ from_me: 0, body: "2回目のお支払いをしました!", at: "2026-11-24T12:00:00Z" }, { from_me: 1, body: "確認しました🌸 ありがとうございます。", at: "2026-11-24T13:00:00Z" }],
+};
 let lastMsgs = "";
 
 function fail(msg) {
@@ -143,10 +158,15 @@ function render(d) {
     const st = p.paid_on ? ["paid", `済み ${ymd(p.paid_on)}`] : p.due_on < d.today ? ["late", "期日超過"] : i === firstOpen ? ["next", "次回"] : ["later", "予定"];
     return `<tr><td>${i + 1}</td><td>${ymd(p.due_on)}</td><td class="r">${yen(p.amount)}</td><td class="r"><span class="st ${st[0]}">${st[1]}</span></td></tr>`;
   }).join("") || `<tr><td colspan="4" class="muted">予定はまだ登録されていません</td></tr>`;
+  if (d.sheet) {
+    $("sheetBox").hidden = false;
+    $("sheetText").textContent = d.sheet.submitted ? "✅ 売り手様の記入が済んでいます。完済後にお渡しします。" : "売り手様に記入をお願いしています。完済後にお渡しします。";
+  }
   renderChat(d.msgs);
   $("view").hidden = false;
 }
 async function load() {
+  if (DEMO) return render(SAMPLE);
   const res = await fetch(`${API}/api/portal/${token}`);
   const d = await res.json();
   if (!d.ok) throw new Error(d.error || res.status);
@@ -156,6 +176,7 @@ async function load() {
 $("sendBtn").addEventListener("click", async () => {
   const body = $("text").value.trim();
   if (!body) return;
+  if (DEMO) { $("sendMsg").textContent = "サンプル表示のため送信できません。"; return; }
   $("sendBtn").disabled = true;
   try {
     const d = await (await fetch(`${API}/api/portal/${token}/msg`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) })).json();
@@ -169,11 +190,12 @@ $("sendBtn").addEventListener("click", async () => {
   $("sendBtn").disabled = false;
 });
 
-if (!/^[0-9a-f]{32}$/.test(token)) fail("リンクが正しくありません。メルルからお送りしたリンクを、そのまま開いてください。");
+$("demo").hidden = !DEMO;
+if (!DEMO && !/^[0-9a-f]{32}$/.test(token)) fail("リンクが正しくありません。メルルからお送りしたリンクを、そのまま開いてください。");
 else {
   load().catch((err) => fail(`読み込めませんでした(${err.message})。リンクをご確認ください。`));
   // 開いている間は30秒ごとに新しいメッセージを確認する
-  setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, 30_000);
+  if (!DEMO) setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, 30_000);
 }
 </script>
 </body>

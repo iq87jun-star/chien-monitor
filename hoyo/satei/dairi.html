@@ -62,10 +62,12 @@
   dl.kv a { color: var(--accent); }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
   .chips span { font-size: 13px; padding: 2px 8px; border-radius: 6px; background: #fff1c9; color: #8a5a00; font-weight: 700; }
+  .demo { background: #eaf4ff; color: #2f6fb3; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
+  <div class="demo" id="demo" hidden>これはサンプル表示です。実際のページでは、お取引ごとの内容が表示されます。</div>
   <h1>代理出品の状況🌸</h1>
   <p class="lead" id="who">読み込み中…</p>
   <div id="error" class="err" hidden></div>
@@ -104,6 +106,13 @@ const API = /(^localhost$|\.workers\.dev$)/.test(location.hostname) ? "" : "http
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const yen = (v) => (v == null ? "未定" : `${Number(v).toLocaleString("ja-JP")}円`);
 const token = new URLSearchParams(location.search).get("t") ?? "";
+const DEMO = token === "demo";
+// サンプル表示(投稿に貼る用)。実在のお取引ではない
+const SAMPLE = {
+  no: 0, name: "サンプル", game: "genshin-impact", star5: 45, c6: ["フリーナ", "ヌヴィレット", "マーヴィカ", "ナヒーダ", "アルレッキーノ"], status: "出品中", step: 2,
+  wish: 150000, pub: true, pub_price: null, post_url: "", asks: 3, updated_at: "2026-12-20T03:00:00Z",
+  msgs: [{ from_me: 1, body: "紹介を始めました🌸 お問い合わせが3件来ています。", at: "2026-12-20T03:00:00Z" }, { from_me: 0, body: "ありがとうございます!", at: "2026-12-20T04:00:00Z" }],
+};
 const STEPS = ["ご相談", "紹介の準備", "紹介中", "成約"];
 const NOTE = [
   "メルルがご希望やアカウントの内容を確認しています。",
@@ -152,6 +161,7 @@ function render(d) {
   $("view").hidden = false;
 }
 async function load() {
+  if (DEMO) return render(SAMPLE);
   const res = await fetch(`${API}/api/seller/${token}`);
   const d = await res.json();
   if (!d.ok) throw new Error(d.error || res.status);
@@ -161,6 +171,7 @@ async function load() {
 $("sendBtn").addEventListener("click", async () => {
   const body = $("text").value.trim();
   if (!body) return;
+  if (DEMO) { $("sendMsg").textContent = "サンプル表示のため送信できません。"; return; }
   $("sendBtn").disabled = true;
   try {
     const d = await (await fetch(`${API}/api/seller/${token}/msg`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) })).json();
@@ -174,10 +185,11 @@ $("sendBtn").addEventListener("click", async () => {
   $("sendBtn").disabled = false;
 });
 
-if (!/^[0-9a-f]{32}$/.test(token)) fail("リンクが正しくありません。メルルからお送りしたリンクを、そのまま開いてください。");
+$("demo").hidden = !DEMO;
+if (!DEMO && !/^[0-9a-f]{32}$/.test(token)) fail("リンクが正しくありません。メルルからお送りしたリンクを、そのまま開いてください。");
 else {
   load().catch((err) => fail(`読み込めませんでした(${err.message})。リンクをご確認ください。`));
-  setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, 30_000);
+  if (!DEMO) setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, 30_000);
 }
 </script>
 </body>
