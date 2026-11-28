@@ -5217,6 +5217,54 @@
    ],
    "note": "型 = ロールのみ / 月曜 4.5 倍 + G2 + ロール / 月曜 6.0 倍 + G2 + ロール。改善の型の中で純益最大を載せ替えの候補に。",
    "result": "悪化 3 / 3(36 か月の出金)→ いまの形のまま。載せ替え(月曜 6.0 倍 + G2 + ロール)は 到達 58.6 → 82.0%・失格 41.9 → 10.6%・中央 91 → 237 営業日(約 4 → 11 か月)。失格を重く見るなら載せ替えが上。"
+  },
+  {
+   "id": "Q299",
+   "slug": "fintokei_after_second_warning_form",
+   "status": "registered",
+   "cells": 6,
+   "order": 133,
+   "registered": "2026-11-29",
+   "title": "Fintokei 3 口座: 注意 2 回目の後の形を「幅 2.0%」「倍率 0.8 倍」「両方」で比べ直す(台帳 I-10)",
+   "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "選び方 = 口座ごとに、3 通りのすべり(0.2 / 0.4 / 0.6%)のすべてで 3% 超えの見込み回数が最小の型の中から score の 2 場面合計が最大。T1 なら Q289 のまま、T2・T3 なら置き換えを提案。"
+  },
+  {
+   "id": "Q300",
+   "slug": "lottery_account_sizing_from_current_position",
+   "status": "registered",
+   "cells": 8,
+   "order": 134,
+   "registered": "2026-11-29",
+   "title": "宝くじ: いまの残高(−7.25%)から、月曜の倍率 {6, 8, 10} × 縮小の下限 {なし, 0.5, 0.3}(台帳 I-11)",
+   "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "選び方 = 改善(ev_ok)の型をすべて挙げ score 最大。無ければいまのまま。104 週・勝負型・延命型は併記(採否は決めない)。"
+  },
+  {
+   "id": "Q301",
+   "slug": "fn6201_add_monday_night_index",
+   "status": "registered",
+   "cells": 5,
+   "order": 135,
+   "registered": "2026-11-29",
+   "title": "FN 14166201: 月曜の円クロス 6 倍 + ガードに、荒れた週の月曜の夜の指数を足す形(台帳 I-12)",
+   "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "選び方 = 3 場面とも悪化でなく 1 場面以上で改善の型をすべて挙げ score 合計が最大。無ければ足さない。候補が出ても配備しない。"
   }
  ],
  "runs": [
