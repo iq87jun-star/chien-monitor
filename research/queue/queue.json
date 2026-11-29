@@ -5271,6 +5271,38 @@
    ],
    "note": "選び方 = 3 場面とも悪化でなく 1 場面以上で改善の型をすべて挙げ score 合計が最大。無ければ足さない。候補が出ても配備しない。",
    "result": "改善 5 / 5 → 夜の指数(配備と同じ大きさ)が追加の候補(P1: 到達 81.6 → 88.6 / 67.9 → 80.4・失格ほぼ同じ・3 週短縮)。配備しない。登録の照合先の誤記(Q263b の古い形 → Q286)を開示。"
+  },
+  {
+   "id": "Q302",
+   "slug": "one_step_restart_multiplier_with_shrink",
+   "status": "registered",
+   "cells": 16,
+   "order": 136,
+   "registered": "2026-11-30",
+   "title": "1-Step の再開: 月曜の倍率 {× 1.0, × 1.25, × 1.5} × 数量 {満額, 余裕比例・下限 0.25} × 金 {そのまま, なし}(台帳 I-13)",
+   "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "選び方 = Q293 と同じ: 2 つの金の場面の両方で変更候補の型をすべて挙げ net の合計が最大。無ければいまの設定のまま再開。"
+  },
+  {
+   "id": "Q303",
+   "slug": "guard_fire_slippage_observations",
+   "status": "registered",
+   "cells": 0,
+   "order": 137,
+   "registered": "2026-11-30",
+   "title": "診断: 全決済ガードの発動時のすべりの実測を集め、Q299 の 3% 超えの見込みを分布で出し直す(台帳 I-14)",
+   "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "セル 0。観測 5 件以上なら経験分布と指数分布の 2 通り。Q299 の選びと違う口座があれば報告。5 件未満はデータ不足で終える。採否は決めない。"
   }
  ],
  "runs": [
