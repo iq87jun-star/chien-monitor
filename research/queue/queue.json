@@ -5307,6 +5307,38 @@
    ],
    "note": "セル 0。観測 5 件以上なら経験分布と指数分布の 2 通り。Q299 の選びと違う口座があれば報告。5 件未満はデータ不足で終える。採否は決めない。",
    "result": "観測 6 件・すべり最大 0.20 / 平均 0.05 ポイント。いまの幅なら実測のすべりで 3% 超えはほぼ無い(指数分布でトパーズ約 910 年に 1 回)。11/24 の注意は基準(朝の残高 × 幅)が主因。Q299 の型の差はすべりでは実質なし。"
+  },
+  {
+   "id": "Q304",
+   "slug": "guard_bar_overshoot_hourly_model",
+   "status": "registered",
+   "cells": 0,
+   "order": 138,
+   "registered": "2026-12-01",
+   "title": "診断: Fintokei 3 口座の全決済ガードの線を越えた 1 時間足の中で、損失がどこまで進んだか(模型の 10 年・台帳 I-15)",
+   "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "セル 0。発動した足の安値基準・終値基準の超過(残高比)の分布を、いまの形と Q299 の 3 型で出す。超過 > (3.0 − 幅) の割合と年あたりの回数、模型の置き方(幅 × 1.1)との差を出す。採否は決めない。取り出せない場合はそう記録して終える。"
+  },
+  {
+   "id": "Q305",
+   "slug": "lottery_sizing_near_floor_lower_bounds",
+   "status": "registered",
+   "cells": 7,
+   "order": 139,
+   "registered": "2026-12-01",
+   "title": "宝くじ: いまの残高(91,717 = −8.28%・全停止まで 1.2%)から、月曜の倍率 {8, 10} × 縮小の下限 {0.5, 0.3, 0.2, 0.1}(台帳 I-16)",
+   "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "セル 7(基準 = 8 倍 × 下限 0.5)。判定 = ev_ok / 悪化 / 影響なし。選び方 = 改善の型をすべて挙げ score 最大。無ければいまのまま。104 週・勝負型・延命型は併記。照合 = Q263b の行と、開始を Q300 と同じにした時の Q300 の 4 行。"
   }
  ],
  "runs": [
