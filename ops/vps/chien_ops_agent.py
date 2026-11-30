@@ -36,14 +36,15 @@ MANIFEST = None
 MARKERS = ("[HALT]", "[BAL GUARD]", "[DAILY STOP]", "[EXPIRY]", "[PROFIT LOCK]", "[TRAIL", "[INIT", "[Mon ENTRY]", "[Mon SKIP]", "[Mon TIME EXIT]",
            "[Hold ENTRY]", "[Sess ENTRY]", "[Roll ENTRY]", "[v4 ENTRY]", "[CLOSE ALL", "[NOTIFY]", "SIZE SANITY", "銘柄解決", "解決できず", "[LOG]", "[LOG SEND]",   # 1.7a: Q111 記録版の送信状態(docs/327)
            "[STOP]", "MONTH STOP", "[Mon RETRY]", "[Roll SKIP", "[Roll RETRY]", "[Roll TIME EXIT]", "[Sess SKIP", "[Sess RETRY]", "[Sess TIME EXIT]",
-           "[Brk ENTRY]", "[Brk RETRY]", "[Brk SKIP", "[Hold SKIP", "[Hold EXIT", "[v4 GIVEUP]", "[PAYOUT]", "[DYN", "[WEEKEND", "[Mon GIVEUP]")   # 1.8 (Q103・docs/388): 見送り・再試行・停止理由を全部拾う
+           "[Brk ENTRY]", "[Brk RETRY]", "[Brk SKIP", "[Hold SKIP", "[Hold EXIT", "[v4 GIVEUP]", "[PAYOUT]", "[DYN", "[WEEKEND", "[Mon GIVEUP]",   # 1.8 (Q103・docs/388): 見送り・再試行・停止理由を全部拾う
+           "[SKEW GATE]", "[VIX EXIT]", "[Mon VIX EXIT]", "[Mon BOJ EXIT]", "[Mon IDX EXIT]", "[HOLD CLOSE", "[Night", "[BUF SHRINK]", "[SMA200]", "[RISK CAP]", "[IDX FALLBACK]", "[WAIT]", "[HWM]")   # 1.9 (2026-11-30 docs/241 §1cc): SKEW の取得と見送り・VIX による決済の切り替え・保有の決済・夜の指数・数量の縮小の行も拾う
 LOG_RETAIN_DAYS = 30   # 1.8: ea_log_extract.csv は直近 30 日分を保持(毎時の走査分と前回ファイルを結合・重複除去)
 # 1.8 (Q103): 行の分類。停止 = 口座ガード・期限・ロック / 見送り = スプレッド・門・祝日・再試行・断念 / 建て = ENTRY・TIME EXIT / 情報 = INIT・PAYOUT・DYN・送信 / 既知 = 補助 EA の診断・未解決銘柄
 _CLS = (("既知", ("[銘柄解決] Util", "[INIT Util", "[CLOSE ALL Util]", "'NAS100'を解決できず")),   # 既知を先に判定(補助 EA の行を停止に数えない)
         ("停止", ("[HALT]", "[BAL GUARD]", "[DAILY STOP]", "[EXPIRY]", "[PROFIT LOCK]", "[TRAIL", "[STOP]", "MONTH STOP", "[CLOSE ALL", "SIZE SANITY")),
-        ("見送り", ("SKIP", "RETRY", "GIVEUP", "解決できず", "[WEEKEND")),
-        ("建て", ("ENTRY]", "TIME EXIT]", "[Hold EXIT")),
-        ("情報", ("[INIT", "[PAYOUT]", "[DYN", "[NOTIFY]", "[LOG", "[SYM]", "銘柄解決")))
+        ("見送り", ("SKIP", "RETRY", "GIVEUP", "解決できず", "[WEEKEND", "は見送り", "取得失敗", "[Night WAIT", "[Night DRY]")),   # 1.9: SKEW の見送りと取得失敗・夜の指数の待ち
+        ("建て", ("ENTRY]", "TIME EXIT]", "[Hold EXIT", "Mon VIX EXIT]", "BOJ EXIT]", "IDX EXIT]", "[HOLD CLOSE]", "[Night EXIT]")),   # 1.9: 決済の切り替え・保有の決済・夜の指数の決済
+        ("情報", ("[INIT", "[PAYOUT]", "[DYN", "[NOTIFY]", "[LOG", "[SYM]", "銘柄解決", "[SKEW GATE]", "[VIX EXIT]", "[Night", "[BUF SHRINK]", "[SMA200]", "[RISK CAP]", "[IDX FALLBACK]", "[WAIT]", "[HWM]")))
 def classify_line(line):
     for cat, keys in _CLS:
         if any(k in line for k in keys): return cat
@@ -315,7 +316,7 @@ class _Tee:
 def main():
     _log = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent.log")
     sys.stdout = _Tee(sys.stdout, _log); sys.stderr = _Tee(sys.stderr, _log)
-    print(f"\n==== {dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat()} UTC agent 1.8 ====")
+    print(f"\n==== {dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat()} UTC agent 1.9 ====")
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "terminals.json"))
     ap.add_argument("--since", default="2026-08-01")
@@ -343,7 +344,7 @@ def main():
         except Exception as e:
             print(f"[{t.get('name')}] 例外 {e!r}"); status.append(dict(account=str(t.get("account")), name=t.get("name"), ok=False, error=repr(e), time=dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat()))
         time.sleep(2)
-    json.dump(dict(generated_utc=dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat(), agent_version="1.8", terminals=status), open(os.path.join(out_root, "status.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(dict(generated_utc=dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat(), agent_version="1.9", terminals=status), open(os.path.join(out_root, "status.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     ok = sum(1 for s in status if s.get("ok")); print(f"完了 {ok}/{len(status)} 端末 → {out_root}")
     try: write_diag(out_root, os.path.dirname(os.path.abspath(__file__)))
     except Exception as e: print(f"_diag 書き出し失敗 {e!r}")
