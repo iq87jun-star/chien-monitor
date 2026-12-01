@@ -20,17 +20,20 @@
       v1.23(追補119): 実口座で買えた脚と同じ商品を、実口座の発注がすべて終わった後にお試し口座でも 1,000 円だけ買う(判定・建てレートの突き合わせ用)。to_config.json の "shadow_demo": false で止められる。
       v1.24(追補127): 50 万円版に戻す(STAKE_SCALE 1.67、1 日上限 300,000)。ユーザー決定「資金余力的に。来週の月曜日から」。
       v1.25(追補141): 仲値の発注を定刻の 4 秒前から始める(FAST_BUY_DELAY −4.0、先読み −35 秒)。間隔 1.2 秒は変えない。
+      v1.26(追補150): USDJPY 02:00 HIGH を追加(火〜金、基準額 5,000。直前 4 時間に USDJPY が下げた日だけ。他の日・取得失敗は見送り)。
+      v1.27(追補155): 仲値の強弱を 3 段に(直前の上げ + 前の米国の取引日の S&P500 の上げ = ×1.5 / 1 つ ×1.0 / 無し 見送り)。S&P が取れない日は従来の 2 段。
+      v1.28(追補157): 100 万円版のまま(STAKE_SCALE 3.51、1 日上限 600,000)。v1.24 の 50 万円版への変更は取り消し。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.25"
+VERSION = "1.28"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
-MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 300000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
+MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 600000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
 FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -4.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
@@ -47,6 +50,7 @@ MENU = [
  dict(id="NZDJPY_N6",   pair="NZDJPY", sel="HIGH", entry="07:00", judge="06:00", next=True,  stake=18700, wds=[0], months=None, kind="23H", skip_jp_holiday=True),
  dict(id="EURGBP_N6L",  pair="EURGBP", sel="LOW",  entry="23:00", judge="06:00", next=True,  stake=10000, wds=[0,1,2,4], months=[1,4,5,7,8,9,10,11], kind="23H"),
  dict(id="AUDJPY_02",   pair="AUDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=4800,  wds=[1,2,3,4], months=None, kind="23H"),   # 火〜金 02:00 建て→同日 06:00(月〜木セッション)
+ dict(id="USDJPY_02",   pair="USDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=5000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.26(追補150): 火〜金 02:00。直前 4 時間に USDJPY が下げた日だけ(下の UJ_LEG)
  # v1.5 (2026-10-31 追補34裁定): 仲値後の反落。ゴトー日(gotobi=True: 土日・銀行休業日は直前の営業日に前倒し)の 09:55 建て→10:10 判定 LOW、15M FE 1.85。
  #   10年ミッド(FXCM M1) USDJPY 62.6 / EURJPY 64.8 / GBPJPY 62.8%(両期間合格、年別BE割れ0〜1)。3 本の相関 +0.63〜0.71。v1.4 と合算で 月+81,294 / 最大DD 344k。
  dict(id="USDJPY_NK",   pair="USDJPY", sel="LOW",  entry="09:55", judge="10:05", next=False, stake=7000,  wds=[0,1,2,3,4], months=None, kind="15M", gotobi=True),
@@ -71,7 +75,9 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 #   1 日上限 600,000(最大の日 = 金曜下落の月曜 274,900 + 25 日の仲値が全通貨上げ 258,500 + EURGBP 35,100 = 568,500)。1 脚の上限 MAX_STAKE 200,000 は変えない(最大 99,500)。
 # v1.24 (追補127・ユーザー決定 2026-12-01「50万円に変更。資金余力的に。来週の月曜日から」): 50 万円版に戻す。倍率 1.67・1 日上限 300,000(v1.19 と同じ)。
 #   現在の形の 10 年: 最大DD 約 48 万円、月期待 +20 万円、最悪月 −25 万円。月曜 3 本 35,600 / 37,900 / 31,200、仲値 11,700、EURGBP 16,700、AUDJPY 02:00 8,000、月末脚 16,700。
-STAKE_SCALE = 1.67
+# v1.28 (追補157・ユーザー決定 2026-12-01「100万円でマージしてください」): 100 万円版のまま(v1.24 の 50 万円版への変更を取り消し)。倍率 3.51・1 日上限 600,000。
+#   新しい形(USDJPY 02:00・仲値 3 段込み)の最大の日 = 金曜下落の月曜 275,100 + 25 日の仲値が全通貨 ×1.5 277,000 + EURGBP 35,100 = 587,200。
+STAKE_SCALE = 3.51
 def base_stake(leg): return int(round(leg["stake"] * STAKE_SCALE / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。
@@ -192,12 +198,19 @@ def ny_state(bars, entry_utc):
 def aj_mult(st):
     if not isinstance(st, dict) or "error" in st or st.get("ret_bp") is None or abs(st["ret_bp"]) > AJ_MAX_BP: return 1.0
     return AJ_MULT_DOWN if st.get("down") else AJ_MULT_OTHER
+# ---- v1.26 (追補150・ユーザー決定 2026-12-01「進めて」): USDJPY 02:00 HIGH。建てる直前の 4 時間(13:00 → 17:00 UTC)に USDJPY が下げた日だけ発注する ----
+# 10 年(FXCM 1 分足の中値): 下げた日 60.5%(926 本、前半 58.1 / 後半 63.2)/ 下げていない日 51.0%(損益分岐未満 → 見送り)。別データ(時間足 bid)では 56.7%。
+# AUDJPY 02:00 との同日の勝ち負けの一致は 64%。取得失敗・異常値(|騰落| > 3%)も見送る(分からない日は賭けない)。記録は uj_ny_log.csv。
+UJ_LEG = "USDJPY_02"
+def uj_ok(st):
+    return isinstance(st, dict) and "error" not in st and st.get("ret_bp") is not None and abs(st["ret_bp"]) <= AJ_MAX_BP and st.get("down") is True
 def record_ny(day, leg, out_dir, log):
     try: st = ny_state(fetch_hourly(leg["pair"], timeout=6), jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None))
     except Exception as e: st = {"error": repr(e)[:200]}
-    log.write("aj_ny", dict(st, leg=leg["id"], day=str(day), mult=aj_mult(st), sizing=AJ_SIZING)); log.say("AUDJPY 02:00 直前 4 時間:", st)
-    try: append_csv(os.path.join(out_dir, "aj_ny_log.csv"), ["date", "ref", "now", "ret_bp", "down", "mult", "error"],
-                    [str(day), st.get("ref", ""), st.get("now", ""), st.get("ret_bp", ""), st.get("down", ""), aj_mult(st), st.get("error", "")])
+    uj = leg["id"] == UJ_LEG; mult = (1.0 if uj_ok(st) else 0.0) if uj else aj_mult(st)
+    log.write("uj_ny" if uj else "aj_ny", dict(st, leg=leg["id"], day=str(day), mult=mult, sizing=AJ_SIZING)); log.say(leg["pair"], "02:00 直前 4 時間:", st)
+    try: append_csv(os.path.join(out_dir, "uj_ny_log.csv" if uj else "aj_ny_log.csv"), ["date", "ref", "now", "ret_bp", "down", "mult", "error"],
+                    [str(day), st.get("ref", ""), st.get("now", ""), st.get("ret_bp", ""), st.get("down", ""), mult, st.get("error", "")])
     except Exception as e: log.write("error", repr(e))
     return st
 
@@ -210,6 +223,31 @@ def runup_mult(pair, rows):
     for p, _, _, pip, up in rows or []:
         if p == pair: return 1.0 if abs(pip) > RUNUP_MAX_PIP else (RUNUP_MULT_UP if up else RUNUP_MULT_OTHER)
     return 1.0
+# ---- v1.27 (追補155・ユーザー決定 2026-12-01「進めて」): 仲値の強弱を 3 段にする。信号 = (a) 直前の上げ(run-up)、(b) 前の米国の取引日に S&P500 が上げた ----
+# 2 つそろえば ×1.5、どちらか 1 つは ×1.0、どちらも無ければ見送り(×0)。10 年: 上げ×株高 70〜73% / 1 つ 62〜70% / どちらも無し 52〜53%(損益分岐 54.05% 未満)。
+# 賭け金あたりの期待値は 2 段(×1.4 / ×0.4)の 22.0〜23.8% → 24.2〜27.8%(分足 10 年・ティックとも前半 / 後半で上回る)。
+# S&P500 が取れない日・古い日は従来の 2 段に戻す。run-up が読めなかった通貨(レート無し・異常値)は ×1.0 のまま。
+NK_SPX_SIZING = True; NK3_BOTH = 1.5; NK3_ONE = 1.0; NK3_NONE = 0.0; NK_SPX_MAX_AGE_DAYS = 5
+def spx_prev_state(bars, day):
+    """S&P500 の日足 [(米国の日付, 終値)] と仲値の日(JST)から {ref, prev, ret_pct, up}。ref = day より前の最後の取引日(仲値の時刻には確定済み)、prev = その 1 つ前。"""
+    done = sorted((d, c) for d, c in bars if d < day)
+    if len(done) < 2: raise ValueError("S&P500 の日足が足りない")
+    (pd_, pc), (rd, rc) = done[-2], done[-1]
+    if (day - rd).days > NK_SPX_MAX_AGE_DAYS: raise ValueError("S&P500 の日足が古い")
+    return {"ref": str(rd), "prev": str(pd_), "ret_pct": round((rc / pc - 1) * 100, 2), "up": rc > pc}
+def record_spx_prev(day, out_dir, log):
+    try: st = spx_prev_state(fetch_spx_daily(timeout=6), day)
+    except Exception as e: st = {"error": repr(e)[:200]}
+    log.write("nk_spx", dict(st, day=str(day), sizing=NK_SPX_SIZING)); log.say("仲値: 前の米国の取引日の S&P500:", st)
+    try: append_csv(os.path.join(out_dir, "nk_spx_log.csv"), ["date", "ref", "prev", "ret_pct", "up", "error"], [str(day), st.get("ref", ""), st.get("prev", ""), st.get("ret_pct", ""), st.get("up", ""), st.get("error", "")])
+    except Exception as e: log.write("error", repr(e))
+    return st
+def nk_mult(runup_m, spx):
+    """run-up の倍率(×1.4 / ×0.4 / ×1.0 = 不明)と S&P の状態から、仲値の倍率を返す。S&P が無ければ run-up の 2 段のまま。"""
+    if not NK_SPX_SIZING or not isinstance(spx, dict) or "error" in spx or spx.get("up") is None: return runup_m
+    if runup_m not in (RUNUP_MULT_UP, RUNUP_MULT_OTHER): return runup_m
+    n = int(runup_m == RUNUP_MULT_UP) + int(bool(spx["up"]))
+    return NK3_BOTH if n == 2 else NK3_ONE if n == 1 else NK3_NONE
 # ゴトー日の 09:30:00 と 09:54:50 頃に、仲値 5 通貨の業者レート(contract_data の asset.rate)を記録し、差(pip)と上げ/下げを残す。発注は変えない。
 # 10 年検証(追補64): 上げた日の LOW 68.3% / 上げなかった日 58.9%。配分に使うかは、このレートが外部ミッドと合うことを確認してから別の版で決める。
 RUNUP_PAIRS = ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")
@@ -571,7 +609,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     st, h = rest(base, "/trading/health", key); log.write("health", {"http": st, "body": h})
     if st != 200 or h.get("status") == "fail": log.say("health 失敗 → 発注しない"); return 1
     st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b}); log.say("balance:", bal)
-    need = sum(base_stake(l) * BOOST_MULT * (RUNUP_MULT_UP if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) for l in legs)
+    need = sum(base_stake(l) * BOOST_MULT * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) for l in legs)
     if bal is None or float(bal) < need: log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need}); return 1
     today_total = sum(v.get("stake", 0) for v in done.values())
     me = [l for l in legs if l.get("month_end")]
@@ -592,6 +630,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     record_skew_gate(day, legs, out_dir, log)   # v1.11: 記録のみ。発注は変えない
     fri = record_friday(day, legs, out_dir, log) or {}   # v1.17: 記録。v1.19: 配分に使う
     fast = legs[0]["kind"] == "15M"; entry0 = jst(day, legs[0]["entry"])
+    spx_nk = record_spx_prev(day, out_dir, log) if fast and RUNUP_SIZING and NK_SPX_SIZING and any(l.get("gotobi") for l in legs) else None   # v1.27: 先読みの前に読む(前日の終値なので急がない)
     if fast:   # v1.5/v1.6a: 定刻 −25 秒から購読し、目的の契約が全部そろった瞬間に打ち切る(15M の枠は開場の直前〜同時にしか配信されない: 11/2 09:51 の実見で 09:55 枠は未配信)。
         sleep_until(entry0 - dt.timedelta(seconds=FAST_PRESCAN_SECS)); scan_secs = FAST_PRESCAN_SECS + FAST_LATE_SCAN_SECS
         stop_when = lambda fr: all(pick_contract(fr, l, day) for l in legs)
@@ -633,12 +672,20 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             done[leg["id"]] = rec; continue
         stake = stake_for(leg, c["payout"], day)
         if leg.get("gotobi"):
-            m = runup_mult(leg["pair"], ru_rows); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.17: run-up の配分(OFF の間は shadow として記録するだけ)
-            log.write("gotobi", {"leg": leg["id"], "kind": gotobi_kind(day), "mult": gotobi_mult(leg, day), "stake": sized if RUNUP_SIZING else stake, "runup_mult": m, "runup_sizing": RUNUP_SIZING, "stake_base": stake, "stake_if_sized": sized})
+            m0 = runup_mult(leg["pair"], ru_rows); m = nk_mult(m0, spx_nk); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.17: run-up の配分。v1.27: S&P と合わせた 3 段
+            log.write("gotobi", {"leg": leg["id"], "kind": gotobi_kind(day), "mult": gotobi_mult(leg, day), "stake": sized if RUNUP_SIZING else stake, "runup_mult": m0, "nk_mult": m, "spx_up": (spx_nk or {}).get("up"), "runup_sizing": RUNUP_SIZING, "stake_base": stake, "stake_if_sized": sized})
+            if RUNUP_SIZING and stake > 0 and sized <= 0:   # v1.27: 直前の上げも前日の株高も無い → 見送り
+                rec["note"] = "仲値: 直前の上げも前日の米国株高も無いため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
+                append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
+                done[leg["id"]] = rec; continue
             if RUNUP_SIZING: stake = sized
         if leg["id"] == AJ_LEG and stake > 0:
             m = aj_mult(record_ny(day, leg, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.20: 直前 4 時間の騰落の配分(発注の直前に読む)
             if AJ_SIZING: stake = sized
+        if leg["id"] == UJ_LEG and stake > 0 and not uj_ok(record_ny(day, leg, out_dir, log)):   # v1.26: 下げていない日・取得失敗は見送り
+            rec["note"] = "直前 4 時間に下げていない(または取得失敗)ため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
+            append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
+            done[leg["id"]] = rec; continue
         if leg["id"] in FRI_PAIRS:
             m = fri_mult(fri.get(leg["id"])); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.19: 金曜の騰落の配分
             log.write("fri_sizing", {"leg": leg["id"], "mult": m, "sizing": FRI_SIZING, "stake_base": stake, "stake": sized if FRI_SIZING else stake})
