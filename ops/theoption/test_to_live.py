@@ -642,7 +642,7 @@ def test_v121_scale_351_amounts_and_cap(monkeypatch):
 
 def test_v124_scale_167_amounts_and_cap(monkeypatch):
     """v1.24(追補127): 50 万円版に戻す。倍率 1.67、1 日上限 300,000。"""
-    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.26"
+    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.27"
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); assert L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
     by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; print(by)
     r = lambda x: round(x / 100) * 100
@@ -681,6 +681,31 @@ def test_v126_usdjpy02_only_after_ny_decline(monkeypatch):
     b, rows, ent = run([H(13, 158.50, 158.4), H(16, 158.30, 158.20)]); assert b == [8400] and rows[1].endswith(",True,1.0,")          # 下げた日 → 5,000 × 1.67 = 8,400 円(強弱なし)
     b, rows, ent = run([H(13, 158.00, 158.1), H(17, 158.40, 158.4)]); assert b == [] and rows[1].endswith(",False,0.0,") and "見送り" in ent   # 下げていない日 → 見送り
     b, rows, ent = run(None); assert b == [] and rows[1].endswith(",0.0,OSError('offline')") and "見送り" in ent                          # 取得失敗 → 見送り
+
+def test_v127_nakane_three_tier_with_spx(monkeypatch):
+    """v1.27(追補155): 仲値の強弱 3 段。直前の上げ + 前の米国の取引日の株高 = ×1.5、1 つ = ×1.0、無し = 見送り。S&P が取れなければ 2 段(×1.4 / ×0.4)。run-up 不明の通貨は ×1.0。"""
+    D = dt.date; bars = [(D(2026, 11, 17), 7000.0), (D(2026, 11, 18), 7050.0), (D(2026, 11, 19), 7100.0)]
+    st = L.spx_prev_state(bars, D(2026, 11, 20)); assert st == {"ref": "2026-11-19", "prev": "2026-11-18", "ret_pct": 0.71, "up": True}
+    assert L.spx_prev_state(bars + [(D(2026, 11, 20), 6900.0)], D(2026, 11, 20))["up"] is True          # 当日の足(あっても)は使わない
+    assert L.spx_prev_state(bars, D(2026, 11, 23))["ref"] == "2026-11-19"                               # 週明け(4 日前)まで可
+    with pytest.raises(ValueError): L.spx_prev_state(bars, D(2026, 11, 26))                              # 古い
+    with pytest.raises(ValueError): L.spx_prev_state(bars[:1], D(2026, 11, 20))
+    up, dn = {"up": True}, {"up": False}
+    assert (L.nk_mult(1.4, up), L.nk_mult(1.4, dn), L.nk_mult(0.4, up), L.nk_mult(0.4, dn)) == (1.5, 1.0, 1.0, 0.0)
+    assert L.nk_mult(1.0, up) == 1.0 and L.nk_mult(1.0, dn) == 1.0                                      # run-up 不明 → ×1.0
+    assert L.nk_mult(1.4, {"error": "x"}) == 1.4 and L.nk_mult(0.4, None) == 0.4                         # S&P 無し → 2 段のまま
+    r0 = {"USDJPY": {"rate": 158.00}, "EURJPY": {"rate": 177.50}, "CADJPY": {"rate": 112.00}}
+    r1 = {"USDJPY": {"rate": 158.05}, "EURJPY": {"rate": 177.44}, "CADJPY": {"rate": 112.00}}            # USDJPY 上げ / EURJPY 下げ / CADJPY 変わらず / GBPJPY・CHFJPY 不明
+    monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: bars)                                   # 前日は株高
+    with tempfile.TemporaryDirectory() as tmp:
+        assert _nk_run(monkeypatch, tmp, r0, r1) == {"USDJPY": 10500, "EURJPY": 7000, "GBPJPY": 7000, "CHFJPY": 7000, "CADJPY": 7000}
+        assert open(os.path.join(tmp, "nk_spx_log.csv"), encoding="utf-8").read().splitlines()[1] == "2026-11-20,2026-11-19,2026-11-18,0.71,True,"
+    monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: bars[:2] + [(D(2026, 11, 19), 6990.0)])  # 前日は株安
+    with tempfile.TemporaryDirectory() as tmp:
+        assert _nk_run(monkeypatch, tmp, r0, r1) == {"USDJPY": 7000, "GBPJPY": 7000, "CHFJPY": 7000}       # EURJPY・CADJPY は見送り
+        ent = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read(); assert ent.count("見送り") == 2
+    need = lambda: sum(L.base_stake(l) for l in L.MENU if l.get("gotobi")) * 1.5 * 1.5                    # 25 日 ×1.5 × 3 段の上限 ×1.5 でも 1 日上限内
+    monkeypatch.setattr(L, "STAKE_SCALE", 1.67); assert need() + 130900 + 16700 <= L.DAILY_STAKE_CAP
 
 def test_v122_no_legs_run_still_logs_balance(monkeypatch):
     """v1.22: 実行する脚が無い時間帯の起動でも、残高だけは記録する(発注・health の確認はしない)。取得に失敗しても正常終了。"""
