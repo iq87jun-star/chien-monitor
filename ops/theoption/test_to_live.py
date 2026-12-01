@@ -137,7 +137,7 @@ def test_run_entries_fast_path_for_15m(monkeypatch):
         now = dt.datetime(2026, 11, 5, 9, 54, tzinfo=L.JST)
         assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), now) == 0
         e = dt.datetime(2026, 11, 5, 9, 55, tzinfo=L.JST)
-        assert sleeps == [e - dt.timedelta(seconds=25), e + dt.timedelta(seconds=1)] and scans == [45]   # −25 秒から最長 +20 秒まで購読 → 定刻 +1 秒に発注
+        assert sleeps == [e - dt.timedelta(seconds=35), e - dt.timedelta(seconds=4)] and scans == [55]   # v1.25: −35 秒から最長 +20 秒まで購読 → 定刻 −4 秒から発注
         buys = [c for c in calls if c[0] == "/trading/buy"]; assert len(buys) == 6 and all(c[2] == 8 for c in buys)   # 拒否 1 回 + 成功 5 本
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         assert len(rows) == 6 and all(",7000,7,153.21," in r for r in rows[1:]) and rows[-1].startswith("2026-11-05,USDJPY_NK,USDJPY,LOW,1.85,7000")   # v1.16: 拒否された USDJPY は 2 巡目で約定するので行は最後
@@ -631,8 +631,7 @@ def test_v120_audjpy02_sized_by_ny_session(monkeypatch):
 
 def test_v121_scale_351_amounts_and_cap(monkeypatch):
     """v1.21(追補115): 100 万円版。倍率 3.51、1 日上限 600,000、1 脚の上限 200,000 以内。残高ガードの必要額(月曜 3 本 = 基準 ×1.5 ×1.25)。"""
-    assert "\nSTAKE_SCALE = 3.51\n" in open(L.__file__, encoding="utf-8").read()   # 本番の値(テストの既定は fixture で 1.0)
-    monkeypatch.setattr(L, "STAKE_SCALE", 3.51); assert L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    monkeypatch.setattr(L, "STAKE_SCALE", 3.51); monkeypatch.setattr(L, "DAILY_STAKE_CAP", 600000); assert L.MAX_STAKE == 200000   # v1.24 で本番は 50 万円版に戻した(100 万円版の計算だけ残す)
     by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}
     assert (by["EURJPY_N6"], by["AUDJPY_N6"], by["NZDJPY_N6"], by["EURGBP_N6L"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURUSD_ME"]) == (74800, 79700, 65600, 35100, 16800, 24600, 35100)
     r = lambda x: round(x / 100) * 100
@@ -640,6 +639,21 @@ def test_v121_scale_351_amounts_and_cap(monkeypatch):
     assert mon == 275100 and nk25 == 51700 and nkeom == 25800 and max(r(v * 1.25) for v in by.values()) <= L.MAX_STAKE
     assert mon + 5 * nk25 + by["EURGBP_N6L"] <= L.DAILY_STAKE_CAP and mon + 5 * nkeom + by["EURGBP_N6L"] + 3 * by["EURUSD_ME"] <= L.DAILY_STAKE_CAP
     need_mon = sum(by[k] for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")) * L.BOOST_MULT * L.FRI_MULT_DOWN; assert need_mon == 412687.5
+
+def test_v124_scale_167_amounts_and_cap(monkeypatch):
+    """v1.24(追補127): 50 万円版に戻す。倍率 1.67、1 日上限 300,000。"""
+    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.25"
+    monkeypatch.setattr(L, "STAKE_SCALE", 1.67); assert L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
+    by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; print(by)
+    r = lambda x: round(x / 100) * 100
+    mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(by["USDJPY_NK"] * 1.5) * 1.4); nkeom = r(r(by["USDJPY_NK"] * 0.75) * 1.4)
+    assert mon + 5 * nk25 + by["EURGBP_N6L"] <= L.DAILY_STAKE_CAP and mon + 5 * nkeom + by["EURGBP_N6L"] + 3 * by["EURUSD_ME"] <= L.DAILY_STAKE_CAP
+    assert by["EURGBP_N6L"] == 16700
+
+def test_v125_nakane_starts_4s_early():
+    """v1.25(追補141): 仲値(15M)の発注は定刻の 4 秒前から。間隔 1.2 秒(API の 1 秒 1 回の制限内)は変えない。23H・1H の脚には影響しない。"""
+    assert L.FAST_BUY_DELAY == -4.0 and L.FAST_PRESCAN_SECS == 35 and L.FAST_GAP >= 1.0
+    assert {l["kind"] for l in L.MENU if l.get("gotobi")} == {"15M"} and all(l.get("gotobi") for l in L.MENU if l["kind"] == "15M")
 
 def test_v122_no_legs_run_still_logs_balance(monkeypatch):
     """v1.22: 実行する脚が無い時間帯の起動でも、残高だけは記録する(発注・health の確認はしない)。取得に失敗しても正常終了。"""
