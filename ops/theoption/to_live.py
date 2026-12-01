@@ -20,12 +20,13 @@
       v1.23(追補119): 実口座で買えた脚と同じ商品を、実口座の発注がすべて終わった後にお試し口座でも 1,000 円だけ買う(判定・建てレートの突き合わせ用)。to_config.json の "shadow_demo": false で止められる。
       v1.24(追補127): 50 万円版に戻す(STAKE_SCALE 1.67、1 日上限 300,000)。ユーザー決定「資金余力的に。来週の月曜日から」。
       v1.25(追補141): 仲値の発注を定刻の 4 秒前から始める(FAST_BUY_DELAY −4.0、先読み −35 秒)。間隔 1.2 秒は変えない。
+      v1.26(追補150): USDJPY 02:00 HIGH を追加(火〜金、基準額 5,000。直前 4 時間に USDJPY が下げた日だけ。他の日・取得失敗は見送り)。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.25"
+VERSION = "1.26"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -47,6 +48,7 @@ MENU = [
  dict(id="NZDJPY_N6",   pair="NZDJPY", sel="HIGH", entry="07:00", judge="06:00", next=True,  stake=18700, wds=[0], months=None, kind="23H", skip_jp_holiday=True),
  dict(id="EURGBP_N6L",  pair="EURGBP", sel="LOW",  entry="23:00", judge="06:00", next=True,  stake=10000, wds=[0,1,2,4], months=[1,4,5,7,8,9,10,11], kind="23H"),
  dict(id="AUDJPY_02",   pair="AUDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=4800,  wds=[1,2,3,4], months=None, kind="23H"),   # 火〜金 02:00 建て→同日 06:00(月〜木セッション)
+ dict(id="USDJPY_02",   pair="USDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=5000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.26(追補150): 火〜金 02:00。直前 4 時間に USDJPY が下げた日だけ(下の UJ_LEG)
  # v1.5 (2026-10-31 追補34裁定): 仲値後の反落。ゴトー日(gotobi=True: 土日・銀行休業日は直前の営業日に前倒し)の 09:55 建て→10:10 判定 LOW、15M FE 1.85。
  #   10年ミッド(FXCM M1) USDJPY 62.6 / EURJPY 64.8 / GBPJPY 62.8%(両期間合格、年別BE割れ0〜1)。3 本の相関 +0.63〜0.71。v1.4 と合算で 月+81,294 / 最大DD 344k。
  dict(id="USDJPY_NK",   pair="USDJPY", sel="LOW",  entry="09:55", judge="10:05", next=False, stake=7000,  wds=[0,1,2,3,4], months=None, kind="15M", gotobi=True),
@@ -192,12 +194,19 @@ def ny_state(bars, entry_utc):
 def aj_mult(st):
     if not isinstance(st, dict) or "error" in st or st.get("ret_bp") is None or abs(st["ret_bp"]) > AJ_MAX_BP: return 1.0
     return AJ_MULT_DOWN if st.get("down") else AJ_MULT_OTHER
+# ---- v1.26 (追補150・ユーザー決定 2026-12-01「進めて」): USDJPY 02:00 HIGH。建てる直前の 4 時間(13:00 → 17:00 UTC)に USDJPY が下げた日だけ発注する ----
+# 10 年(FXCM 1 分足の中値): 下げた日 60.5%(926 本、前半 58.1 / 後半 63.2)/ 下げていない日 51.0%(損益分岐未満 → 見送り)。別データ(時間足 bid)では 56.7%。
+# AUDJPY 02:00 との同日の勝ち負けの一致は 64%。取得失敗・異常値(|騰落| > 3%)も見送る(分からない日は賭けない)。記録は uj_ny_log.csv。
+UJ_LEG = "USDJPY_02"
+def uj_ok(st):
+    return isinstance(st, dict) and "error" not in st and st.get("ret_bp") is not None and abs(st["ret_bp"]) <= AJ_MAX_BP and st.get("down") is True
 def record_ny(day, leg, out_dir, log):
     try: st = ny_state(fetch_hourly(leg["pair"], timeout=6), jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None))
     except Exception as e: st = {"error": repr(e)[:200]}
-    log.write("aj_ny", dict(st, leg=leg["id"], day=str(day), mult=aj_mult(st), sizing=AJ_SIZING)); log.say("AUDJPY 02:00 直前 4 時間:", st)
-    try: append_csv(os.path.join(out_dir, "aj_ny_log.csv"), ["date", "ref", "now", "ret_bp", "down", "mult", "error"],
-                    [str(day), st.get("ref", ""), st.get("now", ""), st.get("ret_bp", ""), st.get("down", ""), aj_mult(st), st.get("error", "")])
+    uj = leg["id"] == UJ_LEG; mult = (1.0 if uj_ok(st) else 0.0) if uj else aj_mult(st)
+    log.write("uj_ny" if uj else "aj_ny", dict(st, leg=leg["id"], day=str(day), mult=mult, sizing=AJ_SIZING)); log.say(leg["pair"], "02:00 直前 4 時間:", st)
+    try: append_csv(os.path.join(out_dir, "uj_ny_log.csv" if uj else "aj_ny_log.csv"), ["date", "ref", "now", "ret_bp", "down", "mult", "error"],
+                    [str(day), st.get("ref", ""), st.get("now", ""), st.get("ret_bp", ""), st.get("down", ""), mult, st.get("error", "")])
     except Exception as e: log.write("error", repr(e))
     return st
 
@@ -639,6 +648,10 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         if leg["id"] == AJ_LEG and stake > 0:
             m = aj_mult(record_ny(day, leg, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.20: 直前 4 時間の騰落の配分(発注の直前に読む)
             if AJ_SIZING: stake = sized
+        if leg["id"] == UJ_LEG and stake > 0 and not uj_ok(record_ny(day, leg, out_dir, log)):   # v1.26: 下げていない日・取得失敗は見送り
+            rec["note"] = "直前 4 時間に下げていない(または取得失敗)ため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
+            append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
+            done[leg["id"]] = rec; continue
         if leg["id"] in FRI_PAIRS:
             m = fri_mult(fri.get(leg["id"])); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.19: 金曜の騰落の配分
             log.write("fri_sizing", {"leg": leg["id"], "mult": m, "sizing": FRI_SIZING, "stake_base": stake, "stake": sized if FRI_SIZING else stake})
