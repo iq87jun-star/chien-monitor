@@ -18,17 +18,18 @@
   5. 記録: out/live_<口座>_<日付>.jsonl、out/live_entries_<口座>.csv(date,strategy_id,pair,direction,payout_actual,stake,trade_id,strike,note)。
      --settle で /history/trades を引いて out/live_trades_<口座>.csv に結果(income 等)を追記(週次突合用)。
       v1.23(追補119): 実口座で買えた脚と同じ商品を、実口座の発注がすべて終わった後にお試し口座でも 1,000 円だけ買う(判定・建てレートの突き合わせ用)。to_config.json の "shadow_demo": false で止められる。
+      v1.24(追補127): 50 万円版に戻す(STAKE_SCALE 1.67、1 日上限 300,000)。ユーザー決定「資金余力的に。来週の月曜日から」。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.23"
+VERSION = "1.24"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
-MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 600000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
+MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 300000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
 FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 25; FAST_BUY_DELAY = 1.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 FAST_LATE_SCAN_SECS = 20   # v1.6a: 枠が定刻ちょうどに出る場合に備え、定刻 +20 秒まで購読を続ける(そろった瞬間に打ち切るので通常は 1 秒以内)
 STALE_RETRY_SECS = 15; STALE_RETRY_DEADLINE_MIN = 20   # v1.5a: 週明け 07:00 は業者のレート配信が数分〜10 分以上凍結し buy が 216 で拒否される(11/2 実測)。15 秒おきに 07:20 まで再試行
@@ -65,7 +66,9 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 # v1.21 (追補115・ユーザー決定「100万版です」「50万円振込みました」): 100 万円版。現在の形(強弱 3 つ・月末脚)の 10 年の最大DD 285,194 → 100 万円になる倍率 3.51
 #   (月期待 +42 万円、最悪月 −52 万円)。資金は週ごとに追加する運用(1 週間の発注の最大合計 約 80 万円)。残高が足りない時間帯は残高ガードで発注が止まる。
 #   1 日上限 600,000(最大の日 = 金曜下落の月曜 274,900 + 25 日の仲値が全通貨上げ 258,500 + EURGBP 35,100 = 568,500)。1 脚の上限 MAX_STAKE 200,000 は変えない(最大 99,500)。
-STAKE_SCALE = 3.51
+# v1.24 (追補127・ユーザー決定 2026-12-01「50万円に変更。資金余力的に。来週の月曜日から」): 50 万円版に戻す。倍率 1.67・1 日上限 300,000(v1.19 と同じ)。
+#   現在の形の 10 年: 最大DD 約 48 万円、月期待 +20 万円、最悪月 −25 万円。月曜 3 本 35,600 / 37,900 / 31,200、仲値 11,700、EURGBP 16,700、AUDJPY 02:00 8,000、月末脚 16,700。
+STAKE_SCALE = 1.67
 def base_stake(leg): return int(round(leg["stake"] * STAKE_SCALE / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。

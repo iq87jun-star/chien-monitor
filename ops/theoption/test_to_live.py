@@ -631,8 +631,7 @@ def test_v120_audjpy02_sized_by_ny_session(monkeypatch):
 
 def test_v121_scale_351_amounts_and_cap(monkeypatch):
     """v1.21(追補115): 100 万円版。倍率 3.51、1 日上限 600,000、1 脚の上限 200,000 以内。残高ガードの必要額(月曜 3 本 = 基準 ×1.5 ×1.25)。"""
-    assert "\nSTAKE_SCALE = 3.51\n" in open(L.__file__, encoding="utf-8").read()   # 本番の値(テストの既定は fixture で 1.0)
-    monkeypatch.setattr(L, "STAKE_SCALE", 3.51); assert L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    monkeypatch.setattr(L, "STAKE_SCALE", 3.51); monkeypatch.setattr(L, "DAILY_STAKE_CAP", 600000); assert L.MAX_STAKE == 200000   # v1.24 で本番は 50 万円版に戻した(100 万円版の計算だけ残す)
     by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}
     assert (by["EURJPY_N6"], by["AUDJPY_N6"], by["NZDJPY_N6"], by["EURGBP_N6L"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURUSD_ME"]) == (74800, 79700, 65600, 35100, 16800, 24600, 35100)
     r = lambda x: round(x / 100) * 100
@@ -640,6 +639,16 @@ def test_v121_scale_351_amounts_and_cap(monkeypatch):
     assert mon == 275100 and nk25 == 51700 and nkeom == 25800 and max(r(v * 1.25) for v in by.values()) <= L.MAX_STAKE
     assert mon + 5 * nk25 + by["EURGBP_N6L"] <= L.DAILY_STAKE_CAP and mon + 5 * nkeom + by["EURGBP_N6L"] + 3 * by["EURUSD_ME"] <= L.DAILY_STAKE_CAP
     need_mon = sum(by[k] for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")) * L.BOOST_MULT * L.FRI_MULT_DOWN; assert need_mon == 412687.5
+
+def test_v124_scale_167_amounts_and_cap(monkeypatch):
+    """v1.24(追補127): 50 万円版に戻す。倍率 1.67、1 日上限 300,000。"""
+    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.24"
+    monkeypatch.setattr(L, "STAKE_SCALE", 1.67); assert L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
+    by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; print(by)
+    r = lambda x: round(x / 100) * 100
+    mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(by["USDJPY_NK"] * 1.5) * 1.4); nkeom = r(r(by["USDJPY_NK"] * 0.75) * 1.4)
+    assert mon + 5 * nk25 + by["EURGBP_N6L"] <= L.DAILY_STAKE_CAP and mon + 5 * nkeom + by["EURGBP_N6L"] + 3 * by["EURUSD_ME"] <= L.DAILY_STAKE_CAP
+    assert by["EURGBP_N6L"] == 16700
 
 def test_v122_no_legs_run_still_logs_balance(monkeypatch):
     """v1.22: 実行する脚が無い時間帯の起動でも、残高だけは記録する(発注・health の確認はしない)。取得に失敗しても正常終了。"""
