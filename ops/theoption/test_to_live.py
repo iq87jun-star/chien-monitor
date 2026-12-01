@@ -642,8 +642,7 @@ def test_v121_scale_351_amounts_and_cap(monkeypatch):
 
 def test_v124_scale_167_amounts_and_cap(monkeypatch):
     """v1.24(追補127): 50 万円版に戻す。倍率 1.67、1 日上限 300,000。"""
-    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.27"
-    monkeypatch.setattr(L, "STAKE_SCALE", 1.67); assert L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
+    monkeypatch.setattr(L, "STAKE_SCALE", 1.67); monkeypatch.setattr(L, "DAILY_STAKE_CAP", 300000); assert L.MAX_STAKE == 200000   # v1.28 で本番は 100 万円版のまま(50 万円版の計算だけ残す)
     by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; print(by)
     r = lambda x: round(x / 100) * 100
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(by["USDJPY_NK"] * 1.5) * 1.4); nkeom = r(r(by["USDJPY_NK"] * 0.75) * 1.4)
@@ -706,6 +705,15 @@ def test_v127_nakane_three_tier_with_spx(monkeypatch):
         ent = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read(); assert ent.count("見送り") == 2
     need = lambda: sum(L.base_stake(l) for l in L.MENU if l.get("gotobi")) * 1.5 * 1.5                    # 25 日 ×1.5 × 3 段の上限 ×1.5 でも 1 日上限内
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); assert need() + 130900 + 16700 <= L.DAILY_STAKE_CAP
+
+def test_v128_stays_at_1m_scale(monkeypatch):
+    """v1.28(追補157): 100 万円版のまま。倍率 3.51・1 日上限 600,000。新しい脚(USDJPY 02:00)・仲値 3 段(×1.5)を入れても、最大の日が上限に収まる。"""
+    assert "\nSTAKE_SCALE = 3.51\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.28" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    monkeypatch.setattr(L, "STAKE_SCALE", 3.51); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
+    assert (by["USDJPY_02"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURUSD_ME"]) == (17600, 16800, 24600, 35100)
+    mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(24600 * 1.5) * 1.5); nkeom = r(r(24600 * 0.75) * 1.5)
+    assert (mon, nk25, nkeom) == (275100, 55400, 27600) and nk25 <= L.MAX_STAKE
+    assert mon + 5 * nk25 + by["EURGBP_N6L"] <= L.DAILY_STAKE_CAP and mon + 5 * nkeom + by["EURGBP_N6L"] + 3 * by["EURUSD_ME"] <= L.DAILY_STAKE_CAP
 
 def test_v122_no_legs_run_still_logs_balance(monkeypatch):
     """v1.22: 実行する脚が無い時間帯の起動でも、残高だけは記録する(発注・health の確認はしない)。取得に失敗しても正常終了。"""
