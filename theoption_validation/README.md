@@ -2450,3 +2450,11 @@ v1.17(金曜の騰落の記録・run-up の仕組み)→ v1.18(50 万円版 ×1.
 - 残る弱点: (1) 無登録の海外業者で、止まったときに国内の保護は無い(構造的なリスクで、毎月変わらない)。(2) **出金テストは未実施**。残高 68 万円・入金累計 90.6 万円になったので、少額(1〜2 万円)の出金で所要日数と手順を確かめておくことを引き続き推奨。(3) 口座ランク別の月間出金上限があるとの記載があり、賭け金を上げる前に自分の口座の上限を確認しておく価値がある。
 - 次回(1/1)への宿題: 公式サイトのお知らせはユーザーの画面でしか見られないため、気になる告知があれば共有してもらう。
 - Sources: https://lfb.mof.go.jp/kantou/rizai/pagekthp033000393.html / https://www.fsa.go.jp/ordinary/chuui/mutouroku.html / https://www.fsa.go.jp/ordinary/chuui/mutouroku/04.html / https://lfb.mof.go.jp/kantou/rizai/pagekthp033000430.html / https://www.wikifx.com/en/dealer/safety/theoption-safe-or-scam / https://extramile.jp/fx/theoption-risks/ / https://tokunaga-lawfirm.com/column/2026/06/19/theoption-sagi/ / https://gentosha-go.com/articles/-/78598 / https://ie.trustpilot.com/review/thoption.com
+
+## 追補127(2026-12-01 ユーザー決定): 50 万円版に戻す(v1.24)— 「資金余力的に。来週の月曜日(12/7)から」
+
+- to_live v1.24(claude/to-live-v15): STAKE_SCALE 3.51 → 1.67、1 日上限 600,000 → 300,000。他は v1.23 と同じ(強弱 3 つ・月末脚・お試し口座の突き合わせ)。テスト 54 本合格。
+- 賭け金: 月曜 EURJPY 35,600 / AUDJPY 37,900 / NZDJPY 31,200(金曜下落で ×1.25、上昇で ×0.75)、仲値 11,700(強弱で 16,400 / 4,700)、EURGBP 16,700、AUDJPY 02:00 8,000、月末脚 16,700。
+- 10 年の数字(現在の形 × 1.67): 月平均 +20.2 万円、最悪月 −25.0 万円、最大DD 47.6 万円。
+- 切り替えの時期: マージした時点から効く。月曜から変えるなら 12/5(土)06:00 以降〜12/7(月)06:50 までにマージ。それより前にマージすると、今週の残り(AUDJPY 02:00・12/4 の仲値)も 50 万円版の額になる。
+- 追補116 の階段(残高 150 万円で 1.5 倍版、200 万円で上限版)は、50 万円版に戻した後は「残高 100 万円で 100 万円版に戻す案を朝に知らせる」を先頭に加える(準備はユーザーの指示後)。
