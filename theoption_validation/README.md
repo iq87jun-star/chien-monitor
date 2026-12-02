@@ -3111,3 +3111,11 @@ v1.17(金曜の騰落の記録・run-up の仕組み)→ v1.18(50 万円版 ×1.
 - 広げる方向は従来どおり: (1) 同じ業者で倍率を上げる(1 回 20 万円の上限まで余裕あり)、(2) 通常の FX で同じ値動きを狙う(別の検証が必要。プロップ branch の領域)、(3) 利益を定期的に出金して業者に置く額を抑える(実質的な分散)。
 - 注意: 情報源の多くは広告目的の比較サイトで、各社の規約の一次確認はしていない(公式サイトは自動取得を拒否するものが多い)。
 - Sources: https://bo-life.work/theoption-automated-trading-api-guide/ / https://www.theoption-blog.com/blog / https://note.com/python_nanika/n/nfcd8503199a2 / https://ata-siu.org/jfxdotcom-binary/ / https://note.com/deft_pipit8138/n/n3f01341c3551 / https://kaigaifx.inc/olymptrade-interview/ / https://finance-media.jp/olymptrade-interview/ / https://gentosha-go.com/articles/-/40364 / https://gentosha-go.com/articles/-/77164 / https://5core.co.jp/binary/ / https://ata-siu.org/boption/
+
+## 追補173(2026-12-02 ユーザー「手動出来る業者でザオプションの仕組みと近しい業者はありますか。安全性もあれば」): 「仕組みが近い」と「安全」は両立しない — 近いのはゼントレーダー(警告・出金トラブルの報告あり)、安全なのは国内の登録業者(商品の形が違う)
+
+- ゼントレーダー(ZT Markets Limited): 商品の形は theoption と同じ(固定倍率のハイロー、24 時間物、07:00〜翌 06:00 の枠)。ただし関東財務局が 2025-04-25 に無登録で警告・公表、出金の遅延・拒否の口コミが複数、自動売買禁止。免許の説明も出典で食い違う。→ 安全性の条件を満たさない。
+- 国内の登録業者(IG 証券、GMO クリック証券「外為オプション」、GMO 外貨「オプトレ!」、外為どっとコム、楽天証券「らくオプ」、トレイダーズ証券「みんなのオプション」): 金融庁登録で安全性は高い。商品は 1 回号 2 時間(GMO クリックは 3 時間)・1 日 10〜12 回号のラダー型で、的中すると 1 口 1,000 円、購入価格が確率に応じて動く(固定倍率ではない)。IG 証券は 23 時間の「当日物」もあり、判定は同社の中値。手動で「現在値に最も近い権利行使価格を約 500 円で買う」とハイローに近い形になるが、(1) 判定時刻が各社の回号で決まり 06:00 JST 判定とは限らない、(2) 費用が価格の開きに含まれる、(3) 仲値(10 分)のような短い取引はできない(国内は最短 2 時間)。→ 今の検証はそのまま使えず、回号の時刻に合わせた再検証が要る。
+- 税: 国内のバイナリーは申告分離 20.315%、海外業者は総合課税(一般的な知識。個別の判断は税理士へ)。
+- 次の一歩(ユーザーの希望があれば): 国内各社の回号の時刻表を確認し、数分の遅れに強い脚(月曜・深夜の円クロス・USDJPY の NY 時間)を「国内の回号の判定時刻」で 10 年検証し直す。
+- Sources: https://cryptotracer.jp/column/zentrader / https://nocre.jp/binary/zentrader-hyoban/ / https://zuu.co.jp/media/fx/binary-option-recommendation / https://fx-quicknavi.com/bo/bo-comp/ / https://www.ig.com/jp/binaries-trading/bo-summary / https://www.ig.com/jp/binaries-trading/what-are-binary-options / https://tetori.jp/binaryoption/
