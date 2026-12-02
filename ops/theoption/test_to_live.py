@@ -23,7 +23,7 @@ DEMO = jwt({"iss": "TheOptionDemo"}); REAL = jwt({"iss": "TheOption"})
 MON = dt.date(2026, 10, 26)
 
 def test_menu_matches_readme_addendum31_and_34():
-    assert len(L.MENU) == 13 and sum(l["stake"] for l in L.MENU) == 127500   # v1.26: USDJPY_02、v1.29: USDJPY_00・USDJPY_05(各 5,000)を追加
+    assert len(L.MENU) == 13 and sum(l["stake"] for l in L.MENU) == 142500   # v1.26: USDJPY_02、v1.29: USDJPY_00・USDJPY_05(各 5,000)を追加
     assert sum(l["stake"] for l in L.MENU if l["entry"] == "07:00") == 62700          # 月曜 07:00 の 23H × 3(DD40万換算)
     mon = sum(l["stake"] for l in L.MENU if 0 in l["wds"] and not l.get("gotobi")); assert mon == 72700 and mon * L.BOOST_MULT <= L.DAILY_STAKE_CAP
     nk = [l for l in L.MENU if l.get("gotobi")]
@@ -658,7 +658,7 @@ def test_v125_nakane_starts_4s_early():
 
 def test_v126_usdjpy02_only_after_ny_decline(monkeypatch):
     """v1.26(追補150): USDJPY 02:00 HIGH は、直前 4 時間(13→17 UTC)に USDJPY が下げた日だけ買う。下げていない日・取得失敗・異常値は見送り。記録は uj_ny_log.csv。"""
-    leg = next(l for l in L.MENU if l["id"] == "USDJPY_02"); assert (leg["pair"], leg["sel"], leg["entry"], leg["judge"], leg["wds"], leg["kind"], leg["stake"]) == ("USDJPY", "HIGH", "02:00", "06:00", [1, 2, 3, 4], "23H", 5000)
+    leg = next(l for l in L.MENU if l["id"] == "USDJPY_02"); assert (leg["pair"], leg["sel"], leg["entry"], leg["judge"], leg["wds"], leg["kind"], leg["stake"]) == ("USDJPY", "HIGH", "02:00", "06:00", [1, 2, 3, 4], "23H", 10000)   # v1.30: 基準額 2 倍
     assert L.uj_ok({"ret_bp": -12.0, "down": True}) and not L.uj_ok({"ret_bp": 5.0, "down": False}) and not L.uj_ok({"error": "x"}) and not L.uj_ok({"ret_bp": -400.0, "down": True}) and not L.uj_ok(None)
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None)
     H = lambda h, o, c: (dt.datetime(2026, 12, 1, h), o, c)   # 12/2(水)02:00 JST = 12/1 17:00 UTC
@@ -679,7 +679,7 @@ def test_v126_usdjpy02_only_after_ny_decline(monkeypatch):
             assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), only_ids={"USDJPY_02"}) == 0
             ent = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8-sig").read()
             return [a for _, a in bought], open(os.path.join(tmp, "uj_ny_log.csv"), encoding="utf-8").read().splitlines(), ent
-    b, rows, ent = run([H(13, 158.50, 158.4), H(16, 158.30, 158.20)]); assert b == [8400] and rows[1].endswith(",True,1.0,")          # 下げた日 → 5,000 × 1.67 = 8,400 円(強弱なし)
+    b, rows, ent = run([H(13, 158.50, 158.4), H(16, 158.30, 158.20)]); assert b == [16700] and rows[1].endswith(",True,1.0,")          # 下げた日 → 5,000 × 1.67 = 8,400 円(強弱なし)
     b, rows, ent = run([H(13, 158.00, 158.1), H(17, 158.40, 158.4)]); assert b == [] and rows[1].endswith(",False,0.0,") and "見送り" in ent   # 下げていない日 → 見送り
     b, rows, ent = run(None); assert b == [] and rows[1].endswith(",0.0,OSError('offline')") and "見送り" in ent                          # 取得失敗 → 見送り
 
@@ -710,9 +710,9 @@ def test_v127_nakane_three_tier_with_spx(monkeypatch):
 
 def test_v128_stays_at_1m_scale(monkeypatch):
     """v1.28(追補157): 100 万円版のまま。倍率 3.51・1 日上限 600,000。新しい脚(USDJPY 02:00)・仲値 3 段(×1.5)を入れても、最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 3.51\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.29" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    monkeypatch.setattr(L, "DAILY_STAKE_CAP", 600000); assert L.MAX_STAKE == 200000   # v1.30 で本番は 50 万円版(100 万円版の計算だけ残す)
     monkeypatch.setattr(L, "STAKE_SCALE", 3.51); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
-    assert (by["USDJPY_02"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURUSD_ME"]) == (17600, 16800, 24600, 35100)
+    assert (by["USDJPY_02"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURUSD_ME"]) == (35100, 16800, 24600, 35100)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(24600 * 1.5) * 1.5); nkeom = r(r(24600 * 0.75) * 1.5)
     assert (mon, nk25, nkeom) == (275100, 55400, 27600) and nk25 <= L.MAX_STAKE
     assert mon + 5 * nk25 + by["EURGBP_N6L"] <= L.DAILY_STAKE_CAP and mon + 5 * nkeom + by["EURGBP_N6L"] + 3 * by["EURUSD_ME"] <= L.DAILY_STAKE_CAP
@@ -720,7 +720,7 @@ def test_v128_stays_at_1m_scale(monkeypatch):
 def test_v129_usdjpy_00_and_05(monkeypatch):
     """v1.29(追補165): USDJPY 00:00・05:00 HIGH。建ての前 4 時間に下げた日だけ買う(02:00 と同じ規則)。記録は uj00_ny_log.csv / uj05_ny_log.csv。"""
     for i, e in (("USDJPY_00", "00:00"), ("USDJPY_05", "05:00")):
-        leg = next(l for l in L.MENU if l["id"] == i); assert (leg["pair"], leg["sel"], leg["entry"], leg["judge"], leg["wds"], leg["kind"], leg["stake"], leg["next"]) == ("USDJPY", "HIGH", e, "06:00", [1, 2, 3, 4], "23H", 5000, False)
+        leg = next(l for l in L.MENU if l["id"] == i); assert (leg["pair"], leg["sel"], leg["entry"], leg["judge"], leg["wds"], leg["kind"], leg["stake"], leg["next"]) == ("USDJPY", "HIGH", e, "06:00", [1, 2, 3, 4], "23H", 10000, False)
         assert L.judge_utc(leg, dt.date(2026, 12, 2)) == dt.datetime(2026, 12, 1, 21, 0, tzinfo=L.UTC) and i in L.UJ_LEGS
     monkeypatch.setattr(L, "STAKE_SCALE", 3.51); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None)
     H = lambda h, o, c: (dt.datetime(2026, 12, 1, h), o, c)
@@ -737,10 +737,19 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
             assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), now, only_ids={leg_id}) == 0
             return bought, sorted(f for f in os.listdir(tmp) if f.startswith("uj"))
     t00 = dt.datetime(2026, 12, 1, 23, 58, tzinfo=L.JST); t05 = dt.datetime(2026, 12, 2, 4, 58, tzinfo=L.JST)
-    assert run(t00, "USDJPY_00", [H(11, 158.50, 158.4), H(15, 158.20, 158.2)]) == ([17600], ["uj00_ny_log.csv"])      # 11:00 → 15:00 UTC に下げ → 5,000 × 3.51 = 17,600 円
+    assert run(t00, "USDJPY_00", [H(11, 158.50, 158.4), H(15, 158.20, 158.2)]) == ([35100], ["uj00_ny_log.csv"])      # 11:00 → 15:00 UTC に下げ → 5,000 × 3.51 = 17,600 円
     assert run(t00, "USDJPY_00", [H(11, 158.00, 158.1), H(15, 158.20, 158.2)]) == ([], ["uj00_ny_log.csv"])           # 上げ → 見送り
-    assert run(t05, "USDJPY_05", [H(16, 158.50, 158.4), H(19, 158.30, 158.25)]) == ([17600], ["uj05_ny_log.csv"])     # 16:00 → 20:00 UTC に下げ(20:00 の足が無ければ直前の終値)
+    assert run(t05, "USDJPY_05", [H(16, 158.50, 158.4), H(19, 158.30, 158.25)]) == ([35100], ["uj05_ny_log.csv"])     # 16:00 → 20:00 UTC に下げ(20:00 の足が無ければ直前の終値)
     assert run(t05, "USDJPY_05", [H(13, 158.50, 158.4), H(17, 158.20, 158.2)]) == ([], ["uj05_ny_log.csv"])           # 16:00 の足が無い = 取得失敗 → 見送り
+
+def test_v130_half_scale_with_double_usdjpy(monkeypatch):
+    """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
+    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.30" and L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
+    monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
+    assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
+    mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
+    assert mon + 5 * nk25 + by["EURGBP_N6L"] <= L.DAILY_STAKE_CAP                               # 月曜 + 25 日の仲値(全通貨 ×1.5)+ EURGBP
+    assert night + 5 * nk25 + by["EURGBP_N6L"] + 3 * by["EURUSD_ME"] <= L.DAILY_STAKE_CAP       # 火〜金: 深夜 4 本 + 仲値 + EURGBP + 月末の脚
 
 def test_v122_no_legs_run_still_logs_balance(monkeypatch):
     """v1.22: 実行する脚が無い時間帯の起動でも、残高だけは記録する(発注・health の確認はしない)。取得に失敗しても正常終了。"""
