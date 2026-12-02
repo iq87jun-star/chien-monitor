@@ -25,12 +25,13 @@
       v1.28(追補157): 100 万円版のまま(STAKE_SCALE 3.51、1 日上限 600,000)。v1.24 の 50 万円版への変更は取り消し。
       v1.29(追補165): USDJPY 00:00 HIGH と USDJPY 05:00 HIGH を追加(火〜金、各 基準額 5,000、直前 4 時間に下げた日だけ)。05:00 用に 04:58 のタスク(to_probe が自動登録)。
       v1.30(追補170): 50 万円版に戻す(STAKE_SCALE 1.67、1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額を 2 倍(10,000)。
+      v1.31(追補178・179): USDJPY 00:00・02:00・05:00 に強弱。下げの主因が円高なら ×1.25、ドル安なら ×0.75(EURJPY・GBPJPY・AUDUSD の時間足で判定。取れない日は ×1.0)。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.30"
+VERSION = "1.31"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -214,6 +215,34 @@ UJ_LEGS = {"USDJPY_02", "USDJPY_00", "USDJPY_05"}
 def uj_csv(leg): return "uj_ny_log.csv" if leg["id"] == UJ_LEG else f"uj{leg['entry'][:2]}_ny_log.csv"
 def uj_ok(st):
     return isinstance(st, dict) and "error" not in st and st.get("ret_bp") is not None and abs(st["ret_bp"]) <= AJ_MAX_BP and st.get("down") is True
+# ---- v1.31 (追補178・179・ユーザー決定 2026-12-03「進めてください」→「両方」): USDJPY の 3 本に強弱。下げの主因が円高なら ×1.25、ドル安なら ×0.75 ----
+# 円高の大きさ = EURJPY・GBPJPY・AUDJPY の平均の下げ、ドル安の大きさ = EURUSD・GBPUSD・AUDUSD の平均の上げ(USDJPY・EURJPY・GBPJPY・AUDUSD の時間足から合成、建ての前 4 時間)。
+# 10 年(Dukascopy の中値): 円高が主因 63.9% / ドル安が主因 57.4%(日単位 z 2.98、全年で同じ向き)。月平均 +1.7%、最大DD +2.9%。取得失敗・異常値は ×1.0。記録は uj_driver_log.csv。
+UJ_SIZING = True; UJ_MULT_YEN = 1.25; UJ_MULT_USD = 0.75; UJ_DRIVER_PAIRS = ("EURJPY", "GBPJPY", "AUDUSD")
+def uj_driver_state(sts):
+    """sts = {通貨ペア: ny_state の結果}(USDJPY・EURJPY・GBPJPY・AUDUSD)。{yen_bp, usd_bp, yen_driven} を返す。"""
+    r = {}
+    for p in ("USDJPY",) + UJ_DRIVER_PAIRS:
+        st = sts.get(p)
+        if not isinstance(st, dict) or "error" in st or st.get("ret_bp") is None or abs(st["ret_bp"]) > AJ_MAX_BP: raise ValueError(f"{p} の騰落が取れない")
+        r[p] = st["ret_bp"]
+    u = r["USDJPY"]; yen = -(r["EURJPY"] + r["GBPJPY"] + (r["AUDUSD"] + u)) / 3; usd = ((r["EURJPY"] - u) + (r["GBPJPY"] - u) + r["AUDUSD"]) / 3
+    return {"yen_bp": round(yen, 1), "usd_bp": round(usd, 1), "yen_driven": yen > usd}
+def uj_mult(dr):
+    if not isinstance(dr, dict) or "error" in dr or dr.get("yen_driven") is None: return 1.0
+    return UJ_MULT_YEN if dr["yen_driven"] else UJ_MULT_USD
+def record_uj_driver(day, leg, st_uj, out_dir, log):
+    """USDJPY の脚で、下げの主因を記録して返す。失敗しても {"error": ...} を返すだけ(発注は ×1.0 で続ける)。"""
+    try:
+        e = jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None); sts = {"USDJPY": st_uj}
+        for p in UJ_DRIVER_PAIRS: sts[p] = ny_state(fetch_hourly(p, timeout=5), e)
+        dr = uj_driver_state(sts)
+    except Exception as e2: dr = {"error": repr(e2)[:200]}
+    m = uj_mult(dr); log.write("uj_driver", dict(dr, leg=leg["id"], day=str(day), mult=m, sizing=UJ_SIZING)); log.say(leg["id"], "下げの主因:", dr, "×", m)
+    try: append_csv(os.path.join(out_dir, "uj_driver_log.csv"), ["date", "leg", "yen_bp", "usd_bp", "yen_driven", "mult", "error"],
+                    [str(day), leg["id"], dr.get("yen_bp", ""), dr.get("usd_bp", ""), dr.get("yen_driven", ""), m, dr.get("error", "")])
+    except Exception as e2: log.write("error", repr(e2))
+    return dr
 def record_ny(day, leg, out_dir, log):
     try: st = ny_state(fetch_hourly(leg["pair"], timeout=6), jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None))
     except Exception as e: st = {"error": repr(e)[:200]}
@@ -692,10 +721,14 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         if leg["id"] == AJ_LEG and stake > 0:
             m = aj_mult(record_ny(day, leg, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.20: 直前 4 時間の騰落の配分(発注の直前に読む)
             if AJ_SIZING: stake = sized
-        if leg["id"] in UJ_LEGS and stake > 0 and not uj_ok(record_ny(day, leg, out_dir, log)):   # v1.26: 下げていない日・取得失敗は見送り
-            rec["note"] = "直前 4 時間に下げていない(または取得失敗)ため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
-            append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
-            done[leg["id"]] = rec; continue
+        if leg["id"] in UJ_LEGS and stake > 0:
+            st_uj = record_ny(day, leg, out_dir, log)
+            if not uj_ok(st_uj):   # v1.26: 下げていない日・取得失敗は見送り
+                rec["note"] = "直前 4 時間に下げていない(または取得失敗)ため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
+                append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
+                done[leg["id"]] = rec; continue
+            m = uj_mult(record_uj_driver(day, leg, st_uj, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.31: 下げの主因の配分
+            if UJ_SIZING: stake = sized
         if leg["id"] in FRI_PAIRS:
             m = fri_mult(fri.get(leg["id"])); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.19: 金曜の騰落の配分
             log.write("fri_sizing", {"leg": leg["id"], "mult": m, "sizing": FRI_SIZING, "stake_base": stake, "stake": sized if FRI_SIZING else stake})

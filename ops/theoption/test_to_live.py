@@ -623,6 +623,7 @@ def test_v120_audjpy02_sized_by_ny_session(monkeypatch):
         if bars is None:
             def gone(pair, timeout=12): raise OSError("offline")
             monkeypatch.setattr(L, "fetch_hourly", gone)
+        elif callable(bars): monkeypatch.setattr(L, "fetch_hourly", bars)
         else: monkeypatch.setattr(L, "fetch_hourly", lambda pair, timeout=12: bars)
         with tempfile.TemporaryDirectory() as tmp:
             assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST)) == 0
@@ -674,12 +675,17 @@ def test_v126_usdjpy02_only_after_ny_decline(monkeypatch):
         if bars is None:
             def gone(pair, timeout=12): raise OSError("offline")
             monkeypatch.setattr(L, "fetch_hourly", gone)
+        elif callable(bars): monkeypatch.setattr(L, "fetch_hourly", bars)
         else: monkeypatch.setattr(L, "fetch_hourly", lambda pair, timeout=12: bars)
         with tempfile.TemporaryDirectory() as tmp:
             assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), only_ids={"USDJPY_02"}) == 0
             ent = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8-sig").read()
             return [a for _, a in bought], open(os.path.join(tmp, "uj_ny_log.csv"), encoding="utf-8").read().splitlines(), ent
-    b, rows, ent = run([H(13, 158.50, 158.4), H(16, 158.30, 158.20)]); assert b == [16700] and rows[1].endswith(",True,1.0,")          # 下げた日 → 5,000 × 1.67 = 8,400 円(強弱なし)
+    b, rows, ent = run([H(13, 158.50, 158.4), H(16, 158.30, 158.20)]); assert b == [20900] and rows[1].endswith(",True,1.0,")          # 下げた日。v1.31: 4 通貨とも同じ下げ = 円高が主因 → 16,700 × 1.25 = 20,900 円
+    usd = lambda pair, timeout=12: [H(13, 158.50, 158.4), H(16, 158.30, 158.20)] if pair == "USDJPY" else ([H(13, 0.6500, 0.65), H(16, 0.6510, 0.6510)] if pair == "AUDUSD" else [H(13, 180.0, 180.0), H(16, 180.0, 180.0)])
+    b, rows, ent = run(usd); assert b == [12500]                                                                                     # v1.31: 円クロスは動かず豪ドル高 = ドル安が主因 → × 0.75
+    part = lambda pair, timeout=12: [H(13, 158.50, 158.4), H(16, 158.30, 158.20)] if pair == "USDJPY" else (_ for _ in ()).throw(OSError("offline"))
+    b, rows, ent = run(part); assert b == [16700]                                                                                    # v1.31: 主因が取れない → × 1.0
     b, rows, ent = run([H(13, 158.00, 158.1), H(17, 158.40, 158.4)]); assert b == [] and rows[1].endswith(",False,0.0,") and "見送り" in ent   # 下げていない日 → 見送り
     b, rows, ent = run(None); assert b == [] and rows[1].endswith(",0.0,OSError('offline')") and "見送り" in ent                          # 取得失敗 → 見送り
 
@@ -737,14 +743,14 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
             assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), now, only_ids={leg_id}) == 0
             return bought, sorted(f for f in os.listdir(tmp) if f.startswith("uj"))
     t00 = dt.datetime(2026, 12, 1, 23, 58, tzinfo=L.JST); t05 = dt.datetime(2026, 12, 2, 4, 58, tzinfo=L.JST)
-    assert run(t00, "USDJPY_00", [H(11, 158.50, 158.4), H(15, 158.20, 158.2)]) == ([35100], ["uj00_ny_log.csv"])      # 11:00 → 15:00 UTC に下げ → 5,000 × 3.51 = 17,600 円
+    assert run(t00, "USDJPY_00", [H(11, 158.50, 158.4), H(15, 158.20, 158.2)]) == ([43900], ["uj00_ny_log.csv", "uj_driver_log.csv"])      # v1.31: 円高が主因 ×1.25。11:00 → 15:00 UTC に下げ → 5,000 × 3.51 = 17,600 円
     assert run(t00, "USDJPY_00", [H(11, 158.00, 158.1), H(15, 158.20, 158.2)]) == ([], ["uj00_ny_log.csv"])           # 上げ → 見送り
-    assert run(t05, "USDJPY_05", [H(16, 158.50, 158.4), H(19, 158.30, 158.25)]) == ([35100], ["uj05_ny_log.csv"])     # 16:00 → 20:00 UTC に下げ(20:00 の足が無ければ直前の終値)
+    assert run(t05, "USDJPY_05", [H(16, 158.50, 158.4), H(19, 158.30, 158.25)]) == ([43900], ["uj05_ny_log.csv", "uj_driver_log.csv"])     # 16:00 → 20:00 UTC に下げ(20:00 の足が無ければ直前の終値)
     assert run(t05, "USDJPY_05", [H(13, 158.50, 158.4), H(17, 158.20, 158.2)]) == ([], ["uj05_ny_log.csv"])           # 16:00 の足が無い = 取得失敗 → 見送り
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.30" and L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.31" and L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -790,3 +796,18 @@ def test_v123_shadow_demo_buys_same_contract_after_real(monkeypatch):
     monkeypatch.delenv("THEOPTION_API_KEY")
     with tempfile.TemporaryDirectory() as tmp:
         assert L.run_shadow(tmp, L.Log(os.path.join(tmp, "l.jsonl")), now, {"AUDJPY_02"}) == 0   # お試しのキーが無ければ何もしない
+
+
+def test_uj_driver_v131():
+    """v1.31: USDJPY の 3 本の強弱。下げの主因が円高 ×1.25 / ドル安 ×0.75 / 取れない ×1.0"""
+    mk = lambda u, e, g, a: {"USDJPY": {"ret_bp": u}, "EURJPY": {"ret_bp": e}, "GBPJPY": {"ret_bp": g}, "AUDUSD": {"ret_bp": a}}
+    d = L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0))      # 円クロスも同じだけ下げ、ドルストレートは動かず = 円高
+    assert d["yen_driven"] is True and L.uj_mult(d) == 1.25
+    d = L.uj_driver_state(mk(-20.0, -1.0, 2.0, 19.0))        # 円クロスは動かず、ドルストレートが上げ = ドル安
+    assert d["yen_driven"] is False and L.uj_mult(d) == 0.75
+    assert abs(d["usd_bp"] - (19.0 + 22.0 + 19.0) / 3) < 0.11 and abs(d["yen_bp"] - (-(-1.0 + 2.0 - 1.0) / 3)) < 0.11
+    assert L.uj_mult({"error": "x"}) == 1.0 and L.uj_mult(None) == 1.0
+    import pytest
+    with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
+    with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
+    assert L.VERSION == "1.31" and L.UJ_SIZING
