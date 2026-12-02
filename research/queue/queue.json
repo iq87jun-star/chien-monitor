@@ -5365,18 +5365,20 @@
   {
    "id": "Q307",
    "slug": "fintokei_eval_with_wed_roll",
-   "status": "registered",
+   "status": "done",
    "cells": 0,
    "order": 141,
    "registered": "2026-12-03",
    "title": "診断: Fintokei 3 口座の評価中の見込みに、配備中の水曜ロール(4.5 倍)を入れると到達・失格がどれだけ動くか(台帳 I-19)",
    "program": "毎朝の改良検証(research/ideas/README.md・自動登録)",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "docs": [
-    "docs/244_morning_research_queue.md"
+    "docs/244_morning_research_queue.md",
+    "docs/551_q307_fintokei_eval_with_wed_roll.md"
    ],
-   "note": "セル 0。R0 = ロールなし(これまでの計算・Q306 B の K 3 と一致を照合)/ R1 = ロールあり(本口座の計算と同じ roll_week・4.5 倍・月の上限で休む週は建てない)。6 場面。到達か失格が 1 ポイント以上動く場面があれば原理 C13 に書き報告。採否は決めない。"
+   "note": "セル 0。R0 = ロールなし(これまでの計算・Q306 B の K 3 と一致を照合)/ R1 = ロールあり(本口座の計算と同じ roll_week・4.5 倍・月の上限で休む週は建てない)。6 場面。到達か失格が 1 ポイント以上動く場面があれば原理 C13 に書き報告。採否は決めない。",
+   "result": "ロールを入れると W1 で到達 +4〜16・失格 −0.4〜−3.5(W2 はほぼ不変)。大部分は 2023〜25 年のロール。2026 年の水準なら到達 +2〜6。評価中の数字はロールの分だけ控えめだった。Q299 の出し直しを待ちに追加。"
   }
  ],
  "runs": [
@@ -7809,6 +7811,15 @@
    "cells": 18,
    "cumulative_cells": 11560,
    "note": "毎朝の改良検証(自動登録)・docs/550。全決済ガードの月内の上限: 模型と EA の違いの影響は 0.1 ポイント以下。Fintokei で上限を変える形は改善 0 / 18 → いまのまま。EA 変更なし"
+  },
+  {
+   "date": "2026-12-03",
+   "items": [
+    "Q307"
+   ],
+   "cells": 0,
+   "cumulative_cells": 11560,
+   "note": "毎朝の改良検証(自動登録)・docs/551。診断: Fintokei の評価中の見込みにロールを入れると W1 で到達が上がる(2026 年の水準で +2〜6)。EA 変更なし"
   }
  ],
  "external_checks": [
