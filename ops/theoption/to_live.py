@@ -24,17 +24,18 @@
       v1.27(追補155): 仲値の強弱を 3 段に(直前の上げ + 前の米国の取引日の S&P500 の上げ = ×1.5 / 1 つ ×1.0 / 無し 見送り)。S&P が取れない日は従来の 2 段。
       v1.28(追補157): 100 万円版のまま(STAKE_SCALE 3.51、1 日上限 600,000)。v1.24 の 50 万円版への変更は取り消し。
       v1.29(追補165): USDJPY 00:00 HIGH と USDJPY 05:00 HIGH を追加(火〜金、各 基準額 5,000、直前 4 時間に下げた日だけ)。05:00 用に 04:58 のタスク(to_probe が自動登録)。
+      v1.30(追補170): 50 万円版に戻す(STAKE_SCALE 1.67、1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額を 2 倍(10,000)。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.29"
+VERSION = "1.30"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
-MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 600000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
+MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 300000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
 FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -4.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
@@ -51,9 +52,9 @@ MENU = [
  dict(id="NZDJPY_N6",   pair="NZDJPY", sel="HIGH", entry="07:00", judge="06:00", next=True,  stake=18700, wds=[0], months=None, kind="23H", skip_jp_holiday=True),
  dict(id="EURGBP_N6L",  pair="EURGBP", sel="LOW",  entry="23:00", judge="06:00", next=True,  stake=10000, wds=[0,1,2,4], months=[1,4,5,7,8,9,10,11], kind="23H"),
  dict(id="AUDJPY_02",   pair="AUDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=4800,  wds=[1,2,3,4], months=None, kind="23H"),   # 火〜金 02:00 建て→同日 06:00(月〜木セッション)
- dict(id="USDJPY_02",   pair="USDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=5000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.26(追補150): 火〜金 02:00。直前 4 時間に USDJPY が下げた日だけ(下の UJ_LEG)
- dict(id="USDJPY_00",   pair="USDJPY", sel="HIGH", entry="00:00", judge="06:00", next=False, stake=5000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 00:00。直前 4 時間(20:00 → 00:00)に下げた日だけ
- dict(id="USDJPY_05",   pair="USDJPY", sel="HIGH", entry="05:00", judge="06:00", next=False, stake=5000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 05:00。直前 4 時間(01:00 → 05:00)に下げた日だけ。購入の締め切りは 05:45
+ dict(id="USDJPY_02",   pair="USDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.26(追補150): 火〜金 02:00。直前 4 時間に USDJPY が下げた日だけ(下の UJ_LEG)
+ dict(id="USDJPY_00",   pair="USDJPY", sel="HIGH", entry="00:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 00:00。直前 4 時間(20:00 → 00:00)に下げた日だけ
+ dict(id="USDJPY_05",   pair="USDJPY", sel="HIGH", entry="05:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 05:00。直前 4 時間(01:00 → 05:00)に下げた日だけ。購入の締め切りは 05:45
  # v1.5 (2026-10-31 追補34裁定): 仲値後の反落。ゴトー日(gotobi=True: 土日・銀行休業日は直前の営業日に前倒し)の 09:55 建て→10:10 判定 LOW、15M FE 1.85。
  #   10年ミッド(FXCM M1) USDJPY 62.6 / EURJPY 64.8 / GBPJPY 62.8%(両期間合格、年別BE割れ0〜1)。3 本の相関 +0.63〜0.71。v1.4 と合算で 月+81,294 / 最大DD 344k。
  dict(id="USDJPY_NK",   pair="USDJPY", sel="LOW",  entry="09:55", judge="10:05", next=False, stake=7000,  wds=[0,1,2,3,4], months=None, kind="15M", gotobi=True),
@@ -80,7 +81,9 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 #   現在の形の 10 年: 最大DD 約 48 万円、月期待 +20 万円、最悪月 −25 万円。月曜 3 本 35,600 / 37,900 / 31,200、仲値 11,700、EURGBP 16,700、AUDJPY 02:00 8,000、月末脚 16,700。
 # v1.28 (追補157・ユーザー決定 2026-12-01「100万円でマージしてください」): 100 万円版のまま(v1.24 の 50 万円版への変更を取り消し)。倍率 3.51・1 日上限 600,000。
 #   新しい形(USDJPY 02:00・仲値 3 段込み)の最大の日 = 金曜下落の月曜 275,100 + 25 日の仲値が全通貨 ×1.5 277,000 + EURGBP 35,100 = 587,200。
-STAKE_SCALE = 3.51
+# v1.30 (追補170・ユーザー決定 2026-12-02「50万円はリスク無いなので2倍版で作成してください」): 50 万円版(倍率 1.67・1 日上限 300,000)に戻し、USDJPY 00:00・02:00・05:00 の基準額を 5,000 → 10,000(2 倍)。
+#   10 年(〜2026-08、月末 USDCHF 追加前): 月平均 約 +27.6 万円、最大DD 約 45 万円。USDJPY 1 本 16,700 円、最大の日 = 金曜下落の月曜 130,900 + 25 日の仲値 ×1.5 131,500 + EURGBP 16,700 = 279,100。
+STAKE_SCALE = 1.67
 def base_stake(leg): return int(round(leg["stake"] * STAKE_SCALE / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。
