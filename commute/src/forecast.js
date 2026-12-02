@@ -148,24 +148,65 @@ export function dayForecast(label, hourly, date) {
   return [head, ...blocks, ...(tips.length ? [`　日中: ${tips.join(" / ")}`] : [])].join("\n");
 }
 
-// 通知の本文を作る。today の帰り(today が勤務日なら)と、翌日の行き(翌日が勤務日なら)
-// home: 自宅の hourly(行きに使う)、work: 職場の hourly(帰りに使う)
+// 送る項目。go: 行き、back: 帰り、day: お休みの日の 1 日の天気
+export function itemKey(item) { return `${item.kind}:${item.date}`; }
+
+function renderItem(config, item, today, home, work) {
+  const m = config.commuteMinutes;
+  const rel = item.date === today ? "今日" : item.date === addDays(today, 1) ? "明日" : "";
+  const day = `${md(item.date)}(${weekday(item.date)})`;
+  if (item.kind === "day")
+    return dayForecast(`${rel}${rel && " "}${day}はお休み 🎉 1日の天気(自宅)`, home, item.date);
+  if (item.kind === "back") {
+    const end = toMin(config.shift[shiftOf(config, item.date)].end);
+    return line(`${rel === "今日" ? "今夜" : rel}の帰り ${day}`, `${fmt(end)}〜${fmt(end + m)}`,
+      summarize(work, item.date, end, end + m));
+  }
+  const shift = shiftOf(config, item.date);
+  const start = toMin(config.shift[shift].start);
+  return line(`${rel === "今日" ? "今朝" : rel}の行き ${day}${shift === "early" ? " 🌅早番" : ""}`,
+    `${fmt(start - m)}〜${fmt(start)}`, summarize(home, item.date, start - m, start));
+}
+
+export function renderItems(config, items, today, home, work) {
+  if (!items.length) return null;
+  return `🏃🚲 **通勤の天気**\n${items.map((it) => renderItem(config, it, today, home, work)).join("\n\n")}`;
+}
+
+// 今(日本時間の date と、0 時からの分 minutes)送るべき項目。
+// GitHub の定期実行は何時間も遅れることがあるので、締切(出発)までの間に何度か動かし、まだ送っていないものを送る。
+//   行き: 前日 17:00 〜 出発まで / 帰り: 当日 12:00 〜 終業まで / お休み: 前日 17:00 〜 当日 10:00
+// force(手動実行)は始まりの時刻を見ない(締切前ならすべて)
+export function dueItems(config, now, { force = false } = {}) {
+  const items = [];
+  const at = (date, min) => daysBetween(now.date, date) * 1440 + min; // now.date の 0 時からの分
+  const t = now.minutes;
+  for (const date of [now.date, addDays(now.date, 1)]) {
+    const m = config.commuteMinutes;
+    if (isWorkday(config, date)) {
+      const shift = config.shift[shiftOf(config, date)];
+      const depart = at(date, toMin(shift.start) - m);
+      if ((force || t >= at(date, -7 * 60)) && t < depart) items.push({ kind: "go", date });
+      const end = at(date, toMin(shift.end));
+      if ((force ? date === now.date : t >= at(date, 12 * 60)) && t < end) items.push({ kind: "back", date });
+    } else if ((force || t >= at(date, -7 * 60)) && t < at(date, 10 * 60)) {
+      items.push({ kind: "day", date });
+    }
+  }
+  // 時間順(今夜の帰り → 行き・お休み)
+  return items.sort((a, b) => (a.kind === "back" ? 0 : 1) - (b.kind === "back" ? 0 : 1) || a.date.localeCompare(b.date));
+}
+
+export function nowJST(now = new Date()) {
+  const j = new Date(now.getTime() + 9 * 3600e3);
+  return { date: j.toISOString().slice(0, 10), minutes: j.getUTCHours() * 60 + j.getUTCMinutes() };
+}
+
+// 今夜の帰りと明日の行き(またはお休みの 1 日)をまとめて作る(試す時用)
 export function buildMessage(config, today, home, work) {
   const tomorrow = addDays(today, 1);
-  const m = config.commuteMinutes;
-  const out = [];
-  if (isWorkday(config, today)) {
-    const end = toMin(config.shift[shiftOf(config, today)].end);
-    out.push(line(`今夜の帰り ${md(today)}(${weekday(today)})`,
-      `${fmt(end)}〜${fmt(end + m)}`, summarize(work, today, end, end + m)));
-  }
-  if (isWorkday(config, tomorrow)) {
-    const shift = shiftOf(config, tomorrow);
-    const start = toMin(config.shift[shift].start);
-    const label = `明日の行き ${md(tomorrow)}(${weekday(tomorrow)})${shift === "early" ? " 🌅早番" : ""}`;
-    out.push(line(label, `${fmt(start - m)}〜${fmt(start)}`, summarize(home, tomorrow, start - m, start)));
-  } else {
-    out.push(dayForecast(`明日 ${md(tomorrow)}(${weekday(tomorrow)})はお休み 🎉 1日の天気(自宅)`, home, tomorrow));
-  }
-  return out.length ? `🏃🚲 **通勤の天気**\n${out.join("\n\n")}` : null;
+  const items = [];
+  if (isWorkday(config, today)) items.push({ kind: "back", date: today });
+  items.push({ kind: isWorkday(config, tomorrow) ? "go" : "day", date: tomorrow });
+  return renderItems(config, items, today, home, work);
 }
