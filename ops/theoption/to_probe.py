@@ -13,7 +13,7 @@
   python to_summarize.py out\\probe_YYYYMMDD.jsonl   # 記録の要約
 既定はお試し環境(apidemo / gatewaydemo)。--env live は本番ホスト(キーも本番用が要る)。"""
 import argparse, asyncio, datetime as dt, json, os, sys, time, urllib.request, urllib.error
-VERSION = "1.8"
+VERSION = "1.9"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc
 JST = dt.timezone(dt.timedelta(hours=9))
@@ -64,6 +64,7 @@ EXTRA_TASKS = [("chien_theoption_thursday", "THU", "04:55", "thursday"),
                ("chien_theoption_live_0200_fri", "FRI", "01:58", "live"),
                ("chien_theoption_live_0000_daily", None, "23:58", "live"),   # v1.7: 月末脚(冬時間は翌 00:00 建て)。該当日でなければ空振り。夏時間の 23:00 建ては live_2300(毎日 22:58)が拾う
                ("chien_theoption_live_0500", None, "04:58", "live"),   # to_live v1.29: USDJPY 05:00(火〜金)。該当日でなければ空振り。00:00 の脚は live_0000_daily(毎日 23:58)が拾う
+               ("chien_theoption_live_0800", None, "07:58", "live"),   # to_live v1.34: EURAUD 08:00(火〜木)。該当日でなければ空振り
                ("chien_theoption_live_0955", None, "09:54", "live"),   # v1.5: 仲値脚(ゴトー日 09:55 建て 15M LOW ×3)。ゴトー日でなければ空振り
                ("chien_theoption_live_settle", None, "06:45", "live_settle"),   # 前日までの取引結果を live_trades_<口座>.csv へ
                ("chien_theoption_live_settle_0610", None, "06:10", "live_settle"),

@@ -28,12 +28,13 @@
       v1.31(追補178・179): USDJPY 00:00・02:00・05:00 に強弱。下げの主因が円高なら ×1.25、ドル安なら ×0.75(EURJPY・GBPJPY・AUDUSD の時間足で判定。取れない日は ×1.0)。
       v1.32(追補147・185): 月末の脚に USDCHF を追加(基準額 15,000)。S&P500 が月間プラスなら LOW、マイナスなら HIGH(他の 3 本と違い、株安の月も建てる)。取得失敗は見送り。
       v1.33(追補186・188): 配分の見直し。月曜 3 本 ×0.75、仲値 5 本 ×1.25、全体の倍率 1.67 → 2.02、1 日上限 400,000。10 年の最大DD は v1.32 と同じ約 51.5 万円。
+      v1.34(追補193・195): EURAUD 08:00 LOW を追加(火〜木、基準額 10,000。04:00 → 08:00 に EURAUD が上げ、かつ AUDUSD が下げた日だけ。他の日・取得失敗は見送り)。07:58 のタスク(to_probe が自動登録)。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.33"
+VERSION = "1.34"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -58,6 +59,7 @@ MENU = [
  dict(id="USDJPY_02",   pair="USDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.26(追補150): 火〜金 02:00。直前 4 時間に USDJPY が下げた日だけ(下の UJ_LEG)
  dict(id="USDJPY_00",   pair="USDJPY", sel="HIGH", entry="00:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 00:00。直前 4 時間(20:00 → 00:00)に下げた日だけ
  dict(id="USDJPY_05",   pair="USDJPY", sel="HIGH", entry="05:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 05:00。直前 4 時間(01:00 → 05:00)に下げた日だけ。購入の締め切りは 05:45
+ dict(id="EURAUD_08",   pair="EURAUD", sel="LOW",  entry="08:00", judge="06:00", next=True,  stake=10000,  wds=[1,2,3], months=None, kind="23H"),   # v1.34(追補193): 火〜木 08:00 → 翌 06:00。豪ドル安が主因で EURAUD が上げた日だけ(下の EA_LEG)
  # v1.5 (2026-10-31 追補34裁定): 仲値後の反落。ゴトー日(gotobi=True: 土日・銀行休業日は直前の営業日に前倒し)の 09:55 建て→10:10 判定 LOW、15M FE 1.85。
  #   10年ミッド(FXCM M1) USDJPY 62.6 / EURJPY 64.8 / GBPJPY 62.8%(両期間合格、年別BE割れ0〜1)。3 本の相関 +0.63〜0.71。v1.4 と合算で 月+81,294 / 最大DD 344k。
  dict(id="USDJPY_NK",   pair="USDJPY", sel="LOW",  entry="09:55", judge="10:05", next=False, stake=7000,  wds=[0,1,2,3,4], months=None, kind="15M", gotobi=True),
@@ -255,6 +257,27 @@ def record_uj_driver(day, leg, st_uj, out_dir, log):
                     [str(day), leg["id"], dr.get("yen_bp", ""), dr.get("usd_bp", ""), dr.get("yen_driven", ""), m, dr.get("error", "")])
     except Exception as e2: log.write("error", repr(e2))
     return dr
+# ---- v1.34 (追補193 Q082・195、ユーザー決定 2026-12-03「Aで」): EURAUD 08:00 LOW(23H、翌 06:00 判定)。建ての前 4 時間(19:00 → 23:00 UTC = 04:00 → 08:00 JST)に ----
+# EURAUD が上げ、かつ AUDUSD が下げた日(豪ドル安が主因)だけ発注する。10 年: 59.2%(FXCM、前半 56.5 / 後半 62.3、573 本)/ 59.0%(Dukascopy)。ユーロ高が主因の日は 49.7%。
+# 既存の脚との月次相関 −0.08、月 約 5 本。直近 12 か月は 51.2% と弱い(紙上追跡の予定だったが、ユーザーの判断で小さく採用)。火〜木だけ(月曜は基準の時刻が週末、金曜は未検証)。
+# 撤退の目安: 30 本時点で 51.28% 未満、または 3 か月連続マイナス → お試し口座へ。取得失敗・異常値(|騰落| > 3%)は見送り。記録は ea08_log.csv。
+EA_LEG = "EURAUD_08"
+def ea_ok(st_ea, st_au):
+    for st in (st_ea, st_au):
+        if not isinstance(st, dict) or "error" in st or st.get("ret_bp") is None or abs(st["ret_bp"]) > AJ_MAX_BP: return False
+    return st_ea["ret_bp"] > 0 and st_au["ret_bp"] < 0
+def record_ea(day, leg, out_dir, log):
+    """EURAUD 08:00 の条件を読んで (発注するか, 記録) を返す。失敗は見送り。"""
+    e = jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None); sts = {}
+    for p in ("EURAUD", "AUDUSD"):
+        try: sts[p] = ny_state(fetch_hourly(p, timeout=6), e)
+        except Exception as e2: sts[p] = {"error": repr(e2)[:200]}
+    ok = ea_ok(sts["EURAUD"], sts["AUDUSD"])
+    log.write("ea08", {"leg": leg["id"], "day": str(day), "euraud": sts["EURAUD"], "audusd": sts["AUDUSD"], "ok": ok}); log.say(leg["id"], "直前 4 時間:", {k: v.get("ret_bp", "error") for k, v in sts.items()}, "→", "発注" if ok else "見送り")
+    try: append_csv(os.path.join(out_dir, "ea08_log.csv"), ["date", "euraud_bp", "audusd_bp", "ok", "error"],
+                    [str(day), sts["EURAUD"].get("ret_bp", ""), sts["AUDUSD"].get("ret_bp", ""), ok, sts["EURAUD"].get("error", "") or sts["AUDUSD"].get("error", "")])
+    except Exception as e2: log.write("error", repr(e2))
+    return ok
 def record_ny(day, leg, out_dir, log):
     try: st = ny_state(fetch_hourly(leg["pair"], timeout=6), jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None))
     except Exception as e: st = {"error": repr(e)[:200]}
@@ -737,6 +760,10 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         if leg["id"] == AJ_LEG and stake > 0:
             m = aj_mult(record_ny(day, leg, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.20: 直前 4 時間の騰落の配分(発注の直前に読む)
             if AJ_SIZING: stake = sized
+        if leg["id"] == EA_LEG and stake > 0 and not record_ea(day, leg, out_dir, log):   # v1.34: 豪ドル安が主因の上げでない日・取得失敗は見送り
+            rec["note"] = "EURAUD: 豪ドル安が主因の上げでない(または取得失敗)ため見送り"; log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
+            append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
+            done[leg["id"]] = rec; continue
         if leg["id"] in UJ_LEGS and stake > 0:
             st_uj = record_ny(day, leg, out_dir, log)
             if not uj_ok(st_uj):   # v1.26: 下げていない日・取得失敗は見送り
