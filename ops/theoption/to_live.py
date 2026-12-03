@@ -30,12 +30,13 @@
       v1.33(追補186・188): 配分の見直し。月曜 3 本 ×0.75、仲値 5 本 ×1.25、全体の倍率 1.67 → 2.02、1 日上限 400,000。10 年の最大DD は v1.32 と同じ約 51.5 万円。
       v1.34(追補193・195): EURAUD 08:00 LOW を追加(火〜木、基準額 10,000。04:00 → 08:00 に EURAUD が上げ、かつ AUDUSD が下げた日だけ。他の日・取得失敗は見送り)。07:58 のタスク(to_probe が自動登録)。
       v1.35(追補199・200): 記録のみ。仲値で実口座が買えた通貨について、お試し口座でスプレッド型(2.0 倍)の LOW も 1,000 円買い、権利行使価格のずれと勝敗を記録する。実口座の発注は変えない。
+      v1.36(追補201): 条件を読む外部の価格を、業者のレートと突き合わせる。20bp を超えて食い違う日は「取得失敗」と同じ扱い(USDJPY 3 本・EURAUD は見送り、AUDJPY 02:00 と USDJPY の強弱は ×1.0)。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.35"
+VERSION = "1.36"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -204,6 +205,38 @@ def record_friday(day, legs, out_dir, log):
 # 建てる直前の 4 時間(22:00 → 02:00 JST = 13:00 → 17:00 UTC)に AUDJPY が下げていた日は ×1.25、それ以外は ×0.75。
 # 10 年: 下げた日 60.2% / 他 53.2%(日単位 z 3.19、9/10 年)。外部の 1 時間足(fetch_hourly)で判定し、取得失敗・異常値(|騰落| > 3%)は ×1.0。
 AJ_SIZING = True; AJ_LEG = "AUDJPY_02"; AJ_MULT_DOWN = 1.25; AJ_MULT_OTHER = 0.75; AJ_MAX_BP = 300; AJ_HOURS = 4
+# ---- v1.36 (追補201・ユーザー決定 2026-12-04「4をお願いします」): 外部の価格(1 時間足)の「いまの値」を、業者のレートと突き合わせる ----
+# 条件(直前 4 時間の騰落)は外部の 1 か所から読んでいる。値が誤っていても気づけなかったので、発注の直前に業者のレートを読み、XCHK_MAX_BP を超えて食い違えば
+# その通貨の読み取りを「取得失敗」と同じ扱いにする(見送り、または強弱なしの ×1.0)。業者のレートが取れない時は突き合わせをせずに続ける(発注を止めない)。記録は jsonl の xcheck。
+# 突き合わせられるのは「いまの値」だけ(4 時間前の基準値と S&P500 は対象外)。
+XCHK = True; XCHK_MAX_BP = 20.0; XCHK_SECS = 3.0
+_XCHK = None   # run_entries が発注の前に設定する関数(pairs_now: {通貨: 外部のいまの値}) → {通貨: 食い違い(bp)}
+def make_xchk(wss, key, log):
+    cache = {}
+    def chk(pairs_now):
+        need = [p for p in pairs_now if p not in cache]
+        if need:
+            r = snap_rates_sync(wss, key, need, XCHK_SECS)
+            for p in need:
+                v = r.get(p) if isinstance(r, dict) else None
+                cache[p] = v.get("rate") if isinstance(v, dict) else None
+        out = {}
+        for p, now in pairs_now.items():
+            b = cache.get(p)
+            if b and now: out[p] = round(abs(now / b - 1) * 10000, 1)
+        try: log.write("xcheck", {"ext": pairs_now, "broker": {p: cache.get(p) for p in pairs_now}, "diff_bp": out, "max_bp": XCHK_MAX_BP})
+        except Exception: pass
+        return out
+    return chk
+def xchk_states(sts):
+    """sts = {通貨: ny_state の結果}。業者のレートと XCHK_MAX_BP を超えて食い違う通貨の結果を {"error": ...} に置き換えて返す。突き合わせできない時はそのまま。"""
+    if not XCHK or _XCHK is None: return sts
+    try: diff = _XCHK({p: st["now"] for p, st in sts.items() if isinstance(st, dict) and "error" not in st and st.get("now")})
+    except Exception: return sts
+    out = dict(sts)
+    for p, dbp in (diff or {}).items():
+        if dbp > XCHK_MAX_BP: out[p] = {"error": f"外部の価格が業者のレートと {dbp}bp 食い違う(外部 {sts[p].get('now')})"}
+    return out
 def ny_state(bars, entry_utc):
     """1 時間足 [(UTC, open, close)] と建て時刻(UTC・tz なし)から {ref, now, ret_bp, down}。ref = 建ての AJ_HOURS 時間前の足の始値。
     now = 建て時刻の足の始値(まだ無ければ、直前 2 時間以内の最後の足の終値)。"""
@@ -251,6 +284,7 @@ def record_uj_driver(day, leg, st_uj, out_dir, log):
     try:
         e = jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None); sts = {"USDJPY": st_uj}
         for p in UJ_DRIVER_PAIRS: sts[p] = ny_state(fetch_hourly(p, timeout=5), e)
+        chk = xchk_states({p: sts[p] for p in UJ_DRIVER_PAIRS}); sts.update(chk)   # v1.36: USDJPY 自身は record_ny で突き合わせ済み
         dr = uj_driver_state(sts)
     except Exception as e2: dr = {"error": repr(e2)[:200]}
     m = uj_mult(dr); log.write("uj_driver", dict(dr, leg=leg["id"], day=str(day), mult=m, sizing=UJ_SIZING)); log.say(leg["id"], "下げの主因:", dr, "×", m)
@@ -273,6 +307,7 @@ def record_ea(day, leg, out_dir, log):
     for p in ("EURAUD", "AUDUSD"):
         try: sts[p] = ny_state(fetch_hourly(p, timeout=6), e)
         except Exception as e2: sts[p] = {"error": repr(e2)[:200]}
+    sts = xchk_states(sts)   # v1.36
     ok = ea_ok(sts["EURAUD"], sts["AUDUSD"])
     log.write("ea08", {"leg": leg["id"], "day": str(day), "euraud": sts["EURAUD"], "audusd": sts["AUDUSD"], "ok": ok}); log.say(leg["id"], "直前 4 時間:", {k: v.get("ret_bp", "error") for k, v in sts.items()}, "→", "発注" if ok else "見送り")
     try: append_csv(os.path.join(out_dir, "ea08_log.csv"), ["date", "euraud_bp", "audusd_bp", "ok", "error"],
@@ -282,6 +317,7 @@ def record_ea(day, leg, out_dir, log):
 def record_ny(day, leg, out_dir, log):
     try: st = ny_state(fetch_hourly(leg["pair"], timeout=6), jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None))
     except Exception as e: st = {"error": repr(e)[:200]}
+    st = xchk_states({leg["pair"]: st})[leg["pair"]]   # v1.36: 業者のレートと食い違えば取得失敗の扱い
     uj = leg["id"] in UJ_LEGS; mult = (1.0 if uj_ok(st) else 0.0) if uj else aj_mult(st)
     log.write("uj_ny" if uj else "aj_ny", dict(st, leg=leg["id"], day=str(day), mult=mult, sizing=AJ_SIZING)); log.say(leg["pair"], "02:00 直前 4 時間:", st)
     try: append_csv(os.path.join(out_dir, uj_csv(leg) if uj else "aj_ny_log.csv"), ["date", "ref", "now", "ret_bp", "down", "mult", "error"],
@@ -685,7 +721,8 @@ def sleep_until(t):
         time.sleep(min(s, 30))
 
 def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
-    base, wss = HOSTS[account]; legs = legs_for_slot(now_jst)
+    global _XCHK
+    base, wss = HOSTS[account]; legs = legs_for_slot(now_jst); _XCHK = make_xchk(wss, key, log) if XCHK else None
     if only_ids is not None: legs = [l for l in legs if l["id"] in only_ids]   # v1.6: 脚別口座(main が口座ごとに呼ぶ)
     if not legs:
         hs = [l for l in legs_for_slot(now_jst, ignore_holiday=True) if l.get("skip_jp_holiday") and is_jp_holiday(l["_day"]) and (only_ids is None or not only_ids or l["id"] in only_ids)]
