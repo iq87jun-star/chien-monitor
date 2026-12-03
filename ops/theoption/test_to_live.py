@@ -508,7 +508,7 @@ def test_v118_stake_scale_and_cap(monkeypatch):
 
 def test_v118_month_end_legs_calendar():
     """v1.18: 月末脚の日付。ロンドンの最終営業日(土日は前倒し)。夏時間は同日 23:00 JST、冬時間は翌日 00:00 JST。それ以外の日は無い。"""
-    w = L.month_end_legs(dt.date(2026, 12, 1)); assert [l["id"] for l in w] == ["EURUSD_ME", "GBPUSD_ME", "AUDUSD_ME"] and w[0]["entry"] == "00:00" and w[0]["judge"] == "01:00" and w[0]["_ldn"] == dt.date(2026, 11, 30)
+    w = L.month_end_legs(dt.date(2026, 12, 1)); assert [l["id"] for l in w] == ["EURUSD_ME", "GBPUSD_ME", "AUDUSD_ME", "USDCHF_ME"] and w[0]["entry"] == "00:00" and w[0]["judge"] == "01:00" and w[0]["_ldn"] == dt.date(2026, 11, 30)
     assert L.judge_utc(w[0], dt.date(2026, 12, 1)) == dt.datetime(2026, 11, 30, 16, 0, tzinfo=L.UTC)             # ロンドン 16:00(冬)
     assert L.month_end_legs(dt.date(2026, 11, 30)) == [] and L.month_end_legs(dt.date(2026, 12, 2)) == []
     s = L.month_end_legs(dt.date(2026, 7, 31)); assert s[0]["entry"] == "23:00" and s[0]["next"] is True and L.judge_utc(s[0], dt.date(2026, 7, 31)) == dt.datetime(2026, 7, 31, 15, 0, tzinfo=L.UTC)   # ロンドン 16:00(夏)
@@ -517,8 +517,8 @@ def test_v118_month_end_legs_calendar():
     assert L.month_end_legs(dt.date(2026, 10, 30)) == []
     m = L.month_end_legs(dt.date(2026, 5, 29)); assert m and m[0]["entry"] == "23:00"                              # 5/31 は日曜 → 5/29(金)
     assert L.london_bst(dt.date(2026, 3, 29)) and not L.london_bst(dt.date(2026, 3, 27)) and not L.london_bst(dt.date(2026, 10, 25))
-    slot = L.legs_for_slot(dt.datetime(2026, 11, 30, 23, 58, tzinfo=L.JST)); assert sorted(l["id"] for l in slot) == ["AUDUSD_ME", "EURUSD_ME", "GBPUSD_ME", "USDJPY_00"] and slot[0]["_day"] == dt.date(2026, 12, 1)   # v1.29: 火曜 00:00 の USDJPY_00 も同じ起動
-    slot = L.legs_for_slot(dt.datetime(2026, 7, 31, 22, 58, tzinfo=L.JST)); assert sorted(l["id"] for l in slot) == ["AUDUSD_ME", "EURGBP_N6L", "EURUSD_ME", "GBPUSD_ME"]
+    slot = L.legs_for_slot(dt.datetime(2026, 11, 30, 23, 58, tzinfo=L.JST)); assert sorted(l["id"] for l in slot) == ["AUDUSD_ME", "EURUSD_ME", "GBPUSD_ME", "USDCHF_ME", "USDJPY_00"] and slot[0]["_day"] == dt.date(2026, 12, 1)   # v1.29: 火曜 00:00 の USDJPY_00 も同じ起動
+    slot = L.legs_for_slot(dt.datetime(2026, 7, 31, 22, 58, tzinfo=L.JST)); assert sorted(l["id"] for l in slot) == ["AUDUSD_ME", "EURGBP_N6L", "EURUSD_ME", "GBPUSD_ME", "USDCHF_ME"]
 
 def test_v118_spx_state():
     """v1.18: S&P500 の月間騰落。当日(ロンドンの最終営業日)の足は使わず、前営業日の終値と前月末の終値を比べる。足りない・古いときは例外(= 見送り)。"""
@@ -537,7 +537,7 @@ def _me_run(monkeypatch, tmp, spx):
         return 200, {"status": "success", "data": {"isActive": True}}
     monkeypatch.setattr(L, "rest", fake_rest)
     async def fake_scan(wss, key, secs, done=None):
-        return [upd(f"{p}|FE|1H|HIGHLOW|{sel}", "2026-11-30T16:00:00.000Z", "1.90") for p in ("EURUSD", "GBPUSD", "AUDUSD") for sel in ("HIGH", "LOW")]
+        return [upd(f"{p}|FE|1H|HIGHLOW|{sel}", "2026-11-30T16:00:00.000Z", "1.90") for p in ("EURUSD", "GBPUSD", "AUDUSD", "USDCHF") for sel in ("HIGH", "LOW")]
     monkeypatch.setattr(L, "scan_contracts", fake_scan)
     def gone(timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_spx_daily", (lambda timeout=12: spx) if spx is not None else gone)
@@ -545,19 +545,28 @@ def _me_run(monkeypatch, tmp, spx):
     return bought, open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
 
 def test_v118_month_end_buys_high_only_when_spx_up(monkeypatch):
-    """v1.18: 月末脚。S&P500 が月間プラスなら 3 通貨を HIGH で 14,900 円ずつ。マイナスの月と取得失敗の月は発注せず、見送りを記録する(同じ日に再実行しても発注しない)。"""
+    """v1.18: 月末脚。S&P500 が月間プラスなら 3 通貨を HIGH で 14,900 円ずつ。マイナスの月と取得失敗の月は発注せず、見送りを記録する(同じ日に再実行しても発注しない)。
+    v1.32: USDCHF は株高の月 LOW / 株安の月 HIGH(基準額 15,000)。取得失敗の月は 4 本とも見送り。"""
     D = dt.date; up = [(D(2026, 10, 30), 5000.0), (D(2026, 11, 27), 5100.0)]; dn = [(D(2026, 10, 30), 5000.0), (D(2026, 11, 27), 4900.0)]
+    chf = int(round(15000 * 1.49 / 100) * 100)
     with tempfile.TemporaryDirectory() as tmp:
         bought, rows = _me_run(monkeypatch, tmp, up)
-        assert bought == [(f"{p}|FE|1H|HIGHLOW|HIGH", 14900) for p in ("EURUSD", "GBPUSD", "AUDUSD")]
-        rows = [r for r in rows if "USDJPY_00" not in r]; assert len(rows) == 4 and rows[1].startswith("2026-12-01,EURUSD_ME,EURUSD,HIGH,1.90,14900,9,1.1,EURUSD|FE|1H|HIGHLOW|HIGH")   # v1.29: 同じ起動の USDJPY_00(契約なしで見送り)の行は除いて数える
-    for spx, word in ((dn, "月間 -2.0%"), (None, "取得失敗")):
-        with tempfile.TemporaryDirectory() as tmp:
-            bought, rows = _me_run(monkeypatch, tmp, spx)
-            rows = [r for r in rows if "USDJPY_00" not in r]; assert bought == [] and len(rows) == 4 and all(",0,,,," in r and word in r for r in rows[1:])
-            state = json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-01"]
-            assert set(state) - {"USDJPY_00"} == {"EURUSD_ME", "GBPUSD_ME", "AUDUSD_ME"} and all(v["stake"] == 0 for v in state.values())
-            assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 11, 30, 23, 59, tzinfo=L.JST)) == 0 and bought == []
+        assert bought == [(f"{p}|FE|1H|HIGHLOW|HIGH", 14900) for p in ("EURUSD", "GBPUSD", "AUDUSD")] + [("USDCHF|FE|1H|HIGHLOW|LOW", chf)]
+        rows = [r for r in rows if "USDJPY_00" not in r]; assert len(rows) == 5 and rows[1].startswith("2026-12-01,EURUSD_ME,EURUSD,HIGH,1.90,14900,9,1.1,EURUSD|FE|1H|HIGHLOW|HIGH")   # v1.29: 同じ起動の USDJPY_00(契約なしで見送り)の行は除いて数える
+        assert rows[4].startswith(f"2026-12-01,USDCHF_ME,USDCHF,LOW,1.90,{chf},")
+    with tempfile.TemporaryDirectory() as tmp:   # 株安の月: 3 本は見送り、USDCHF だけ HIGH
+        bought, rows = _me_run(monkeypatch, tmp, dn)
+        rows = [r for r in rows if "USDJPY_00" not in r]; assert bought == [("USDCHF|FE|1H|HIGHLOW|HIGH", chf)] and len(rows) == 5
+        assert all(",0,,,," in r and "月間 -2.0%" in r for r in rows[1:4]) and rows[4].startswith(f"2026-12-01,USDCHF_ME,USDCHF,HIGH,1.90,{chf},")
+        state = json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-01"]
+        assert all(state[i]["stake"] == 0 for i in ("EURUSD_ME", "GBPUSD_ME", "AUDUSD_ME")) and state["USDCHF_ME"]["stake"] == chf
+        assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 11, 30, 23, 59, tzinfo=L.JST)) == 0 and len(bought) == 1
+    with tempfile.TemporaryDirectory() as tmp:   # 取得失敗: 4 本とも見送り
+        bought, rows = _me_run(monkeypatch, tmp, None)
+        rows = [r for r in rows if "USDJPY_00" not in r]; assert bought == [] and len(rows) == 5 and all(",0,,,," in r and "取得失敗" in r for r in rows[1:])
+        state = json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-01"]
+        assert set(state) - {"USDJPY_00"} == {"EURUSD_ME", "GBPUSD_ME", "AUDUSD_ME", "USDCHF_ME"} and all(v["stake"] == 0 for v in state.values())
+        assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 11, 30, 23, 59, tzinfo=L.JST)) == 0 and bought == []
 
 def test_v119_sizing_is_on_and_scale(monkeypatch):
     """v1.19(追補104): 強弱は 2 つともオン、倍率 1.67、1 日上限 300,000。最大の日(金曜下落の月曜 + 25 日の仲値が全通貨上げ + EURGBP)が上限内。"""
@@ -750,7 +759,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.31" and L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.32" and L.DAILY_STAKE_CAP == 300000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -810,4 +819,4 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.31" and L.UJ_SIZING
+    assert L.VERSION == "1.32" and L.UJ_SIZING

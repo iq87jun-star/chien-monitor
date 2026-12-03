@@ -26,12 +26,13 @@
       v1.29(追補165): USDJPY 00:00 HIGH と USDJPY 05:00 HIGH を追加(火〜金、各 基準額 5,000、直前 4 時間に下げた日だけ)。05:00 用に 04:58 のタスク(to_probe が自動登録)。
       v1.30(追補170): 50 万円版に戻す(STAKE_SCALE 1.67、1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額を 2 倍(10,000)。
       v1.31(追補178・179): USDJPY 00:00・02:00・05:00 に強弱。下げの主因が円高なら ×1.25、ドル安なら ×0.75(EURJPY・GBPJPY・AUDUSD の時間足で判定。取れない日は ×1.0)。
+      v1.32(追補147・185): 月末の脚に USDCHF を追加(基準額 15,000)。S&P500 が月間プラスなら LOW、マイナスなら HIGH(他の 3 本と違い、株安の月も建てる)。取得失敗は見送り。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.31"
+VERSION = "1.32"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -91,6 +92,9 @@ def base_stake(leg): return int(round(leg["stake"] * STAKE_SCALE / 100) * 100)
 #   建ては JST で夏時間 23:00(同日)/ 冬時間 00:00(翌日)。向きは発注の直前に決めるので sel は None。既存 10 脚との月次相関 +0.03。
 #   戻すルール(追補102): 3 か月連続マイナス、または累計 −100,000 円、または 36 本時点で勝率 52.63% 未満 → お試し(demo_legs)へ。
 ME_LEGS = [dict(id=f"{p}_ME", pair=p, sel=None, stake=10000, wds=[0,1,2,3,4], months=None, kind="1H", month_end=True) for p in ("EURUSD", "GBPUSD", "AUDUSD")]
+# v1.32 (追補147 Q047・185、ユーザー決定 2026-12-03「3つ入れて下さい」): 月末の USDCHF。S&P500 の月間騰落の逆にドルを売買 = 株高の月は LOW、株安の月は HIGH(10 年 70.8%・113 日)。
+#   株安の月も建てる点が他の 3 本と違う(me_both)。取得失敗の月は見送り。足すと月平均 +3%、最大DD は約 4% 減(追補185)。
+ME_LEGS.append(dict(id="USDCHF_ME", pair="USDCHF", sel=None, stake=15000, wds=[0,1,2,3,4], months=None, kind="1H", month_end=True, me_both=True))
 
 def jwt_iss(key):
     try:
@@ -656,15 +660,19 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         try: sig = spx_mtd_state(fetch_spx_daily(), me[0]["_ldn"])
         except Exception as e: sig = {"error": repr(e)[:200]}
         log.write("month_end", dict(sig, day=str(day), ldn=str(me[0]["_ldn"]))); log.say("月末脚の信号:", sig)
-        if sig.get("up"):
-            for l in me: l["sel"] = "HIGH"
-        else:
-            note = "S&P500 の取得失敗 → 見送り" if "error" in sig else f"S&P500 が月間 {sig.get('mtd_pct')}% → 見送り(株高の月だけ建てる)"
-            for l in me:
+        up = sig.get("up"); skip = []
+        for l in me:   # v1.32: USDCHF(me_both)は株高 LOW / 株安 HIGH。他は株高の月だけ HIGH
+            if "error" in sig or up is None: skip.append(l)
+            elif l.get("me_both"): l["sel"] = "LOW" if up else "HIGH"
+            elif up: l["sel"] = "HIGH"
+            else: skip.append(l)
+        if skip:
+            note = "S&P500 の取得失敗 → 見送り" if "error" in sig or up is None else f"S&P500 が月間 {sig.get('mtd_pct')}% → 見送り(株高の月だけ建てる)"
+            for l in skip:
                 done[l["id"]] = {"stake": 0, "note": note}; log.write("skip", {"leg": l["id"], "reason": note})
                 append_csv(os.path.join(out_dir, f"live_entries_{account}.csv"), ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"], [str(day), l["id"], l["pair"], "", "", 0, "", "", "", note])
             state[str(day)] = done; json.dump(state, open(state_path, "w", encoding="utf-8"), ensure_ascii=False)
-            legs = [l for l in legs if not l.get("month_end")]
+            legs = [l for l in legs if l not in skip]
             if not legs: return 0
     record_skew_gate(day, legs, out_dir, log)   # v1.11: 記録のみ。発注は変えない
     fri = record_friday(day, legs, out_dir, log) or {}   # v1.17: 記録。v1.19: 配分に使う
