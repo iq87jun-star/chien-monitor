@@ -29,12 +29,13 @@
       v1.32(追補147・185): 月末の脚に USDCHF を追加(基準額 15,000)。S&P500 が月間プラスなら LOW、マイナスなら HIGH(他の 3 本と違い、株安の月も建てる)。取得失敗は見送り。
       v1.33(追補186・188): 配分の見直し。月曜 3 本 ×0.75、仲値 5 本 ×1.25、全体の倍率 1.67 → 2.02、1 日上限 400,000。10 年の最大DD は v1.32 と同じ約 51.5 万円。
       v1.34(追補193・195): EURAUD 08:00 LOW を追加(火〜木、基準額 10,000。04:00 → 08:00 に EURAUD が上げ、かつ AUDUSD が下げた日だけ。他の日・取得失敗は見送り)。07:58 のタスク(to_probe が自動登録)。
+      v1.35(追補199・200): 記録のみ。仲値で実口座が買えた通貨について、お試し口座でスプレッド型(2.0 倍)の LOW も 1,000 円買い、権利行使価格のずれと勝敗を記録する。実口座の発注は変えない。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.34"
+VERSION = "1.35"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -528,6 +529,11 @@ def legs_for_slot(now_jst, window_min=5, ignore_holiday=False):
     return out
 
 SHADOW_DEMO = True; SHADOW_STAKE = 1000   # v1.23(追補119): 実口座で買えた脚と同じ商品を、後からお試し口座でも 1,000 円だけ買う(判定レート・建てレートを実口座と突き合わせるため)
+# v1.35(追補199 Q084・200、ユーザー決定 2026-12-04「進めて」): 仲値のスプレッド型(2.0 倍)の「不利の幅」を実測する。記録のみ。
+#   お試し口座で同じ商品(HIGH/LOW)を買った直後に、同じ通貨・同じ満期のスプレッド型 LOW も 1,000 円買う。HIGH/LOW の権利行使価格 = その時点の現在値なので、
+#   2 本の権利行使価格の差がずれ(pip)になる(1.2 秒の間の値動きは 10〜15 本の平均でならす)。ずれが 0.4 pip 以下なら切り替えを提案する(損益が逆転するのは約 0.65 pip)。
+SPREAD_SHADOW = True
+def spread_name(contract): return contract.replace("|HIGHLOW|", "|SPREAD|") if "|HIGHLOW|" in contract else None
 def run_shadow(out_dir, log, now_jst, ids):
     """実口座の発注がすべて終わった後に呼ぶ。失敗しても何もしない(実口座の発注には影響しない)。再試行なし・1 脚 1 回。"""
     k = key_for("demo")
@@ -550,6 +556,22 @@ def run_shadow(out_dir, log, now_jst, ids):
         got[l["id"]] = {"trade": str(d.get("trade")) if ok else "", "strike": op.get("strike"), "real_trade": rec.get("trade")}
         append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], rec["contract"].rsplit("|", 1)[-1], rec.get("payout"), SHADOW_STAKE if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", rec["contract"], f"shadow(実口座 trade {rec.get('trade')})" + ("" if ok else " 拒否 " + str(err_codes(resp)))])
         n += ok; sh[str(day)] = got; json.dump(sh, open(sh_path, "w", encoding="utf-8"), ensure_ascii=False); time.sleep(FAST_GAP)
+        sp = spread_name(rec["contract"]) if (SPREAD_SHADOW and l.get("gotobi")) else None
+        if sp and (l["id"] + "_SP") not in got:   # v1.35: スプレッド型の記録(お試し口座だけ。失敗しても続ける)
+            try:
+                st2, r2 = rest(base, "/trading/buy", k, buy_body(sp, rec["exp"], SHADOW_STAKE), timeout=10); r2 = r2 or {}
+                d2 = r2.get("data") or {}; op2 = d2.get("order_properties") or {}; ok2 = r2.get("status") == "success"
+                pip = 0.01 if l["pair"].endswith("JPY") else 0.0001
+                try: gap = round((float(op.get("strike")) - float(op2.get("strike"))) / pip, 2) if ok and ok2 else None   # LOW: スプレッド型の権利行使価格は現在値より下 → 正の値が不利の幅
+                except Exception: gap = None
+                log.write("shadow_spread", {"leg": l["id"], "http": st2, "contract": sp, "hl_strike": op.get("strike") if ok else None, "sp_strike": op2.get("strike"), "gap_pip": gap, "demo_trade": d2.get("trade"), "payout": d2.get("payout_multiplier") or op2.get("payout_multiplier"), "codes": err_codes(r2), "data": d2, "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
+                got[l["id"] + "_SP"] = {"trade": str(d2.get("trade")) if ok2 else "", "strike": op2.get("strike"), "gap_pip": gap}
+                append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"] + "_SP", l["pair"], sp.rsplit("|", 1)[-1], 2.0, SHADOW_STAKE if ok2 else 0, d2.get("trade") if ok2 else "", op2.get("strike") if ok2 else "", sp, f"スプレッド型の記録(ずれ {gap} pip)" + ("" if ok2 else " 拒否 " + str(err_codes(r2)))])
+                try: append_csv(os.path.join(out_dir, "nk_spread_log.csv"), ["date", "leg", "hl_strike", "sp_strike", "gap_pip", "demo_trade", "ok"], [str(day), l["id"], op.get("strike") if ok else "", op2.get("strike") if ok2 else "", gap if gap is not None else "", d2.get("trade") if ok2 else "", ok2])
+                except Exception as e: log.write("error", repr(e))
+                sh[str(day)] = got; json.dump(sh, open(sh_path, "w", encoding="utf-8"), ensure_ascii=False)
+            except Exception as e: log.write("error", "shadow_spread " + repr(e)[:200])
+            time.sleep(FAST_GAP)
     log.say("お試し口座の突き合わせ用の購入:", n, "本")
     return n
 

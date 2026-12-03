@@ -760,7 +760,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.34" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.35" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -820,7 +820,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.34" and L.UJ_SIZING
+    assert L.VERSION == "1.35" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -874,3 +874,27 @@ def test_v134_euraud_08(monkeypatch):
     b, row, ent = run(ea_up, None); assert b == [] and "offline" in row and "見送り" in ent                                    # 取得失敗 → 見送り
     slot = L.legs_for_slot(dt.datetime(2026, 12, 8, 7, 58, tzinfo=L.JST)); assert [l["id"] for l in slot] == ["EURAUD_08"]
     assert L.legs_for_slot(dt.datetime(2026, 12, 7, 7, 58, tzinfo=L.JST)) == [] and "EURAUD_08" not in [l["id"] for l in L.legs_for_slot(dt.datetime(2026, 12, 11, 7, 58, tzinfo=L.JST))]   # 月曜・金曜は無し
+
+
+def test_v135_spread_shadow_for_nakane(monkeypatch):
+    """v1.35(追補199): 記録のみ。仲値で実口座が買えた通貨は、お試し口座で同じ商品 + スプレッド型 LOW を 1,000 円ずつ買い、権利行使価格の差(ずれ)を残す。仲値以外の脚ではスプレッド型を買わない。"""
+    assert L.spread_name("USDJPY|FE|15M|HIGHLOW|LOW") == "USDJPY|FE|15M|SPREAD|LOW" and L.spread_name("X|FE|15M|SPREAD|LOW") is None and L.SPREAD_SHADOW
+    monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); monkeypatch.setenv("THEOPTION_API_KEY", DEMO)
+    calls = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/buy":
+            calls.append((base, body["contract"], body["amount"])); return 200, {"status": "success", "data": {"trade": len(calls), "order_properties": {"strike": 155.497 if "SPREAD" in body["contract"] else 155.500}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    day = dt.date(2026, 12, 10); now = dt.datetime(2026, 12, 10, 9, 54, tzinfo=L.JST); assert L.is_gotobi(day)
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "_diag"))
+        state = {str(day): {"USDJPY_NK": {"stake": 17700, "trade": "9", "strike": 155.5, "exp": "2026-12-10T01:05:00.000Z", "contract": "USDJPY|FE|15M|HIGHLOW|LOW", "payout": 1.85},
+                            "EURJPY_NK": {"stake": 0, "note": "見送り"}}}
+        json.dump(state, open(os.path.join(tmp, "_diag", "live_state.json"), "w", encoding="utf-8"))
+        log = L.Log(os.path.join(tmp, "l.jsonl"))
+        assert L.run_shadow(tmp, log, now, {"USDJPY_NK", "EURJPY_NK"}) == 1
+        assert calls == [(L.HOSTS["demo"][0], "USDJPY|FE|15M|HIGHLOW|LOW", 1000), (L.HOSTS["demo"][0], "USDJPY|FE|15M|SPREAD|LOW", 1000)]   # 見送りの通貨は買わない
+        row = open(os.path.join(tmp, "nk_spread_log.csv"), encoding="utf-8").read().splitlines()[1]; assert row.startswith("2026-12-10,USDJPY_NK,155.5,155.497,0.3,2,")
+        ent = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8-sig").read(); assert "USDJPY_NK_SP,USDJPY,LOW,2.0,1000,2,155.497,USDJPY|FE|15M|SPREAD|LOW" in ent
+        assert L.run_shadow(tmp, log, now, {"USDJPY_NK"}) == 0 and len(calls) == 2    # 2 回目は買わない
