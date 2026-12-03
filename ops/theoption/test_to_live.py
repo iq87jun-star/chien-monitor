@@ -760,7 +760,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.35" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.36" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -820,7 +820,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.35" and L.UJ_SIZING
+    assert L.VERSION == "1.36" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -898,3 +898,33 @@ def test_v135_spread_shadow_for_nakane(monkeypatch):
         row = open(os.path.join(tmp, "nk_spread_log.csv"), encoding="utf-8").read().splitlines()[1]; assert row.startswith("2026-12-10,USDJPY_NK,155.5,155.497,0.3,2,")
         ent = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8-sig").read(); assert "USDJPY_NK_SP,USDJPY,LOW,2.0,1000,2,155.497,USDJPY|FE|15M|SPREAD|LOW" in ent
         assert L.run_shadow(tmp, log, now, {"USDJPY_NK"}) == 0 and len(calls) == 2    # 2 回目は買わない
+
+
+def test_v136_cross_check_with_broker_rate(monkeypatch):
+    """v1.36(追補201): 外部の価格の「いまの値」が業者のレートと 20bp を超えて食い違えば、取得失敗と同じ扱い(USDJPY は見送り)。業者のレートが取れなければ突き合わせずに続ける。"""
+    good = {"ref": 158.5, "now": 158.2, "ret_bp": -18.9, "down": True}
+    monkeypatch.setattr(L, "_XCHK", None); assert L.xchk_states({"USDJPY": good}) == {"USDJPY": good}                       # 突き合わせ無し
+    monkeypatch.setattr(L, "snap_rates_sync", lambda wss, key, pairs, secs: {"USDJPY": {"rate": 158.25}, "EURJPY": {"rate": 170.0}})
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl")); monkeypatch.setattr(L, "_XCHK", L.make_xchk("wss", "k", log))
+        assert L.xchk_states({"USDJPY": good}) == {"USDJPY": good}                                                           # 3bp の差 → そのまま
+        bad = dict(good, now=157.5); out = L.xchk_states({"USDJPY": bad}); assert "error" in out["USDJPY"] and "食い違う" in out["USDJPY"]["error"] and not L.uj_ok(out["USDJPY"])   # 47bp → 取得失敗の扱い
+        assert L.xchk_states({"GBPJPY": dict(good, now=1.0)}) == {"GBPJPY": dict(good, now=1.0)}                             # 業者のレートが無い通貨はそのまま
+        assert L.xchk_states({"USDJPY": {"error": "x"}}) == {"USDJPY": {"error": "x"}}
+        assert '"xcheck"' in open(os.path.join(tmp, "l.jsonl"), encoding="utf-8").read()
+    # 発注の流れ: 外部は「下げた」と言うが、業者のレートと大きく食い違う → 見送り
+    monkeypatch.setattr(L, "STAKE_SCALE", 2.02); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None)
+    H = lambda h, o, c: (dt.datetime(2026, 12, 1, h), o, c); bought = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 450000}}
+        if path == "/trading/buy": bought.append(body["amount"]); return 200, {"status": "success", "data": {"trade": 5, "order_properties": {"strike": 158.1}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    async def fake_scan(wss, key, secs, done=None): return [upd("USDJPY|FE|23H|HIGHLOW|HIGH", "2026-12-01T21:00:00.000Z")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan); monkeypatch.setattr(L, "fetch_hourly", lambda pair, timeout=12: [H(13, 158.50, 158.4), H(16, 158.30, 158.20)])
+    for broker, n in ((160.0, 0), (158.22, 1)):   # 業者 160.0 = 外部 158.20 と 112bp の差 → 見送り / 158.22 → 発注
+        monkeypatch.setattr(L, "snap_rates_sync", lambda wss, key, pairs, secs, b=broker: {p: {"rate": b} for p in pairs})
+        bought.clear()
+        with tempfile.TemporaryDirectory() as tmp:
+            assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), only_ids={"USDJPY_02"}) == 0
+            assert len(bought) == n
