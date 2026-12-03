@@ -1,14 +1,17 @@
 # 通勤(松本市の自宅 ⇄ 塩尻市の信州五十六家)の天気を Discord に送る(commute/)。
+# 毎日の通知は Cloudflare Worker(commute/src/worker.js)の時刻指定の実行で送る。
+# GitHub の定期実行は何時間も遅れたり抜けたりして朝の行きに間に合わなかったため、ここでは定期実行しない。
+#   4:30 JST 早番の日の今朝の行き / 7:30 JST 通常の日の今朝の行き・お休みの日の 1 日 / 21:30 JST 今夜の帰りと明日の行き
+#
 #   - commute/ を変更する push・PR: 単体テスト
-#   - 定期実行(1 時間ごと): 今送るべきもののうち、まだ送っていないものだけを送る
-#       行き … 前日 17:00 から出発(通常 8:15、早番 5:15)まで / 帰り … 当日 12:00 から 22:30 まで
-#       お休み(水曜)の 1 日の天気 … 前日 17:00 から当日 10:00 まで
-#     GitHub の定期実行は何時間も遅れたり抜けたりするので、何度も動かして最初に間に合った回で送る。
-#     送ったものはキャッシュ(commute/state)に記録し、同じものは 1 回だけ送る
-#   - 手動実行: 送り済みかどうかに関係なく、今の時点で締切前のものをすぐ送る。date で「今日」の日付を変えて試せる
+#   - main への push(commute/ の変更): テスト → Cloudflare にデプロイ → Discord ウェブフックを Worker に登録
+#   - 手動実行: deploy にチェックでデプロイし直す。チェックなしなら、今の時点で締切前のものをすぐ Discord に送る
+#               (date で「今日」の日付を変えると、その日の帰りと翌日の行きを送る)
 # リポジトリには書き込まない。
 #
-# Secrets: COMMUTE_DISCORD_WEBHOOK … 通知先(未設定ならログに出すだけ)
+# Secrets:
+#   COMMUTE_DISCORD_WEBHOOK                      … 通知先
+#   CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID … notify・gametrade-watch と共用
 
 name: commute
 
@@ -17,10 +20,12 @@ on:
     paths: ["commute/**", ".github/workflows/commute.yml"]
   pull_request:
     paths: ["commute/**", ".github/workflows/commute.yml"]
-  schedule:
-    - cron: "13 * * * *"
   workflow_dispatch:
     inputs:
+      deploy:
+        description: "Cloudflare にデプロイし直す(通知は送らない)"
+        type: boolean
+        default: false
       date:
         description: "今日として扱う日付(YYYY-MM-DD。空なら本当の今日)"
         type: string
@@ -30,26 +35,43 @@ permissions:
   contents: read
 
 concurrency:
-  group: commute
+  group: commute-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
   cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  COMMUTE_DISCORD_WEBHOOK: ${{ secrets.COMMUTE_DISCORD_WEBHOOK }}
 
 defaults:
   run:
     working-directory: commute
 
 jobs:
-  test:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+  test-deploy:
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || inputs.deploy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: commute/package-lock.json
+      - run: npm ci
       - run: npm test
+      - name: Deploy to Cloudflare
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: npx wrangler deploy
+      - name: Discord ウェブフックを Worker に登録
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && env.COMMUTE_DISCORD_WEBHOOK != ''
+        run: printf '%s' "$COMMUTE_DISCORD_WEBHOOK" | npx wrangler secret put COMMUTE_DISCORD_WEBHOOK
+      - name: Secrets 未設定
+        if: github.event_name != 'pull_request' && (env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' || env.COMMUTE_DISCORD_WEBHOOK == '')
+        run: echo "::warning::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID / COMMUTE_DISCORD_WEBHOOK のいずれかが未設定です(commute/README.md 参照)"
 
   notify:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.deploy
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -57,19 +79,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # 送り済みの記録(state/sent.json)。前回の実行の分を読み、終わったら保存する
-      - uses: actions/cache/restore@v4
-        with:
-          path: commute/state
-          key: commute-state-${{ github.run_id }}
-          restore-keys: commute-state-
       - run: node run.js
         env:
           COMMUTE_DATE: ${{ inputs.date }}
-          COMMUTE_FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
-          COMMUTE_DISCORD_WEBHOOK: ${{ secrets.COMMUTE_DISCORD_WEBHOOK }}
-      - if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: commute/state
-          key: commute-state-${{ github.run_id }}-${{ github.run_attempt }}
+          COMMUTE_FORCE: "1"

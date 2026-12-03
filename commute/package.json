@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "run": "node run.js"
+    "run": "node run.js",
+    "dev": "wrangler dev --test-scheduled"
+  },
+  "devDependencies": {
+    "wrangler": "^4.137.0"
   }
 }
