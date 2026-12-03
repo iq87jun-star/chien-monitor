@@ -2,12 +2,16 @@
 
 松本市寿中の自宅 ⇄ 塩尻市広丘堅石の信州五十六家(ランニング・自転車)の、通勤時間帯の天気を毎日 Discord に送ります。
 
-- **行き**(通常 8:15〜9:00、早番 5:15〜6:00)… 前日 17:00 から出発までの間に送ります
-- **帰り**(22:30〜23:15)… 当日 12:00 から 22:30 までの間に送ります
-- **お休みの水曜** … 1日の天気(最高・最低と3時間ごとの様子)を、前日 17:00 から当日 10:00 までの間に送ります
-- GitHub の定期実行は何時間も遅れたり抜けたりするので、1 時間ごとに動かし、まだ送っていないものを最初に間に合った回で 1 回だけ送ります(記録は Actions のキャッシュ)
+決まった時刻に送ります(Cloudflare Worker の時刻指定の実行。GitHub の定期実行は何時間も遅れるので使わない)。
+
+| 時刻(日本時間) | 送るもの |
+|---|---|
+| 4:30 | 早番の日の **今朝の行き**(5:15〜6:00) |
+| 7:30 | 通常の日の **今朝の行き**(8:15〜9:00)/ お休み(水曜)の **1日の天気** |
+| 21:30 | **今夜の帰り**(22:30〜23:15)と **明日の行き**(明日がお休みなら明日の1日の天気) |
+
 - 雨・雪・凍結・突風・霧・寒さがあれば、ひとこと注意を付けます
-- 予報は [Open-Meteo](https://open-meteo.com/)(登録不要・無料)
+- 予報は [Open-Meteo](https://open-meteo.com/)(登録不要・無料)。使えない時はノルウェー気象局([MET Norway](https://api.met.no/))
 
 ## お休みの日のお出かけ(自転車)
 
@@ -32,18 +36,21 @@
 | `bike` | お出かけの所要時間の計算(`kmh` 速さ、`roadFactor` 直線距離に対する道のりの倍率) |
 | `commuteMinutes` | 通勤にかかる時間(分)。この長さの時間帯の天気を見る |
 
-## Discord の設定
+## Discord・Cloudflare の設定
 
 1. Discord のチャンネルの設定 → 連携サービス → ウェブフック → 新しいウェブフック → URL をコピー
 2. GitHub のリポジトリ → Settings → Secrets and variables → Actions → New repository secret
    - 名前 `COMMUTE_DISCORD_WEBHOOK`、値にコピーした URL
-3. Actions → commute → Run workflow で試しに送る
+   - `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` は notify と共用(登録済み)
+3. main に取り込むと commute ワークフローが Worker(`commute-weather`)をデプロイし、ウェブフックを Worker に登録します
+4. すぐ試す時は Actions → commute → Run workflow(deploy のチェックなし)
 
 ## 手元で試す
 
 ```sh
 cd commute
-npm test
+npm ci && npm test
+npx wrangler dev --test-scheduled   # 別の端末で curl "localhost:8787/__scheduled?cron=30+12+*+*+*"(.dev.vars にウェブフック)
 node run.js                          # 今日の分を表示(Webhook 未設定なら送らない)
 COMMUTE_DATE=2026-11-18 node run.js  # 日付を変えて試す(予報は 3 日先まで)
 TRIP_PLACE=アルプス公園 TRIP_DATE=明日 TRIP_ARRIVE=10:00 TRIP_END=15:00 node run.js  # お出かけ

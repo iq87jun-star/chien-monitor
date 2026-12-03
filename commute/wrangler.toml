@@ -1,0 +1,11 @@
+# Cloudflare Worker「通勤の天気」。デプロイは GitHub Actions の commute ワークフロー。
+name = "commute-weather"
+main = "src/worker.js"
+compatibility_date = "2026-06-01"
+
+# 時刻は UTC(日本時間 −9 時間)。src/forecast.js の SLOTS と合わせる
+#   19:30 UTC = 4:30 JST 早番の日の今朝の行き
+#   22:30 UTC = 7:30 JST 通常の日の今朝の行き・お休みの日の 1 日
+#   12:30 UTC = 21:30 JST 今夜の帰りと明日の行き
+[triggers]
+crons = ["30 19 * * *", "30 22 * * *", "30 12 * * *"]

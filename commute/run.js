@@ -10,32 +10,24 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { buildMessage, renderItems, dueItems, itemKey, nowJST, addDays, todayJST } from "./src/forecast.js";
 import { buildTripMessage, parseDate, parseTime } from "./src/trip.js";
+import { forecast as fetchForecast, UA } from "./src/weather.js";
 
 const config = JSON.parse(readFileSync(new URL("./config.json", import.meta.url)));
-const UA = "chien-monitor-commute/0.1 (+https://github.com/iq87jun-star/chien-monitor)";
+// 予報のサイトにつながらないことがあるので、間を空けて何度か試す
+const RETRY = { attempts: 5, wait: 15000 };
+const forecast = (loc, days = 3) => fetchForecast(loc, days, RETRY);
 
-async function getJSON(url, opts = {}) {
-  // 予報のサイトにつながらないことがあるので、間を空けて何度か試す
+async function getJSON(url) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000), ...opts });
+      const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(30000) });
       if (!res.ok) throw new Error(`${url.host ?? url} ${res.status}: ${(await res.text()).slice(0, 200)}`);
       return await res.json();
     } catch (e) {
-      if (attempt >= 5) throw e;
-      console.error(`失敗(${attempt} 回目): ${e.cause?.message ?? e.message}`);
-      await new Promise((r) => setTimeout(r, 15000 * attempt));
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 5000 * attempt));
     }
   }
-}
-
-async function forecast({ lat, lon }, days = 3) {
-  const url = new URL("https://api.open-meteo.com/v1/forecast");
-  url.search = new URLSearchParams({
-    latitude: lat, longitude: lon, timezone: "Asia/Tokyo", forecast_days: String(days), wind_speed_unit: "ms",
-    hourly: "temperature_2m,apparent_temperature,precipitation_probability,precipitation,snowfall,weather_code,wind_speed_10m,wind_gusts_10m",
-  });
-  return (await getJSON(url)).hourly;
 }
 
 // 行き先の位置: 「緯度,経度」→ OpenStreetMap(施設名に強い)→ 国土地理院(住所に強い)

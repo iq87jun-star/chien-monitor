@@ -210,3 +210,25 @@ export function buildMessage(config, today, home, work) {
   items.push({ kind: isWorkday(config, tomorrow) ? "go" : "day", date: tomorrow });
   return renderItems(config, items, today, home, work);
 }
+
+// Cloudflare の時刻指定の実行(決まった時刻に必ず動く)で送るもの
+//   early … 4:30 早番の日の今朝の行き
+//   morning … 7:30 通常の日の今朝の行き / お休みの日の 1 日の天気
+//   evening … 21:30 今夜の帰り と 明日の行き(お休みなら明日の 1 日)
+export const SLOTS = { "30 19 * * *": "early", "30 22 * * *": "morning", "30 12 * * *": "evening" };
+
+export function slotItems(config, date, slot) {
+  const tomorrow = addDays(date, 1);
+  const work = isWorkday(config, date);
+  if (slot === "early") return work && shiftOf(config, date) === "early" ? [{ kind: "go", date }] : [];
+  if (slot === "morning") {
+    if (!work) return [{ kind: "day", date }];
+    return shiftOf(config, date) === "normal" ? [{ kind: "go", date }] : [];
+  }
+  if (slot === "evening") {
+    const items = work ? [{ kind: "back", date }] : [];
+    items.push({ kind: isWorkday(config, tomorrow) ? "go" : "day", date: tomorrow });
+    return items;
+  }
+  throw new Error(`不明な時刻: ${slot}`);
+}
