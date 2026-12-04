@@ -5433,6 +5433,40 @@
    ],
    "note": "セル 10(5 口座のいまの段階 × 0.25 / 0.5)。Q253 の口座模型(実際の週の並び・金の含み損益を日次ガードに入れる)を、向き(買い / 売り / なし)を月ごとに決める TSMOM に一般化。判定 = ev_ok(基準 = 足さない)。選び方 = 口座ごとに改善の型をすべて挙げ score 最大。照合 = 金なしで Q253 の宝くじ 次 の「金なし」行と一致。本口座後は今回は扱わない(別の模型が要る)。",
    "result": "FTMO 50k 2 口座は 0.5 倍で改善(ガード 4%)。Fintokei 3 口座は 6 件とも悪化(ガードが狭く金の含み損で発動)。配備しない。次の段階・本口座後は I-21。"
+  },
+  {
+   "id": "Q311",
+   "slug": "tsmom_gold_ftmo50k_next_stage",
+   "status": "registered",
+   "cells": 2,
+   "order": 145,
+   "registered": "2026-12-05",
+   "title": "FTMO 50k の次の段階(Verification・+5%)に金の順張り 0.5 倍を足した場合(本口座後は週末の建玉禁止のため対象外)",
+   "program": "毎朝の改良検証(I-21)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "Q310 の模型。場面 2(0397・7058 の構成 + SKEW)× 0.5 倍。判定 = ev_ok(基準 = 金なし)。どちらかで悪化なら次の段階には入れない案として報告。",
+   "result": ""
+  },
+  {
+   "id": "Q312",
+   "slug": "tsmom_gold_lottery",
+   "status": "registered",
+   "cells": 2,
+   "order": 146,
+   "registered": "2026-12-05",
+   "title": "宝くじ(FTMO 100k・いまの残高)に金の順張りを 0.25 倍・0.5 倍で足した場合",
+   "program": "毎朝の改良検証(I-22)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "Q310 の模型・いまの配備の構成(8.0 倍・SKEW・200 日線・縮小 0.5・E1)。開始 −8.28%・目標 +10%・全停止 −9.5%。判定 = ev_ok・改善の型の中で score 最大。",
+   "result": ""
   }
  ],
  "runs": [
