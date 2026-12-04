@@ -31,20 +31,24 @@
       v1.34(追補193・195): EURAUD 08:00 LOW を追加(火〜木、基準額 10,000。04:00 → 08:00 に EURAUD が上げ、かつ AUDUSD が下げた日だけ。他の日・取得失敗は見送り)。07:58 のタスク(to_probe が自動登録)。
       v1.35(追補199・200): 記録のみ。仲値で実口座が買えた通貨について、お試し口座でスプレッド型(2.0 倍)の LOW も 1,000 円買い、権利行使価格のずれと勝敗を記録する。実口座の発注は変えない。
       v1.36(追補201): 条件を読む外部の価格を、業者のレートと突き合わせる。20bp を超えて食い違う日は「取得失敗」と同じ扱い(USDJPY 3 本・EURAUD は見送り、AUDJPY 02:00 と USDJPY の強弱は ×1.0)。
+      v1.37(追補203・204): 仲値の発注の開始を定刻の 4 秒前 → 8 秒前に(FAST_BUY_DELAY −8.0)。5 本とも定刻の約 3 秒前までに出し終える。間隔・再試行・賭け金は変えない。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.36"
+VERSION = "1.37"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
 MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 400000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
-FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -4.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
+FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
+# v1.37(追補203 Q085・ユーザー決定 2026-12-04「進めて」): 開始を定刻の 8 秒前(09:54:52)に。実口座 4 日分の発注 47 回で、定刻の 1.5 秒以上前は 2/2 約定、
+#   定刻の −0.7 秒以降は 13/45(213 の拒否が集中)。1 日 5 本のうち平均 25% が買えず、買えた脚も +5〜+20 秒が多い。ティック: −12〜−1.6 秒は 64〜65% で平ら、
+#   時刻割り −8.0・−6.8・−5.6・−4.4・−3.2 秒は 64.8%(現行の理想形 65.1%、実際に近い形 63.8%)。先読みは −35 秒のまま(発注まで 27 秒の余裕)。
 FAST_LATE_SCAN_SECS = 20   # v1.6a: 枠が定刻ちょうどに出る場合に備え、定刻 +20 秒まで購読を続ける(そろった瞬間に打ち切るので通常は 1 秒以内)
 STALE_RETRY_SECS = 15; STALE_RETRY_DEADLINE_MIN = 20   # v1.5a: 週明け 07:00 は業者のレート配信が数分〜10 分以上凍結し buy が 216 で拒否される(11/2 実測)。15 秒おきに 07:20 まで再試行
 TRANSIENT_CODES = {224, 213, 214, 216, 999}   # 再試行する一時的な拒否コード(216 = Unable to process your request: レート未配信など)

@@ -140,7 +140,7 @@ def test_run_entries_fast_path_for_15m(monkeypatch):
         now = dt.datetime(2026, 11, 5, 9, 54, tzinfo=L.JST)
         assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), now) == 0
         e = dt.datetime(2026, 11, 5, 9, 55, tzinfo=L.JST)
-        assert sleeps == [e - dt.timedelta(seconds=35), e - dt.timedelta(seconds=4)] and scans == [55]   # v1.25: −35 秒から最長 +20 秒まで購読 → 定刻 −4 秒から発注
+        assert sleeps == [e - dt.timedelta(seconds=35), e - dt.timedelta(seconds=8)] and scans == [55]   # v1.25: −35 秒から最長 +20 秒まで購読。v1.37: 定刻 −8 秒から発注
         buys = [c for c in calls if c[0] == "/trading/buy"]; assert len(buys) == 6 and all(c[2] == 8 for c in buys)   # 拒否 1 回 + 成功 5 本
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         assert len(rows) == 6 and all(",7000,7,153.21," in r for r in rows[1:]) and rows[-1].startswith("2026-11-05,USDJPY_NK,USDJPY,LOW,1.85,7000")   # v1.16: 拒否された USDJPY は 2 巡目で約定するので行は最後
@@ -664,7 +664,8 @@ def test_v124_scale_167_amounts_and_cap(monkeypatch):
 
 def test_v125_nakane_starts_4s_early():
     """v1.25(追補141): 仲値(15M)の発注は定刻の 4 秒前から。間隔 1.2 秒(API の 1 秒 1 回の制限内)は変えない。23H・1H の脚には影響しない。"""
-    assert L.FAST_BUY_DELAY == -4.0 and L.FAST_PRESCAN_SECS == 35 and L.FAST_GAP >= 1.0
+    assert L.FAST_BUY_DELAY == -8.0 and L.FAST_PRESCAN_SECS == 35 and L.FAST_GAP >= 1.0   # v1.37(追補203): 4 秒前 → 8 秒前
+    assert L.FAST_BUY_DELAY + 4 * L.FAST_GAP <= -3.0 and L.FAST_PRESCAN_SECS + L.FAST_BUY_DELAY >= 20   # 5 本目を出すのは定刻の 3 秒以上前、先読みから発注まで 20 秒以上
     assert {l["kind"] for l in L.MENU if l.get("gotobi")} == {"15M"} and all(l.get("gotobi") for l in L.MENU if l["kind"] == "15M")
 
 def test_v126_usdjpy02_only_after_ny_decline(monkeypatch):
@@ -760,7 +761,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.36" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.37" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -820,7 +821,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.36" and L.UJ_SIZING
+    assert L.VERSION == "1.37" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
