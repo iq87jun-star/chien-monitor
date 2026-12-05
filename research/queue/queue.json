@@ -5469,6 +5469,23 @@
    ],
    "note": "Q310 の模型・いまの配備の構成(8.0 倍・SKEW・200 日線・縮小 0.5・E1)。開始 −8.28%・目標 +10%・全停止 −9.5%。判定 = ev_ok・改善の型の中で score 最大。",
    "result": "悪化 2 / 2: 全停止 W1 13.3 → 47.6%(0.25 倍)・57.6%(0.5 倍)。足さない。"
+  },
+  {
+   "id": "Q313",
+   "slug": "cti_rules_2026-12",
+   "status": "registered",
+   "cells": 0,
+   "order": 147,
+   "registered": "2026-12-05",
+   "title": "CTI Instant / Direct Funding を 2026-12-05 の公式規則で試算し直す(10k・80k・36 か月・診断)",
+   "program": "ユーザー依頼(2026-12-05「CTI を詳しく」→「登録実行」)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "docs/397 と同じ帳簿・乱数。Instant は S0(拡大なし・50%)/ S1(拡大後 70%・失格の線の額は据え置き)で挟む。Direct は 70%・拡大なし。照合 = 取り分 80% で docs/397 の行と一致。決め方 = 純益 ≥ 167 万 か 費用比 ≥ 10 倍かつ失格 ≤ 25%。",
+   "result": ""
   }
  ],
  "runs": [
