@@ -39,6 +39,9 @@
   .agree { background: var(--soft); border-radius: 10px; padding: 12px; margin-top: 12px; font-weight: 700; text-align: center; }
   .btn { display: inline-block; padding: 12px 18px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; text-decoration: none; text-align: center; }
   .btn.sub { background: var(--soft); color: var(--ink); }
+  dl.op { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; margin: 0; }
+  dl.op dt { color: var(--sub); font-size: 14px; } dl.op dd { margin: 0; }
+  @media (max-width: 420px) { dl.op { grid-template-columns: 1fr; gap: 2px; } dl.op dd { margin-bottom: 8px; } }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
   .row .btn { flex: 1 1 180px; }
   a { color: var(--accent); }
@@ -56,6 +59,7 @@
     <a href="#pay">お支払い</a>
     <a href="#after">お引き渡し後</a>
     <a href="#law">取り戻しへの対応</a>
+    <a href="#unei">運営者について</a>
   </nav>
 
   <section class="card" id="flow">
@@ -134,6 +138,20 @@
       <a class="btn sub" href="https://x.com/Meruru_Genshin" target="_blank" rel="noopener">原神・スタレ @Meruru_Genshin</a>
       <a class="btn sub" href="https://x.com/meruru_prop" target="_blank" rel="noopener">グラブル・ウマ娘・第五人格 @meruru_prop</a>
     </div>
+  </section>
+
+  <section class="card" id="unei">
+    <h2>運営者について</h2>
+    <dl class="op">
+      <dt>屋号</dt><dd>メルル</dd>
+      <dt>取り扱い</dt><dd>ゲームアカウントの買取・販売・代理出品・個人間取引の仲介(原神・崩壊スターレイル・ゼンレスゾーンゼロ・グラブル・ウマ娘・第五人格)</dd>
+      <dt>お問い合わせ</dt><dd>X の DM:<a href="https://x.com/Meruru_Genshin" target="_blank" rel="noopener">@Meruru_Genshin</a>(原神・スタレ)/<a href="https://x.com/meruru_prop" target="_blank" rel="noopener">@meruru_prop</a>(グラブル・ウマ娘・第五人格)</dd>
+      <dt>返信の目安</dt><dd>原則48時間以内にお返事します</dd>
+      <dt>お支払い方法</dt><dd>PayPay・銀行振込(分割払いのご相談も承ります)</dd>
+      <dt>お預かり金</dt><dd>仲介でお預かりしたお金は、メルルの売上とは分けて管理し、そのお取引以外には使いません。売り手様へのお支払い・返金の状況は、専用ページでいつでもご確認いただけます。</dd>
+      <dt>事業者の氏名・住所・電話番号</dt><dd>ご請求があれば遅滞なく開示します。X の DM でお申し出ください。</dd>
+      <dt>サイト</dt><dd>game-souba.com</dd>
+    </dl>
   </section>
 
   <footer>当サイトは各ゲームの運営会社とは関係のない非公式サイトです。アカウントの売買は各ゲームの規約で禁止されている場合があります。</footer>
