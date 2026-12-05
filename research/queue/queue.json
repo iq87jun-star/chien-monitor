@@ -5473,19 +5473,20 @@
   {
    "id": "Q313",
    "slug": "cti_rules_2026-12",
-   "status": "registered",
+   "status": "done",
    "cells": 0,
    "order": 147,
    "registered": "2026-12-05",
    "title": "CTI Instant / Direct Funding を 2026-12-05 の公式規則で試算し直す(10k・80k・36 か月・診断)",
    "program": "ユーザー依頼(2026-12-05「CTI を詳しく」→「登録実行」)",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "docs": [
-    "docs/244_morning_research_queue.md"
+    "docs/244_morning_research_queue.md",
+    "docs/556_q313_cti_rules_2026-12.md"
    ],
    "note": "docs/397 と同じ帳簿・乱数。Instant は S0(拡大なし・50%)/ S1(拡大後 70%・失格の線の額は据え置き)で挟む。Direct は 70%・拡大なし。照合 = 取り分 80% で docs/397 の行と一致。決め方 = 純益 ≥ 167 万 か 費用比 ≥ 10 倍かつ失格 ≤ 25%。",
-   "result": ""
+   "result": "購入候補 0 / 18。最良 = Direct 80k + A 案 ×1.5 で純益 91 万(費用 63 万・2.4 倍・失格 20.5%)。Instant は取り分 50% が重く S0 30 万・S1 78 万(失格 26.6%)。Mon4 だけではどの形も −22〜+0 万。照合は元のコードを今のデータで流した値と一致(11/4 の記録とはデータ延長で +0.2 / +1.1)。"
   }
  ],
  "runs": [
@@ -7964,6 +7965,15 @@
    "cells": 4,
    "cumulative_cells": 11592,
    "note": "毎朝の改良検証(I-21・I-22)。Q311 悪化(次の段階で失格 +1.4)・Q312 悪化。docs/555"
+  },
+  {
+   "date": "2026-12-05",
+   "items": [
+    "Q313"
+   ],
+   "cells": 0,
+   "cumulative_cells": 11592,
+   "note": "ユーザー依頼(CTI の規則で試算し直し)。docs/556"
   }
  ],
  "external_checks": [
