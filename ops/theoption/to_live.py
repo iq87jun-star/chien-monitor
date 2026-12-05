@@ -32,12 +32,13 @@
       v1.35(追補199・200): 記録のみ。仲値で実口座が買えた通貨について、お試し口座でスプレッド型(2.0 倍)の LOW も 1,000 円買い、権利行使価格のずれと勝敗を記録する。実口座の発注は変えない。
       v1.36(追補201): 条件を読む外部の価格を、業者のレートと突き合わせる。20bp を超えて食い違う日は「取得失敗」と同じ扱い(USDJPY 3 本・EURAUD は見送り、AUDJPY 02:00 と USDJPY の強弱は ×1.0)。
       v1.37(追補203・204): 仲値の発注の開始を定刻の 4 秒前 → 8 秒前に(FAST_BUY_DELAY −8.0)。5 本とも定刻の約 3 秒前までに出し終える。間隔・再試行・賭け金は変えない。
+      v1.38(追補208・209): USDJPY 05:00 を定刻ちょうどに発注する(定刻の 30 秒前から契約と条件を読んでおく)。これまでは定刻の +30〜45 秒。他の脚は変えない。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.37"
+VERSION = "1.38"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -724,6 +725,11 @@ def sleep_until(t):
         if s <= 0: return
         time.sleep(min(s, 30))
 
+# v1.38(追補208 Q088・ユーザー決定 2026-12-05「進めて」): USDJPY 05:00 は遅れに弱い(定刻 62.0% → +1 分 59.4%、+10 分 58.3%。早めても上がらない)。
+#   これまでの 23H の脚は「定刻 +10 秒から契約を 20 秒読む → 条件を読む → 発注」で、約定は定刻の +30〜45 秒だった。PREP_LEGS の脚だけの時間帯は、定刻の PREP_SECS 秒前から
+#   契約(前日から開いている)と条件(外部の 1 時間足・業者のレートとの照合・下げの主因)を読み、定刻まで待って発注する。準備が定刻を過ぎたら、終わり次第すぐ発注(従来と同じ)。
+#   00:00・02:00 の脚は ±10 分で差が無いので対象外。月曜(開場待ち)・月末(契約が定刻に始まる)も対象外。
+PREP_LEGS = {"USDJPY_05"}; PREP_SECS = 30
 def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     global _XCHK
     base, wss = HOSTS[account]; legs = legs_for_slot(now_jst); _XCHK = make_xchk(wss, key, log) if XCHK else None
@@ -771,9 +777,13 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     record_skew_gate(day, legs, out_dir, log)   # v1.11: 記録のみ。発注は変えない
     fri = record_friday(day, legs, out_dir, log) or {}   # v1.17: 記録。v1.19: 配分に使う
     fast = legs[0]["kind"] == "15M"; entry0 = jst(day, legs[0]["entry"])
+    prep = (not fast) and all(l["id"] in PREP_LEGS for l in legs); pre = {}
     spx_nk = record_spx_prev(day, out_dir, log) if fast and RUNUP_SIZING and NK_SPX_SIZING and any(l.get("gotobi") for l in legs) else None   # v1.27: 先読みの前に読む(前日の終値なので急がない)
     if fast:   # v1.5/v1.6a: 定刻 −25 秒から購読し、目的の契約が全部そろった瞬間に打ち切る(15M の枠は開場の直前〜同時にしか配信されない: 11/2 09:51 の実見で 09:55 枠は未配信)。
         sleep_until(entry0 - dt.timedelta(seconds=FAST_PRESCAN_SECS)); scan_secs = FAST_PRESCAN_SECS + FAST_LATE_SCAN_SECS
+        stop_when = lambda fr: all(pick_contract(fr, l, day) for l in legs)
+    elif prep:   # v1.38: 定刻の前に契約を読む(そろった瞬間に打ち切る)
+        sleep_until(entry0 - dt.timedelta(seconds=PREP_SECS)); scan_secs = SCAN_SECS
         stop_when = lambda fr: all(pick_contract(fr, l, day) for l in legs)
     else:
         sleep_until(entry0 + dt.timedelta(seconds=10)); scan_secs = SCAN_SECS; stop_when = None
@@ -781,6 +791,13 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     except Exception as e: frames = []; log.write("error", repr(e)); log.say("contracts 購読に失敗:", repr(e))
     log.write("scan", {"n": len(frames), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
     ru_rows = record_runup(wss, key, day, entry0 + dt.timedelta(seconds=FAST_BUY_DELAY), out_dir, log) if fast and any(l.get("gotobi") for l in legs) else None   # v1.12: 記録(余裕が無ければ飛ばす → 倍率 1.0)
+    if prep:   # v1.38: 条件を定刻の前に読んでおき、定刻まで待つ
+        for l in legs:
+            if l["id"] in UJ_LEGS:
+                try:
+                    st0 = record_ny(day, l, out_dir, log); pre[l["id"]] = (st0, record_uj_driver(day, l, st0, out_dir, log) if uj_ok(st0) else None)
+                except Exception as e: log.write("error", "prep " + repr(e)[:200])
+        log.write("prep", {"legs": sorted(pre), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]}); sleep_until(entry0)
     if fast: sleep_until(entry0 + dt.timedelta(seconds=FAST_BUY_DELAY))   # 先読みでそろっていれば発注の開始時刻(v1.25: 定刻 −4 秒)まで待つ。その後に出たならすぐ発注
     csv_path = os.path.join(out_dir, f"live_entries_{account}.csv")
     hdr = ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"]
@@ -828,12 +845,12 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
             done[leg["id"]] = rec; continue
         if leg["id"] in UJ_LEGS and stake > 0:
-            st_uj = record_ny(day, leg, out_dir, log)
+            st_uj, dr_pre = pre[leg["id"]] if leg["id"] in pre else (record_ny(day, leg, out_dir, log), None)
             if not uj_ok(st_uj):   # v1.26: 下げていない日・取得失敗は見送り
                 rec["note"] = "直前 4 時間に下げていない(または取得失敗)ため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
                 append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
                 done[leg["id"]] = rec; continue
-            m = uj_mult(record_uj_driver(day, leg, st_uj, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.31: 下げの主因の配分
+            m = uj_mult(dr_pre if leg["id"] in pre else record_uj_driver(day, leg, st_uj, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.31: 下げの主因の配分
             if UJ_SIZING: stake = sized
         if leg["id"] in FRI_PAIRS:
             m = fri_mult(fri.get(leg["id"])); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.19: 金曜の騰落の配分
