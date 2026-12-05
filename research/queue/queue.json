@@ -5491,19 +5491,20 @@
   {
    "id": "Q314",
    "slug": "the5ers_hyper_growth_2026-12",
-   "status": "registered",
+   "status": "done",
    "cells": 0,
    "order": 148,
    "registered": "2026-12-05",
    "title": "The5ers Hyper Growth 20k を 2026-12-05 の公式規則で試算し直す(第 1 段階 +10%・6% / 1 日 3%・取り分 75%・出金条件 2 通り)",
    "program": "ユーザー依頼(2026-12-05「インスタントの中では」→「登録実行」)",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "docs": [
-    "docs/244_morning_research_queue.md"
+    "docs/244_morning_research_queue.md",
+    "docs/557_q314_the5ers_hyper_growth_2026-12.md"
    ],
    "note": "docs/397・Q313 と同じ帳簿・乱数。H0 = 出金条件なし、H1 = 一貫性 50% + 1 回 $1,000 上限・$250 未満なし。照合 = 第 1 段階なしで docs/397 の元のコードの今の値と一致。決め方は Q313 と同じ。",
-   "result": ""
+   "result": "購入候補 0 / 6。いまは第 1 段階(+10%)がある。最良 = H0 × A 案 ×1.5 で純益 18 万(費用比 5.4・失格 30%)。H1(一貫性 50% + $1,000 上限)は 12.5 万。Mon4 は赤字。照合は元のコードの今の値と一致。"
   }
  ],
  "runs": [
@@ -7991,6 +7992,15 @@
    "cells": 0,
    "cumulative_cells": 11592,
    "note": "ユーザー依頼(CTI の規則で試算し直し)。docs/556"
+  },
+  {
+   "date": "2026-12-05",
+   "items": [
+    "Q314"
+   ],
+   "cells": 0,
+   "cumulative_cells": 11592,
+   "note": "ユーザー依頼(Hyper Growth の試算し直し)。docs/557"
   }
  ],
  "external_checks": [
