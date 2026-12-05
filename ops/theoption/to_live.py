@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.38"
+VERSION = "1.39"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -574,6 +574,9 @@ SHADOW_DEMO = True; SHADOW_STAKE = 1000   # v1.23(追補119): 実口座で買え
 #   お試し口座で同じ商品(HIGH/LOW)を買った直後に、同じ通貨・同じ満期のスプレッド型 LOW も 1,000 円買う。HIGH/LOW の権利行使価格 = その時点の現在値なので、
 #   2 本の権利行使価格の差がずれ(pip)になる(1.2 秒の間の値動きは 10〜15 本の平均でならす)。ずれが 0.4 pip 以下なら切り替えを提案する(損益が逆転するのは約 0.65 pip)。
 SPREAD_SHADOW = True
+# v1.39(追補210、ユーザー決定 2026-12-05「進めて」): 2 本を買う間(約 1.2 秒)の値動きが、ずれの測定に片寄りとして乗る(下げている最中は「後に買った方」の権利行使価格が低く出る)。
+#   買う順番を通貨ごと・日ごとに入れ替えて、平均で打ち消す。お試し口座だけ。記録に順番(order)を残す。
+def spread_first(day, idx): return (day.toordinal() + idx) % 2 == 1
 def spread_name(contract): return contract.replace("|HIGHLOW|", "|SPREAD|") if "|HIGHLOW|" in contract else None
 def run_shadow(out_dir, log, now_jst, ids):
     """実口座の発注がすべて終わった後に呼ぶ。失敗しても何もしない(実口座の発注には影響しない)。再試行なし・1 脚 1 回。"""
@@ -588,27 +591,35 @@ def run_shadow(out_dir, log, now_jst, ids):
     except Exception: sh = {}
     got = sh.get(str(day), {}); base, _ = HOSTS["demo"]; n = 0
     hdr = ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"]
+    nk_ids = [x["id"] for x in legs_for_slot(now_jst) if x.get("gotobi")]
     for l in legs:
         rec = done.get(l["id"]) or {}
         if l["id"] in got or not rec.get("stake") or not rec.get("exp") or not rec.get("contract"): continue
+        sp = spread_name(rec["contract"]) if (SPREAD_SHADOW and l.get("gotobi")) else None
+        if sp and (l["id"] + "_SP") in got: sp = None
+        first = bool(sp) and spread_first(day, nk_ids.index(l["id"]) if l["id"] in nk_ids else 0); sp_res = None   # v1.39: 買う順番を通貨ごと・日ごとに入れ替える
+        def buy_sp():
+            try: st2, r2 = rest(base, "/trading/buy", k, buy_body(sp, rec["exp"], SHADOW_STAKE), timeout=10); return st2, (r2 or {})
+            except Exception as e: log.write("error", "shadow_spread " + repr(e)[:200]); return None
+        if first: sp_res = buy_sp(); time.sleep(FAST_GAP)
         st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], SHADOW_STAKE), timeout=10); resp = resp or {}
         d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
         log.write("shadow", {"leg": l["id"], "http": st, "real_trade": rec.get("trade"), "real_strike": rec.get("strike"), "demo_trade": d.get("trade"), "demo_strike": op.get("strike"), "codes": err_codes(resp), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
         got[l["id"]] = {"trade": str(d.get("trade")) if ok else "", "strike": op.get("strike"), "real_trade": rec.get("trade")}
         append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], rec["contract"].rsplit("|", 1)[-1], rec.get("payout"), SHADOW_STAKE if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", rec["contract"], f"shadow(実口座 trade {rec.get('trade')})" + ("" if ok else " 拒否 " + str(err_codes(resp)))])
         n += ok; sh[str(day)] = got; json.dump(sh, open(sh_path, "w", encoding="utf-8"), ensure_ascii=False); time.sleep(FAST_GAP)
-        sp = spread_name(rec["contract"]) if (SPREAD_SHADOW and l.get("gotobi")) else None
-        if sp and (l["id"] + "_SP") not in got:   # v1.35: スプレッド型の記録(お試し口座だけ。失敗しても続ける)
+        if sp and not first: sp_res = buy_sp()
+        if sp and sp_res:   # v1.35: スプレッド型の記録(お試し口座だけ。失敗しても続ける)
             try:
-                st2, r2 = rest(base, "/trading/buy", k, buy_body(sp, rec["exp"], SHADOW_STAKE), timeout=10); r2 = r2 or {}
+                st2, r2 = sp_res
                 d2 = r2.get("data") or {}; op2 = d2.get("order_properties") or {}; ok2 = r2.get("status") == "success"
                 pip = 0.01 if l["pair"].endswith("JPY") else 0.0001
                 try: gap = round((float(op.get("strike")) - float(op2.get("strike"))) / pip, 2) if ok and ok2 else None   # LOW: スプレッド型の権利行使価格は現在値より下 → 正の値が不利の幅
                 except Exception: gap = None
-                log.write("shadow_spread", {"leg": l["id"], "http": st2, "contract": sp, "hl_strike": op.get("strike") if ok else None, "sp_strike": op2.get("strike"), "gap_pip": gap, "demo_trade": d2.get("trade"), "payout": d2.get("payout_multiplier") or op2.get("payout_multiplier"), "codes": err_codes(r2), "data": d2, "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
+                log.write("shadow_spread", {"leg": l["id"], "http": st2, "contract": sp, "hl_strike": op.get("strike") if ok else None, "sp_strike": op2.get("strike"), "gap_pip": gap, "order": "SP→HL" if first else "HL→SP", "demo_trade": d2.get("trade"), "payout": d2.get("payout_multiplier") or op2.get("payout_multiplier"), "codes": err_codes(r2), "data": d2, "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
                 got[l["id"] + "_SP"] = {"trade": str(d2.get("trade")) if ok2 else "", "strike": op2.get("strike"), "gap_pip": gap}
                 append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"] + "_SP", l["pair"], sp.rsplit("|", 1)[-1], 2.0, SHADOW_STAKE if ok2 else 0, d2.get("trade") if ok2 else "", op2.get("strike") if ok2 else "", sp, f"スプレッド型の記録(ずれ {gap} pip)" + ("" if ok2 else " 拒否 " + str(err_codes(r2)))])
-                try: append_csv(os.path.join(out_dir, "nk_spread_log.csv"), ["date", "leg", "hl_strike", "sp_strike", "gap_pip", "demo_trade", "ok"], [str(day), l["id"], op.get("strike") if ok else "", op2.get("strike") if ok2 else "", gap if gap is not None else "", d2.get("trade") if ok2 else "", ok2])
+                try: append_csv(os.path.join(out_dir, "nk_spread_log.csv"), ["date", "leg", "hl_strike", "sp_strike", "gap_pip", "demo_trade", "ok", "order"], [str(day), l["id"], op.get("strike") if ok else "", op2.get("strike") if ok2 else "", gap if gap is not None else "", d2.get("trade") if ok2 else "", ok2, "SP_HL" if first else "HL_SP"])
                 except Exception as e: log.write("error", repr(e))
                 sh[str(day)] = got; json.dump(sh, open(sh_path, "w", encoding="utf-8"), ensure_ascii=False)
             except Exception as e: log.write("error", "shadow_spread " + repr(e)[:200])
@@ -752,7 +763,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     st, h = rest(base, "/trading/health", key); log.write("health", {"http": st, "body": h})
     if st != 200 or h.get("status") == "fail": log.say("health 失敗 → 発注しない"); return 1
     st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b}); log.say("balance:", bal)
-    need = sum(base_stake(l) * BOOST_MULT * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) for l in legs)
+    need = sum(base_stake(l) * BOOST_MULT * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) * (UJ_MULT_YEN if UJ_SIZING and l["id"] in UJ_LEGS else 1.0) for l in legs)   # v1.39: USDJPY の ×1.25 も必要額に入れる
     if bal is None or float(bal) < need: log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need}); return 1
     today_total = sum(v.get("stake", 0) for v in done.values())
     me = [l for l in legs if l.get("month_end")]

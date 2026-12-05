@@ -761,7 +761,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.38" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.02\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.39" and L.DAILY_STAKE_CAP == 400000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -821,7 +821,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.38" and L.UJ_SIZING
+    assert L.VERSION == "1.39" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -899,6 +899,15 @@ def test_v135_spread_shadow_for_nakane(monkeypatch):
         row = open(os.path.join(tmp, "nk_spread_log.csv"), encoding="utf-8").read().splitlines()[1]; assert row.startswith("2026-12-10,USDJPY_NK,155.5,155.497,0.3,2,")
         ent = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8-sig").read(); assert "USDJPY_NK_SP,USDJPY,LOW,2.0,1000,2,155.497,USDJPY|FE|15M|SPREAD|LOW" in ent
         assert L.run_shadow(tmp, log, now, {"USDJPY_NK"}) == 0 and len(calls) == 2    # 2 回目は買わない
+    # v1.39: 買う順番は通貨ごと・日ごとに入れ替わる(ずれの符号は同じ = HIGH/LOW の権利行使価格 − スプレッド型の権利行使価格)
+    assert L.spread_first(dt.date(2026, 12, 10), 0) != L.spread_first(dt.date(2026, 12, 10), 1) and L.spread_first(dt.date(2026, 12, 10), 0) != L.spread_first(dt.date(2026, 12, 15), 0)
+    for flag, want in ((True, ["SPREAD", "HIGHLOW"]), (False, ["HIGHLOW", "SPREAD"])):
+        calls.clear(); monkeypatch.setattr(L, "spread_first", lambda day, idx, f=flag: f)
+        with tempfile.TemporaryDirectory() as tmp:
+            os.makedirs(os.path.join(tmp, "_diag")); json.dump(state, open(os.path.join(tmp, "_diag", "live_state.json"), "w", encoding="utf-8"))
+            assert L.run_shadow(tmp, L.Log(os.path.join(tmp, "l.jsonl")), now, {"USDJPY_NK"}) == 1 and [c[1].split("|")[3] for c in calls] == want
+            row = open(os.path.join(tmp, "nk_spread_log.csv"), encoding="utf-8").read().splitlines()[1]
+            assert row.startswith("2026-12-10,USDJPY_NK,155.5,155.497,0.3,") and row.endswith("SP_HL" if flag else "HL_SP")
 
 
 def test_v136_cross_check_with_broker_rate(monkeypatch):
