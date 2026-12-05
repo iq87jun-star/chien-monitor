@@ -38,12 +38,12 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.39"
+VERSION = "1.40"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
-MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 400000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
+MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 600000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
 FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
@@ -100,9 +100,11 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 #   10 年(〜2026-08、4 秒早い開始の上乗せなし): 月平均 約 +36.0 万円(v1.32 は 29.7 万円)、最悪月 −16.5 万円。後知恵の配分なので見込みは月 33〜34 万円。
 #   賭け金: 月曜 32,300 / 34,400 / 28,300、仲値 17,700、EURGBP・USDJPY・月末 3 本 20,200、AUDJPY 02:00 9,700、月末 USDCHF 30,300。
 #   1 日上限 400,000(最大の日 = 金曜下落の月曜 118,800 + 25 日の仲値が全通貨 ×1.5 199,000 + EURGBP 20,200 = 338,000)。
-STAKE_SCALE = 2.02
-MON_MULT = 0.75; NK_MULT = 1.25   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
-def group_mult(leg): return MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else 1.0)
+STAKE_SCALE = 2.14
+# v1.40(追補217 Q105・ユーザー決定 2026-12-06「②で進めて」): 月曜 0.75 → 0.5625、USDJPY 3 本 ×1.25、全体 2.02 → 2.14、月末の値決め直後の 5 本を追加。
+#   10 年の計算: 月 37.6 → 43.9 万円、最大の落ち込み 51.7 万円のまま、最悪月 −15.7 → −8.8 万円。1 日の上限は 400,000 → 600,000(月末の夜 + 深夜の脚 + 月曜が重なる日)。
+MON_MULT = 0.5625; NK_MULT = 1.25; UJG_MULT = 1.25   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
+def group_mult(leg): return MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") else 1.0))
 def base_stake(leg): return int(round(leg["stake"] * STAKE_SCALE * group_mult(leg) / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。
@@ -112,6 +114,12 @@ ME_LEGS = [dict(id=f"{p}_ME", pair=p, sel=None, stake=10000, wds=[0,1,2,3,4], mo
 # v1.32 (追補147 Q047・185、ユーザー決定 2026-12-03「3つ入れて下さい」): 月末の USDCHF。S&P500 の月間騰落の逆にドルを売買 = 株高の月は LOW、株安の月は HIGH(10 年 70.8%・113 日)。
 #   株安の月も建てる点が他の 3 本と違う(me_both)。取得失敗の月は見送り。足すと月平均 +3%、最大DD は約 4% 減(追補185)。
 ME_LEGS.append(dict(id="USDCHF_ME", pair="USDCHF", sel=None, stake=15000, wds=[0,1,2,3,4], months=None, kind="1H", month_end=True, me_both=True))
+# v1.40(追補212〜217 Q091〜Q105): 月末の値決めの「直後」の 1H(ロンドン 16:00 → 17:00)。直前のドル売りが戻る向き = EURUSD・GBPUSD・AUDUSD LOW、USDCHF・USDJPY HIGH。
+#   S&P500 の月間上昇が ME_POST_MIN(2.5%)を超えた月だけ建てる(10 年 46 回: 4 通貨 77.7%、USDJPY 71.7%。それ以下の株高の月は 42〜56%)。取得失敗・それ以外の月は見送り。
+#   建ては値決めから 2 分以内(+0 分 64.6 / +1 分 66.3 / +2 分 65.0 / +3 分 60.2%)。直前の脚(_ME)は値決めの時刻に満期なので、同じ通貨の両建てにはならない。
+ME_POST_MIN = 2.5
+MP_LEGS = [dict(id=f"{p}_MP", pair=p, sel=sel, stake=20000, wds=[0,1,2,3,4], months=None, kind="1H", month_end=True, me_post=True)
+           for p, sel in (("EURUSD", "LOW"), ("GBPUSD", "LOW"), ("AUDUSD", "LOW"), ("USDCHF", "HIGH"), ("USDJPY", "HIGH"))]
 
 def jwt_iss(key):
     try:
@@ -539,6 +547,10 @@ def month_end_legs(day):
     prev = day - dt.timedelta(days=1)
     if not london_bst(prev) and prev == london_last_bizday(prev.year, prev.month):
         out = [dict(l, entry="00:00", judge="01:00", next=False, _ldn=prev) for l in ME_LEGS]
+    # v1.40: 値決めの直後(ロンドン 16:00 → 17:00)。夏時間 = 最終営業日の翌日 00:00 建て(判定 01:00)、冬時間 = 翌日 01:00 建て(判定 02:00)
+    if prev == london_last_bizday(prev.year, prev.month):
+        e, j = ("00:00", "01:00") if london_bst(prev) else ("01:00", "02:00")
+        out = out + [dict(l, entry=e, judge=j, next=False, _ldn=prev) for l in MP_LEGS]
     return out
 def due_legs(day, ignore_holiday=False):
     return [l for l in MENU if is_due_today(l, day, ignore_holiday)] + month_end_legs(day)
@@ -763,7 +775,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     st, h = rest(base, "/trading/health", key); log.write("health", {"http": st, "body": h})
     if st != 200 or h.get("status") == "fail": log.say("health 失敗 → 発注しない"); return 1
     st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b}); log.say("balance:", bal)
-    need = sum(base_stake(l) * BOOST_MULT * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) * (UJ_MULT_YEN if UJ_SIZING and l["id"] in UJ_LEGS else 1.0) for l in legs)   # v1.39: USDJPY の ×1.25 も必要額に入れる
+    need = sum(base_stake(l) * (1.0 if l.get("me_post") else BOOST_MULT) * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) * (UJ_MULT_YEN if UJ_SIZING and l["id"] in UJ_LEGS else 1.0) for l in legs)   # v1.39: USDJPY の ×1.25 も必要額に入れる。v1.40: 値決めの直後(1H・1.90 倍)は 1.5 倍の割り増しが起きないので等倍で見積もる
     if bal is None or float(bal) < need: log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need}); return 1
     today_total = sum(v.get("stake", 0) for v in done.values())
     me = [l for l in legs if l.get("month_end")]
@@ -774,12 +786,15 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         up = sig.get("up"); skip = []
         for l in me:   # v1.32: USDCHF(me_both)は株高 LOW / 株安 HIGH。他は株高の月だけ HIGH
             if "error" in sig or up is None: skip.append(l)
+            elif l.get("me_post"):   # v1.40: 値決めの直後は、月間上昇が ME_POST_MIN を超えた月だけ(向きは固定)
+                if not (up and sig.get("mtd_pct", 0) > ME_POST_MIN): skip.append(l)
             elif l.get("me_both"): l["sel"] = "LOW" if up else "HIGH"
             elif up: l["sel"] = "HIGH"
             else: skip.append(l)
         if skip:
-            note = "S&P500 の取得失敗 → 見送り" if "error" in sig or up is None else f"S&P500 が月間 {sig.get('mtd_pct')}% → 見送り(株高の月だけ建てる)"
+            note0 = "S&P500 の取得失敗 → 見送り" if "error" in sig or up is None else f"S&P500 が月間 {sig.get('mtd_pct')}% → 見送り(株高の月だけ建てる)"
             for l in skip:
+                note = note0 if ("error" in sig or up is None or not l.get("me_post")) else f"S&P500 が月間 {sig.get('mtd_pct')}% → 見送り(値決めの直後は {ME_POST_MIN}% を超えた月だけ)"
                 done[l["id"]] = {"stake": 0, "note": note}; log.write("skip", {"leg": l["id"], "reason": note})
                 append_csv(os.path.join(out_dir, f"live_entries_{account}.csv"), ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"], [str(day), l["id"], l["pair"], "", "", 0, "", "", "", note])
             state[str(day)] = done; json.dump(state, open(state_path, "w", encoding="utf-8"), ensure_ascii=False)
