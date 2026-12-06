@@ -8,7 +8,8 @@ import to_live as L
 def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行かない(取得失敗 = 記録に error、発注は続く)
     def boom(timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_skew_csv", boom)
-    monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})   # v1.33: 既存のテストは配分 1.0 の金額で確かめる(v1.33 の配分は専用のテストで)
+    monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})
+    monkeypatch.setattr(L, "DEMO_EXTRA", False)   # v1.42: main() を呼ぶ既存のテストでは、お試し口座だけの脚を動かさない(専用のテストで確認)   # v1.33: 既存のテストは配分 1.0 の金額で確かめる(v1.33 の配分は専用のテストで)
     monkeypatch.setattr(L, "snap_rates_sync", lambda wss, key, pairs, secs: {})   # v1.12: レート記録もネットワーク無し
     def boom2(pair, timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_hourly", boom2)   # v1.17: 金曜の騰落の記録もネットワーク無し
@@ -761,7 +762,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.41" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.42" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -821,7 +822,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.41" and L.UJ_SIZING
+    assert L.VERSION == "1.42" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -899,6 +900,36 @@ def test_v141_best_allocation(monkeypatch):
     assert 3 * 26700 + 40000 + 5 * 53400 + night + 13400 + 40000 + mon <= L.DAILY_STAKE_CAP == 700000   # 月末の夜 + 深夜 4 本(強い側)+ EURGBP + EURAUD + 金曜下落の月曜
     nk25 = 5 * int(round(23400 * L.GOTOBI_MULT["25"] * L.NK3_BOTH / 100) * 100); assert nk25 + night + 13400 + 40000 + mon <= L.DAILY_STAKE_CAP   # 25 日の仲値の日
     assert max(by.values()) * L.FRI_MULT_DOWN * L.BOOST_MULT <= L.MAX_STAKE and nk25 // 5 <= L.MAX_STAKE
+
+
+def test_v142_demo_extra_legs(monkeypatch):
+    """v1.42(追補225): お試し口座だけの脚(各 1,000 円)。未採用の候補と、実口座が条件で見送った脚。実口座の MENU には入らない。同じ日に 2 回買わない。"""
+    assert not ({l["id"] for l in L.DEMO_LEGS} & {l["id"] for l in L.MENU + L.ME_LEGS + L.MP_LEGS}) and all(l["demo_only"] and l["stake"] == 0 for l in L.DEMO_LEGS)
+    monkeypatch.setattr(L, "DEMO_EXTRA", True)
+    ids = lambda t: sorted(l["id"] for l in L.demo_legs_for_slot(t)); J = L.JST
+    assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["USDCHF_05D"]
+    assert ids(dt.datetime(2026, 12, 10, 9, 38, tzinfo=J)) == ["EURJPY_NPD", "GBPJPY_NPD", "USDJPY_NPD"] and ids(dt.datetime(2026, 12, 10, 9, 54, tzinfo=J)) == ["AUDJPY_NKD"]
+    assert ids(dt.datetime(2026, 12, 9, 9, 54, tzinfo=J)) == [] and len(ids(dt.datetime(2026, 12, 9, 6, 58, tzinfo=J))) == 6 and ids(dt.datetime(2026, 12, 7, 6, 58, tzinfo=J)) == []   # ゴトー日でない日・水曜だけ
+    monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); calls = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/buy": calls.append((base, body["contract"], body["amount"])); return 200, {"status": "success", "data": {"trade": len(calls), "order_properties": {"strike": 1.5}}}
+        return 200, {"status": "success", "data": {}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    async def fake_scan(wss, key, secs, done=None):
+        return [upd(f"{p}|FE|23H|HIGHLOW|HIGH", "2026-12-07T21:00:00.000Z", "1.95") for p in ("EURJPY", "NZDJPY", "USDJPY", "AUDJPY")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan); monkeypatch.setattr(L, "fetch_hourly", lambda pair, timeout=6: (_ for _ in ()).throw(OSError("offline")))
+    now = dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl"))
+        monkeypatch.delenv("THEOPTION_API_KEY", raising=False); monkeypatch.setattr(L, "key_for", lambda acc: None); assert L.run_demo_extra(tmp, log, now) == 0 and calls == []   # お試し口座のキーが無ければ何もしない
+        monkeypatch.setattr(L, "key_for", lambda acc: DEMO if acc == "demo" else None)
+        os.makedirs(os.path.join(tmp, "_diag")); state = {"2026-12-08": {"USDJPY_02": {"stake": 0, "note": "直前 4 時間に下げていない(または取得失敗)ため見送り"}, "AUDJPY_02": {"stake": 0, "note": "契約なし(判定時刻が一致する HIGHLOW が無い)"}}}
+        json.dump(state, open(os.path.join(tmp, "_diag", "live_state.json"), "w", encoding="utf-8"))
+        assert L.run_demo_extra(tmp, log, now) == 3
+        assert calls == [(L.HOSTS["demo"][0], f"{p}|FE|23H|HIGHLOW|HIGH", 1000) for p in ("EURJPY", "NZDJPY", "USDJPY")]   # 候補 2 本 + 条件で見送った USDJPY_02(契約なしの AUDJPY_02 は写さない)
+        rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
+        assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[3].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[3]
+        assert L.run_demo_extra(tmp, log, now) == 0 and len(calls) == 3   # 2 回目は買わない
 
 
 def test_v134_euraud_08(monkeypatch):

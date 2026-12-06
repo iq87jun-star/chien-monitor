@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.41"
+VERSION = "1.42"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -642,6 +642,62 @@ def run_shadow(out_dir, log, now_jst, ids):
     log.say("お試し口座の突き合わせ用の購入:", n, "本")
     return n
 
+# ---- v1.42(追補225、ユーザー決定 2026-12-06「進めて」): お試し口座だけで買う脚(各 1,000 円)。実口座の発注は変えない ----
+# 目的: 期間別の最適版(10 年・5 年・3 年・1 年)を、同じお試し口座の記録に配分を掛けて比べる(research/version_scores.py)。
+#   (a) 未採用の候補: EURJPY・NZDJPY 02:00 HIGH、USDCHF 05:00 HIGH(条件は付けずに買い、直前 4 時間の騰落を note に残す)、仲値の AUDJPY LOW、
+#       仲値の直前 09:40 → 09:55 HIGH(3 通貨)、水曜 07:00 HIGH(円クロス 6 通貨)。
+#   (b) 実口座が条件で見送った脚(USDJPY が下げていない日・EURAUD・仲値の見送り・月末の直後の 2.5% 以下)を、同じ向きで買う(id の末尾に _SK)。
+# 実口座の発注とお試し口座の突き合わせ(run_shadow)より後ではなく、実口座の発注の直後に走る。失敗しても何もしない。1 脚 1 回・再試行なし。
+DEMO_EXTRA = True; DEMO_EXTRA_STAKE = 1000
+def _dl(i, pair, sel, entry, judge, nxt, wds, kind, **kw): return dict(id=i, pair=pair, sel=sel, entry=entry, judge=judge, next=nxt, stake=0, wds=wds, months=None, kind=kind, demo_only=True, **kw)
+DEMO_LEGS = [_dl("EURJPY_02D", "EURJPY", "HIGH", "02:00", "06:00", False, [1,2,3,4], "23H", cond4h=True), _dl("NZDJPY_02D", "NZDJPY", "HIGH", "02:00", "06:00", False, [1,2,3,4], "23H", cond4h=True),
+             _dl("USDCHF_05D", "USDCHF", "HIGH", "05:00", "06:00", False, [1,2,3,4], "23H", cond4h=True), _dl("AUDJPY_NKD", "AUDJPY", "LOW", "09:55", "10:05", False, [0,1,2,3,4], "15M", gotobi=True)]
+DEMO_LEGS += [_dl(f"{p}_NPD", p, "HIGH", "09:40", "09:55", False, [0,1,2,3,4], "15M", gotobi=True) for p in ("USDJPY", "EURJPY", "GBPJPY")]
+DEMO_LEGS += [_dl(f"{p}_W7D", p, "HIGH", "07:00", "06:00", True, [2], "23H") for p in ("USDJPY", "EURJPY", "GBPJPY", "AUDJPY", "CHFJPY", "CADJPY")]
+SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
+def demo_legs_for_slot(now_jst, window_min=5):
+    out = []
+    for day in (now_jst.date(), now_jst.date() + dt.timedelta(days=1)):
+        for leg in DEMO_LEGS:
+            if not is_due_today(leg, day): continue
+            d = (jst(day, leg["entry"]) - now_jst).total_seconds()
+            if -180 <= d <= window_min * 60: out.append(dict(leg, _day=day))
+    return out
+def run_demo_extra(out_dir, log, now_jst):
+    k = key_for("demo")
+    if not DEMO_EXTRA or not k or not key_matches_account("demo", k): return 0
+    legs = demo_legs_for_slot(now_jst); diag = os.path.join(out_dir, "_diag"); os.makedirs(diag, exist_ok=True)
+    try: state = json.load(open(os.path.join(diag, "live_state.json"), encoding="utf-8"))
+    except Exception: state = {}
+    for l in legs_for_slot(now_jst):   # (b) 実口座が条件で見送った脚
+        rec = state.get(str(l["_day"]), {}).get(l["id"]); note = (rec or {}).get("note") or ""
+        if rec and not rec.get("stake") and l.get("sel") and note and not note.startswith(SKIP_MIRROR_EXCLUDE): legs.append(dict(l, id=l["id"] + "_SK", demo_only=True, _why=note[:60]))
+    ex_path = os.path.join(diag, "live_demo_extra.json")
+    try: ex = json.load(open(ex_path, encoding="utf-8"))
+    except Exception: ex = {}
+    legs = [l for l in legs if l["id"] not in ex.get(str(l["_day"]), {})]
+    if not legs: return 0
+    base, wss = HOSTS["demo"]; fast = any(l["kind"] == "15M" for l in legs); entry0 = max(jst(l["_day"], l["entry"]) for l in legs)
+    sleep_until(entry0 + dt.timedelta(seconds=-2 if fast else 12))
+    try: frames = asyncio.run(scan_contracts(wss, k, SCAN_SECS, lambda fr: all(pick_contract(fr, l, l["_day"]) for l in legs)))
+    except Exception as e: frames = []; log.write("error", "demo_extra scan " + repr(e)[:200])
+    hdr = ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"]; n = 0
+    for l in legs:
+        day = l["_day"]; c = pick_contract(frames, l, day); note = "demo_only" + (f"(実口座は見送り: {l['_why']})" if l.get("_why") else "")
+        if l.get("cond4h"):   # 直前 4 時間の騰落(記録のみ。買うかどうかには使わない)
+            try: st4 = ny_state(fetch_hourly(l["pair"], timeout=6), jst(day, l["entry"]).astimezone(UTC).replace(tzinfo=None)); note += f" down4h={int(bool(st4.get('down')))} ret_bp={st4.get('ret_bp')}"
+            except Exception as e: note += " down4h=na"
+        if not c:
+            log.write("demo_extra", {"leg": l["id"], "skip": "契約なし"}); append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], l["sel"], "", 0, "", "", "", note + " 契約なし"])
+            ex.setdefault(str(day), {})[l["id"]] = {"trade": "", "note": "契約なし"}; json.dump(ex, open(ex_path, "w", encoding="utf-8"), ensure_ascii=False); continue
+        st, resp = rest(base, "/trading/buy", k, buy_body(c["name"], c["expiration_time"], DEMO_EXTRA_STAKE), timeout=10); resp = resp or {}
+        d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
+        log.write("demo_extra", {"leg": l["id"], "http": st, "contract": c["name"], "demo_trade": d.get("trade"), "strike": op.get("strike"), "codes": err_codes(resp), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
+        append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], l["sel"], c["payout"], DEMO_EXTRA_STAKE if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", c["name"], note + ("" if ok else " 拒否 " + str(err_codes(resp)))])
+        ex.setdefault(str(day), {})[l["id"]] = {"trade": str(d.get("trade")) if ok else "", "strike": op.get("strike")}; json.dump(ex, open(ex_path, "w", encoding="utf-8"), ensure_ascii=False)
+        n += ok; time.sleep(FAST_GAP)
+    log.say("お試し口座だけの脚:", n, "本"); return n
+
 def stake_for(leg, payout, day=None):
     """倍率規則: 下限未満は 0(見送り)、BOOST 以上は 1.5 倍(上限 MAX_STAKE)。v1.7: 仲値脚はゴトー日の種類で ×1.5/×0.75(100 円単位に丸め)。"""
     try: p = float(payout)
@@ -984,6 +1040,9 @@ def main(argv=None):
         log.say(f"v{VERSION} 口座={acc}" + (f" 脚={sorted(ids)}" if ids else ""))
         r = run_settle(acc, k, a.out, log) if a.settle else run_entries(acc, k, a.out, log, now, only_ids=ids)
         rc = max(rc, r or 0)
+    if not a.settle and DEMO_EXTRA and cfg.get("shadow_demo") is not False:   # v1.42: お試し口座だけの脚(実口座の発注の後。失敗は無視)
+        try: run_demo_extra(a.out, Log(os.path.join(a.out, f"live_demo_{now:%Y%m%d}.jsonl")), now)
+        except Exception as e: print("demo_extra:", repr(e)[:200])
     if not a.settle and SHADOW_DEMO and cfg.get("shadow_demo") is not False and groups.get("real"):   # v1.23: 実口座の発注の後で、同じ商品をお試し口座でも買う(失敗は無視)
         try: run_shadow(a.out, Log(os.path.join(a.out, f"live_demo_{now:%Y%m%d}.jsonl")), now, groups["real"])
         except Exception as e: print("shadow:", repr(e)[:200])
