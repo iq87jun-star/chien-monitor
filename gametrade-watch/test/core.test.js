@@ -202,6 +202,9 @@ test("新キャラ完凸: キャラ名の後ろの凸表記・「完凸:」の�
     ["茲白c6餅あり", ["茲白"]],
     ["限定完凸武器4本 ヴェスナ有", []],
     ["引退垢｜コロンビーナ(完凸)", ["コロンビーナ"]],
+    ["フリーナ完凸 ドゥリン追加", []],
+    ["引退　完凸：ネフェル　ラウマ", ["ネフェル", "ラウマ"]],
+    ["ネフェルS6", ["ネフェル"]],
   ];
   for (const [text, want] of cases) assert.deepEqual(findNewC6(text, chars), want, text);
 });
@@ -229,4 +232,17 @@ test("新キャラ完凸: 新規でも値下げでもない出品を1回だけ�
   // 次の回: 同じ出品はもう知らせない
   const r2 = await runCheck({ ...opts, state: r1.state, pages });
   assert.deepEqual(r2.hits, []);
+});
+
+test("onlyC6: 新キャラ完凸に当たる出品だけを知らせる(ただの新規・値下げは知らせない)", async () => {
+  const config = {
+    site: "gameclub",
+    onlyC6: true,
+    url: "https://gameclub.jp/wuthering-waves?search%5BpriceMin%5D=50000&search%5BpriceMax%5D=200000",
+  };
+  const opts = { config, webhook: "https://discord.test/hook", fetchImpl: async () => new Response(null, { status: 204 }), sleep: async () => {}, newChars: { ルーシー: [] }, complete: true };
+  const state = { maxId: "100", prices: { 100: 120000 } };
+  const pages = [gcItem(101, "ルーシー完凸", 80000) + gcItem(102, "緋雪完凸", 90000) + gcItem(100, "引退垢", 110000)];
+  const r = await runCheck({ ...opts, state, pages });
+  assert.deepEqual(r.hits.map((h) => `${h.id}:${h.kind}`), ["101:new"]);
 });
