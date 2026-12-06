@@ -293,7 +293,9 @@ export async function runCheck({ config, state, webhook, pages, complete, newCha
   const all = [...found.values()];
   const prev = state?.maxId ? state : null; // 古い形式の状態は初回扱い
   const fullRange = site.fullRange && complete !== false;
-  const hits = prev ? pick(all, low, high, prev, { fullRange, newChars, onlyC6: Boolean(config.onlyC6) }) : [];
+  // onlyC6 の監視先は初回でも新キャラ完凸を知らせる(今ある出品を「既知」とみなし、新規・値下げにはしない)
+  const known = prev ?? (config.onlyC6 ? nextState(null, all) : null);
+  const hits = known ? pick(all, low, high, known, { fullRange, newChars, onlyC6: Boolean(config.onlyC6) }) : [];
   const c6ids = newChars
     ? all.filter((it) => it.price >= low && it.price <= high && findNewC6(`${it.name}\n${it.text ?? ""}`, newChars).length).map((it) => it.id)
     : [];

@@ -246,3 +246,18 @@ test("onlyC6: 新キャラ完凸に当たる出品だけを知らせる(ただ�
   const r = await runCheck({ ...opts, state, pages });
   assert.deepEqual(r.hits.map((h) => `${h.id}:${h.kind}`), ["101:new"]);
 });
+
+test("onlyC6: 初回(状態なし)でも新キャラ完凸を【新キャラ完凸】として知らせる", async () => {
+  const config = {
+    site: "gameclub",
+    onlyC6: true,
+    url: "https://gameclub.jp/wuthering-waves?search%5BpriceMin%5D=50000&search%5BpriceMax%5D=150000",
+  };
+  const opts = { config, webhook: "https://discord.test/hook", fetchImpl: async () => new Response(null, { status: 204 }), sleep: async () => {}, newChars: { ルーシー: [] }, complete: true };
+  const pages = [gcItem(101, "ルーシー完凸", 80000) + gcItem(102, "緋雪完凸", 90000)];
+  const r1 = await runCheck({ ...opts, state: null, pages });
+  assert.equal(r1.first, true);
+  assert.deepEqual(r1.hits.map((h) => `${h.id}:${h.kind}`), ["101:c6"]);
+  const r2 = await runCheck({ ...opts, state: r1.state, pages });
+  assert.deepEqual(r2.hits, []);
+});
