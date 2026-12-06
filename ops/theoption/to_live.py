@@ -38,12 +38,12 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.40"
+VERSION = "1.41"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
-MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 600000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
+MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 700000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
 FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
@@ -100,11 +100,14 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 #   10 年(〜2026-08、4 秒早い開始の上乗せなし): 月平均 約 +36.0 万円(v1.32 は 29.7 万円)、最悪月 −16.5 万円。後知恵の配分なので見込みは月 33〜34 万円。
 #   賭け金: 月曜 32,300 / 34,400 / 28,300、仲値 17,700、EURGBP・USDJPY・月末 3 本 20,200、AUDJPY 02:00 9,700、月末 USDCHF 30,300。
 #   1 日上限 400,000(最大の日 = 金曜下落の月曜 118,800 + 25 日の仲値が全通貨 ×1.5 199,000 + EURGBP 20,200 = 338,000)。
-STAKE_SCALE = 2.14
+STAKE_SCALE = 2.67
 # v1.40(追補217 Q105・ユーザー決定 2026-12-06「②で進めて」): 月曜 0.75 → 0.5625、USDJPY 3 本 ×1.25、全体 2.02 → 2.14、月末の値決め直後の 5 本を追加。
 #   10 年の計算: 月 37.6 → 43.9 万円、最大の落ち込み 51.7 万円のまま、最悪月 −15.7 → −8.8 万円。1 日の上限は 400,000 → 600,000(月末の夜 + 深夜の脚 + 月曜が重なる日)。
-MON_MULT = 0.5625; NK_MULT = 1.25; UJG_MULT = 1.25   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
-def group_mult(leg): return MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") else 1.0))
+# v1.41(追補220・221 Q107・ユーザー決定 2026-12-06「最良配分で進めて」): 月曜 0.5625 → 0.28125、EURGBP ×0.5、EURAUD 08:00 ×1.5、AUDJPY 02:00 ×1.5、全体 2.14 → 2.67。
+#   10 年の計算: 月 44.0 → 52.1 万円、最大の落ち込み 51.8 万円のまま。39 万通りの総当たりで選んだ配分(過去への合わせ込みを含む)。1 日の上限 600,000 → 700,000。
+MON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25
+GRP_MULT = {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
+def group_mult(leg): return GRP_MULT[leg["id"]] if leg["id"] in GRP_MULT else MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") else 1.0))
 def base_stake(leg): return int(round(leg["stake"] * STAKE_SCALE * group_mult(leg) / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。
