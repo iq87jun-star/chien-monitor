@@ -89,12 +89,13 @@ export function parseGameclub(html, origin) {
 // 新キャラ完凸: タイトルと説明文から「キャラ名 + 完凸/C6/6凸」を探す。chars は { 名前: [別名...] }。
 // キャラ名の後ろ(次の区切りまで)に凸の表記があればそれで判断し(「コロンビーナ2凸」は対象外)、
 // 無ければ同じ行で前に出てきた最後の凸の表記が完凸かで判断する(「完凸: コロンビーナ、ネフェル」)
-const C6 = /完凸|フル凸|C6|6凸/;
-const CONS = /完凸|フル凸|C[0-6]|[0-6]凸|無凸/g;
+// S6 は鳴潮の共鳴チェーンの書き方
+const C6 = /完凸|フル凸|C6|S6|6凸/;
+const CONS = /完凸|フル凸|C[0-6]|S[0-6]|[0-6]凸|無凸/g;
 const SEP = /[、,，\/／|｜・\s　]/;
 export function findNewC6(text, chars) {
   if (!chars || !text) return [];
-  const lines = text.normalize("NFKC").replace(/c(?=[0-6])/g, "C").split(/\n+/);
+  const lines = text.normalize("NFKC").replace(/c(?=[0-6])/g, "C").replace(/s(?=[0-6])/g, "S").split(/\n+/);
   const found = [];
   for (const [name, aliases] of Object.entries(chars)) {
     const names = [name, ...aliases].map((n) => n.normalize("NFKC"));
@@ -115,7 +116,9 @@ export function findNewC6(text, chars) {
           // 前の凸表記が「完凸: A、B」のような見出しの時だけ(間に数字・武器・餅などが挟まる時は別の話)
           const before = [...line.slice(0, at).matchAll(CONS)].at(-1);
           const between = before ? line.slice(before.index + before[0].length, at).replace(/^キャラ/, "") : "";
-          if (before && C6.test(before[0]) && between.length <= 30 && !/[0-9]|武器|餅|モチーフ|体|連|個|有|持/.test(between)) {
+          // 見出しの完凸は行頭か区切り・括弧の直後にある(「フィービー完凸 シグリカ追加」の完凸はフィービーのもの)
+          const head = before && (before.index === 0 || /[、,，\/／|｜・\s　【\[(（「:：!！]/.test(line[before.index - 1]));
+          if (head && C6.test(before[0]) && between.length <= 30 && !/[0-9]|武器|餅|モチーフ|体|連|個|有|持/.test(between)) {
             found.push(name);
             break hit;
           }
@@ -134,7 +137,8 @@ export function findNewC6(text, chars) {
 // 古い出品が説明文の編集などで一覧の上に来ただけのものは通知しない
 //   新キャラ完凸: newChars のキャラの完凸と書かれた出品。上のどれにも当たらなくても、まだ知らせていなければ1回知らせる
 //            (上のどれかに当たる時は、その通知に c6 としてキャラ名を付ける)
-export function pick(all, low, high, state, { fullRange = false, newChars = null } = {}) {
+// onlyC6: 新キャラ完凸に当たる出品だけを知らせる(新規・値下げも、新キャラ完凸でなければ知らせない)
+export function pick(all, low, high, state, { fullRange = false, newChars = null, onlyC6 = false } = {}) {
   const out = [];
   const c6seen = new Set(state.c6seen ?? []);
   for (const it of all) {
@@ -154,7 +158,7 @@ export function pick(all, low, high, state, { fullRange = false, newChars = null
       out.push({ ...it, c6, kind: "c6" });
     }
   }
-  return out;
+  return onlyC6 ? out.filter((h) => h.c6?.length) : out;
 }
 
 // 一覧に出た出品の現在価格を記録(価格帯外も。後で価格帯に下がってきた時に値下げと分かるように)
@@ -289,7 +293,7 @@ export async function runCheck({ config, state, webhook, pages, complete, newCha
   const all = [...found.values()];
   const prev = state?.maxId ? state : null; // 古い形式の状態は初回扱い
   const fullRange = site.fullRange && complete !== false;
-  const hits = prev ? pick(all, low, high, prev, { fullRange, newChars }) : [];
+  const hits = prev ? pick(all, low, high, prev, { fullRange, newChars, onlyC6: Boolean(config.onlyC6) }) : [];
   const c6ids = newChars
     ? all.filter((it) => it.price >= low && it.price <= high && findNewC6(`${it.name}\n${it.text ?? ""}`, newChars).length).map((it) => it.id)
     : [];
