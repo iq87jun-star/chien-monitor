@@ -764,7 +764,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.45" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.46" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -824,7 +824,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.45" and L.UJ_SIZING
+    assert L.VERSION == "1.46" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -932,6 +932,15 @@ def test_v142_demo_extra_legs(monkeypatch):
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[3].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[3]
         assert L.run_demo_extra(tmp, log, now) == 0 and len(calls) == 3   # 2 回目は買わない
+    # v1.45: 購読が通信の失敗で落ちても取り直す
+    n = {"scan": 0}
+    async def flaky(wss, key, secs, done=None):
+        n["scan"] += 1
+        if n["scan"] == 1: raise OSError(11001, "getaddrinfo failed")
+        return [upd(f"{p}|FE|23H|HIGHLOW|HIGH", "2026-12-07T21:00:00.000Z", "1.95") for p in ("EURJPY", "NZDJPY")]
+    monkeypatch.setattr(L, "scan_contracts", flaky); calls.clear()
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_demo_extra(tmp, L.Log(os.path.join(tmp, "l.jsonl")), now) == 2 and n["scan"] == 2 and len(calls) == 2
 
 
 def test_v143_deadline_by_leg_and_reject_probe(monkeypatch):

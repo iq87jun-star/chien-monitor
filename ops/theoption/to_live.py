@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.45"
+VERSION = "1.46"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -713,8 +713,12 @@ def run_demo_extra(out_dir, log, now_jst):
     if not legs: return 0
     base, wss = HOSTS["demo"]; fast = any(l["kind"] == "15M" for l in legs); entry0 = max(jst(l["_day"], l["entry"]) for l in legs)
     sleep_until(entry0 + dt.timedelta(seconds=-2 if fast else 12))
-    try: frames = asyncio.run(scan_contracts(wss, k, SCAN_SECS, lambda fr: all(pick_contract(fr, l, l["_day"]) for l in legs)))
-    except Exception as e: frames = []; log.write("error", "demo_extra scan " + repr(e)[:200])
+    frames = []
+    for scan_try in range(SCAN_RETRIES + 1):   # v1.45: 通信の失敗は 2 秒おいて取り直す(12/8 02:00 は実口座と同時にここも失敗した)
+        try: frames = asyncio.run(scan_contracts(wss, k, SCAN_SECS, lambda fr: all(pick_contract(fr, l, l["_day"]) for l in legs))); break
+        except Exception as e:
+            log.write("error", "demo_extra scan " + repr(e)[:200])
+            if scan_try < SCAN_RETRIES: time.sleep(2)
     hdr = ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"]; n = 0
     for l in legs:
         day = l["_day"]; c = pick_contract(frames, l, day); note = "demo_only" + (f"(実口座は見送り: {l['_why']})" if l.get("_why") else "")
