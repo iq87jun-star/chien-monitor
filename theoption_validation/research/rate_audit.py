@@ -54,7 +54,7 @@ print("== 全体 判定",ms([r["dj"] for r in C]),"| 建て",ms([r["de"] for r i
 print("食い違い: 業者負け",sum(1 for r in C if r["extwin"] and not r["win"]),"/ 業者勝ち",sum(1 for r in C if (not r["extwin"]) and r["win"]))
 nm=[r for r in C if r["mar"]<1.0]; print("僅差(<1pip):",len(nm),"本中 負け",sum(not r["win"] for r in nm))
 for r in C:
-    if abs(r["dj"])>=0.5 or (r["extwin"]!=r["win"]): print("  注目:",r["t0"],r["p"],r["leg"],"判定のずれ %+.2f 建て %+.2f 外部 %s 業者 %s 差 %.1fpip"%(r["dj"],r["de"],"勝" if r["extwin"] else "負","勝" if r["win"] else "負",r["mar"]))
+    if abs(r["dj"])>=0.5 or (r["extwin"]!=r["win"]): print("  注目:",r["t0"],r["p"],r["leg"],"判定のずれ %+.2f 建て %+.2f 外部 %s 業者 %s 差 %.1fpip"%(r["dj"],r["de"] if r["de"] is not None else float("nan"),"勝" if r["extwin"] else "負","勝" if r["win"] else "負",r["mar"]))
 # (7) お試し口座との突き合わせ
 D=[r for r in csv.DictReader(open(demo,encoding="utf-8-sig")) if r["status"]=="Closed" and float(r["amount"])==1000.0]
 print("== お試し口座との突き合わせ(同じ契約・同じ判定時刻。お試し側は 1,000 円の行)")
