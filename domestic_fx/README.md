@@ -12,8 +12,8 @@
 ## 1. 作業
 | 番号 | 内容 | ファイル | 状態 |
 |---|---|---|---|
-| D1 | 仲値の売り(ゴトー日 09:55 → 10:05)を費用込みで 10 年検証 | `D1_nakane_spot.md`・`nakane_spot_10y.py` | 下記 |
-| D2 | 月曜の円クロス 4 本の国内口座版 EA(ガード・失格ライン・利益ロックなし、数量 = 有効証拠金 × L) | `mql5/Chien_Mon4_Domestic.mq5`・`D2_mon4_domestic_ea.md` | 下記 |
+| D1 | 仲値の売り(ゴトー日 09:55 → 10:05)を費用込みで 10 年検証 | `D1_nakane_spot.md`・`nakane_spot_10y.py` | **USDJPY・EURJPY・GBPJPY 合格**、CHFJPY・CADJPY 不合格。デモ計測用 EA `mql5/Chien_Nakane_Domestic.mq5` |
+| D2 | 月曜の円クロス 4 本の国内口座版 EA(ガード・失格ライン・利益ロックなし、数量 = 有効証拠金 × L) | `mql5/Chien_Mon4_Domestic.mq5`・`D2_mon4_domestic_ea.md` | v1.00 作成(コンパイル未確認・デモから)|
 
 ## 2. データ
 - `data/nakane_margin_10y.json`: theoption branch の `theoption_validation/research/data/nakane_margin_10y.json` の写し。
