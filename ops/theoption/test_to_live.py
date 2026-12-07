@@ -932,6 +932,15 @@ def test_v142_demo_extra_legs(monkeypatch):
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[3].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[3]
         assert L.run_demo_extra(tmp, log, now) == 0 and len(calls) == 3   # 2 回目は買わない
+    # v1.45: 購読が通信の失敗で落ちても取り直す
+    n = {"scan": 0}
+    async def flaky(wss, key, secs, done=None):
+        n["scan"] += 1
+        if n["scan"] == 1: raise OSError(11001, "getaddrinfo failed")
+        return [upd(f"{p}|FE|23H|HIGHLOW|HIGH", "2026-12-07T21:00:00.000Z", "1.95") for p in ("EURJPY", "NZDJPY")]
+    monkeypatch.setattr(L, "scan_contracts", flaky); calls.clear()
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_demo_extra(tmp, L.Log(os.path.join(tmp, "l.jsonl")), now) == 2 and n["scan"] == 2 and len(calls) == 2
 
 
 def test_v143_deadline_by_leg_and_reject_probe(monkeypatch):
