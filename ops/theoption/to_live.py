@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.42"
+VERSION = "1.43"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -51,7 +51,24 @@ FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP =
 #   定刻の −0.7 秒以降は 13/45(213 の拒否が集中)。1 日 5 本のうち平均 25% が買えず、買えた脚も +5〜+20 秒が多い。ティック: −12〜−1.6 秒は 64〜65% で平ら、
 #   時刻割り −8.0・−6.8・−5.6・−4.4・−3.2 秒は 64.8%(現行の理想形 65.1%、実際に近い形 63.8%)。先読みは −35 秒のまま(発注まで 27 秒の余裕)。
 FAST_LATE_SCAN_SECS = 20   # v1.6a: 枠が定刻ちょうどに出る場合に備え、定刻 +20 秒まで購読を続ける(そろった瞬間に打ち切るので通常は 1 秒以内)
-STALE_RETRY_SECS = 15; STALE_RETRY_DEADLINE_MIN = 20   # v1.5a: 週明け 07:00 は業者のレート配信が数分〜10 分以上凍結し buy が 216 で拒否される(11/2 実測)。15 秒おきに 07:20 まで再試行
+STALE_RETRY_SECS = 15; STALE_RETRY_DEADLINE_MIN = 30   # v1.5a: 週明け 07:00 は業者のレート配信が数分〜10 分以上凍結し buy が 216 で拒否される(11/2 実測)。15 秒おきに 07:20 まで再試行
+# v1.43(追補227、ユーザー決定 2026-12-07「進めて」): 12/7 の月曜は 216 が 20 分続き EURJPY を買えなかった。打ち切りを 20 → 30 分に延ばす(23H の脚は 30 分遅れても基準を上回る: Q030)。
+#   遅れに弱い脚は短く切る: 月末の値決めの直後(1H)は 2 分(+3 分で 60% に落ちる: Q092)、ほかの 1H は 10 分(Q045)。
+def stale_deadline_min(leg): return 2 if leg.get("me_post") else (10 if leg.get("kind") == "1H" else STALE_RETRY_DEADLINE_MIN)
+# 実口座が一時的な拒否で保留になった時、お試し口座で同じ商品を 1 回だけ 1,000 円買ってみる(業者全体の停止か、実口座だけかの記録。失敗は無視)
+REJECT_PROBE = True
+def reject_probe(account, leg, c, day, out_dir, log, codes):
+    if not REJECT_PROBE or account != "real": return None
+    try:
+        k = key_for("demo")
+        if not k or not key_matches_account("demo", k): return None
+        st, resp = rest(HOSTS["demo"][0], "/trading/buy", k, buy_body(c["name"], c["expiration_time"], 1000), timeout=8); resp = resp or {}
+        d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
+        log.write("reject_probe", {"leg": leg["id"], "real_codes": codes, "demo_ok": ok, "demo_codes": err_codes(resp), "demo_trade": d.get("trade"), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
+        append_csv(os.path.join(out_dir, "live_entries_demo.csv"), ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"],
+                   [str(day), leg["id"] + "_RP", leg["pair"], leg["sel"], c["payout"], 1000 if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", c["name"], f"reject_probe(実口座は拒否 {codes})" + ("お試し口座は約定" if ok else f"お試し口座も拒否 {err_codes(resp)}")])
+        return ok
+    except Exception as e: log.write("error", "reject_probe " + repr(e)[:200]); return None
 TRANSIENT_CODES = {224, 213, 214, 216, 999}   # 再試行する一時的な拒否コード(216 = Unable to process your request: レート未配信など)
 # 確定メニュー(追補18)。entry = JST の定刻、judge = 判定時刻 JST(next=翌日)、wds = 曜日(0=月)、months = 対象月(None=全月)
 MENU = [
@@ -963,6 +980,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             if attempt == 1: time.sleep(2); continue        # 従来どおり 2 秒後に 1 回
             park = True; break   # v1.14: 一時的な拒否が続く脚は保留に回し、先に次の脚を試す(11/16: EURJPY の凍結 10 分の間、AUDJPY・NZDJPY は試行されなかった)
         if park:
+            reject_probe(account, leg, c, day, out_dir, log, err_codes(resp))   # v1.43: お試し口座でも同じ商品を 1 回だけ試す(記録)
             pending.append([leg, c, stake, attempt, resp]); time.sleep(FAST_GAP); continue
         finalize(leg, c, stake, resp)
         time.sleep(random.uniform(4.0, 8.0))   # v1.1a: 発注を数秒ずつ分散(15M は pace() で送信間隔 1.2 秒)
@@ -976,10 +994,11 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             if item[3] >= FAST_MAX_ATTEMPTS: finalize(leg, c, stake, resp); pending.remove(item)
     # v1.5a/v1.14: 保留の脚を STALE_RETRY_SECS おきに一巡ずつ再試行し、配信が戻った脚から約定させる。定刻 +STALE_RETRY_DEADLINE_MIN 分で打ち切り
     while pending:
-        if dt.datetime.now(JST) + dt.timedelta(seconds=STALE_RETRY_SECS) > deadline:
-            for leg, c, stake, attempt, resp in pending:
-                log.say(leg["id"], f"定刻 +{STALE_RETRY_DEADLINE_MIN} 分まで拒否が続いたので見送り"); finalize(leg, c, stake, resp)
-            break
+        for item in list(pending):   # v1.43: 打ち切りは脚ごと(23H 30 分 / 1H 10 分 / 月末の値決めの直後 2 分)
+            leg, c, stake, attempt, resp = item
+            if dt.datetime.now(JST) + dt.timedelta(seconds=STALE_RETRY_SECS) > jst(day, leg["entry"]) + dt.timedelta(minutes=stale_deadline_min(leg)):
+                log.say(leg["id"], f"定刻 +{stale_deadline_min(leg)} 分まで拒否が続いたので見送り"); finalize(leg, c, stake, resp); pending.remove(item)
+        if not pending: break
         time.sleep(STALE_RETRY_SECS)
         for item in list(pending):
             leg, c, stake, attempt, resp = item
