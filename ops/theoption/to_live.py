@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.43"
+VERSION = "1.44"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -158,6 +158,22 @@ def rest(base, path, key, body=None, timeout=15):
         try: return e.code, json.loads(b)
         except ValueError: return e.code, {"raw": b[:500]}
     except Exception as e: return None, {"error": repr(e)}
+
+# v1.44(追補228、2026-12-07): 12/7 の 13:58・16:04・17:58 の起動が「接続先の名前を引けない」(getaddrinfo failed)で失敗した(スリープ復帰の直後とみられる)。
+#   起動の直後に、業者のサーバー名が引けるようになるまで最大 NET_WAIT_SECS 秒待つ(2 秒おき)。待っても引けなければそのまま進む(従来どおり、通信できない回は発注しない)。
+NET_WAIT_SECS = 25
+def wait_network(account, log):
+    if NET_WAIT_SECS <= 0: return True
+    import socket
+    host = HOSTS[account][0].split("//", 1)[1].split("/", 1)[0]; t0 = time.time(); n = 0
+    while True:
+        n += 1
+        try: socket.getaddrinfo(host, 443); ok = True
+        except Exception as e: ok = False; err = repr(e)[:120]
+        if ok or time.time() - t0 + 2 > NET_WAIT_SECS: break
+        time.sleep(2)
+    if n > 1 or not ok: log.write("netwait", {"host": host, "ok": ok, "tries": n, "secs": round(time.time() - t0, 1), "error": None if ok else err}); log.say("通信の待ち:", "つながった" if ok else "つながらない", f"({n} 回・{time.time() - t0:.0f} 秒)")
+    return ok
 
 def err_codes(resp): return [e.get("errorCode") for e in (resp or {}).get("errors", []) if isinstance(e, dict)]
 
@@ -848,7 +864,11 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     except Exception: state = {}
     done = state.get(str(day), {}); legs = [l for l in legs if l["id"] not in done]
     if not legs: log.say("この時間帯の脚は実行済み"); return 0
-    st, h = rest(base, "/trading/health", key); log.write("health", {"http": st, "body": h})
+    st, h = rest(base, "/trading/health", key)
+    for _ in range(2):   # v1.44: 通信の失敗(応答なし)は 3 秒おいて 2 回まで取り直す。業者が返した失敗はそのまま
+        if st is not None: break
+        time.sleep(3); st, h = rest(base, "/trading/health", key)
+    log.write("health", {"http": st, "body": h})
     if st != 200 or h.get("status") == "fail": log.say("health 失敗 → 発注しない"); return 1
     st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b}); log.say("balance:", bal)
     need = sum(base_stake(l) * (1.0 if l.get("me_post") else BOOST_MULT) * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) * (UJ_MULT_YEN if UJ_SIZING and l["id"] in UJ_LEGS else 1.0) for l in legs)   # v1.39: USDJPY の ×1.25 も必要額に入れる。v1.40: 値決めの直後(1H・1.90 倍)は 1.5 倍の割り増しが起きないので等倍で見積もる
@@ -1057,6 +1077,9 @@ def main(argv=None):
         if not k: log.say(f"API キーが無い({acc})"); rc = max(rc, 2); continue
         if not key_matches_account(acc, k): log.say(f"キーが口座種別({acc})に合わない → 終了"); log.write("guard", {"account": acc, "iss": jwt_iss(k)}); rc = max(rc, 3); continue
         log.say(f"v{VERSION} 口座={acc}" + (f" 脚={sorted(ids)}" if ids else ""))
+        if not a.settle:
+            try: wait_network(acc, log)   # v1.44
+            except Exception as e: log.write("error", "netwait " + repr(e)[:200])
         r = run_settle(acc, k, a.out, log) if a.settle else run_entries(acc, k, a.out, log, now, only_ids=ids)
         rc = max(rc, r or 0)
     if not a.settle and DEMO_EXTRA and cfg.get("shadow_demo") is not False:   # v1.42: お試し口座だけの脚(実口座の発注の後。失敗は無視)

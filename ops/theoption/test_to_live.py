@@ -10,6 +10,7 @@ def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行�
     monkeypatch.setattr(L, "fetch_skew_csv", boom)
     monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})
     monkeypatch.setattr(L, "REJECT_PROBE", False)   # v1.43: 拒否の時のお試し口座での確認も、専用のテストだけで動かす
+    monkeypatch.setattr(L, "NET_WAIT_SECS", 0)   # v1.44: 既存のテストでは通信の待ちを動かさない
     monkeypatch.setattr(L, "DEMO_EXTRA", False)   # v1.42: main() を呼ぶ既存のテストでは、お試し口座だけの脚を動かさない(専用のテストで確認)   # v1.33: 既存のテストは配分 1.0 の金額で確かめる(v1.33 の配分は専用のテストで)
     monkeypatch.setattr(L, "snap_rates_sync", lambda wss, key, pairs, secs: {})   # v1.12: レート記録もネットワーク無し
     def boom2(pair, timeout=12): raise OSError("offline")
@@ -763,7 +764,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.43" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.44" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -823,7 +824,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.43" and L.UJ_SIZING
+    assert L.VERSION == "1.44" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -966,6 +967,37 @@ def test_v143_deadline_by_leg_and_reject_probe(monkeypatch):
         L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), fake_now["t"])
         assert fake_now["t"] <= dt.datetime(2026, 12, 1, 1, 2, 30, tzinfo=L.JST) and n["buy"] >= 15   # 01:02 までに打ち切り
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines(); assert len(rows) == 6 and all("buy 拒否" in r for r in rows[1:])
+
+
+def test_v144_wait_network_and_health_retry(monkeypatch):
+    """v1.44(追補228): 起動の直後に、業者のサーバー名が引けるまで最大 25 秒待つ。引けなくても例外は出さず進む。health の通信失敗は 2 回まで取り直す。"""
+    import socket
+    assert "\nNET_WAIT_SECS = 25\n" in open(L.__file__, encoding="utf-8").read()
+    clock = {"t": 1000.0}; monkeypatch.setattr(L, "NET_WAIT_SECS", 25); monkeypatch.setattr(L.time, "time", lambda: clock["t"]); monkeypatch.setattr(L.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    calls = {"n": 0}
+    def gai(host, port):
+        calls["n"] += 1; assert host == "api.theoption.com" or host.endswith("theoption.com")
+        if calls["n"] < 4: raise socket.gaierror(11001, "getaddrinfo failed")
+        return [1]
+    monkeypatch.setattr(socket, "getaddrinfo", gai)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl")); assert L.wait_network("real", log) is True and calls["n"] == 4 and clock["t"] == 1006.0   # 3 回失敗 → 6 秒後につながる
+        assert '"netwait"' in open(os.path.join(tmp, "l.jsonl"), encoding="utf-8").read()
+        calls["n"] = -999; clock["t"] = 2000.0; assert L.wait_network("demo", log) is False and 2020.0 <= clock["t"] <= 2026.0   # ずっと引けない → 25 秒以内に諦めて進む
+        monkeypatch.setattr(L, "NET_WAIT_SECS", 0); calls["n"] = 0; assert L.wait_network("real", log) is True and calls["n"] == 0
+    # health: 1 回目が通信失敗でも、取り直して発注まで進む
+    monkeypatch.setattr(L, "sleep_until", lambda t: None); h = {"n": 0}; bought = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/health":
+            h["n"] += 1; return (None, {"error": "URLError"}) if h["n"] == 1 else (200, {"status": "success", "data": {"isActive": True}})
+        if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 400000}}
+        if path == "/trading/buy": bought.append(body["contract"]); return 200, {"status": "success", "data": {"trade": 3, "order_properties": {"strike": 1.0}}}
+        return 200, {"status": "success", "data": {}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    async def fake_scan(wss, key, secs, done=None): return [upd("EURGBP|FE|23H|HIGHLOW|LOW", "2026-11-09T21:00:00.000Z", "1.95", status="Open")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan)
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 11, 9, 22, 58, tzinfo=L.JST)) == 0 and h["n"] == 2 and bought == ["EURGBP|FE|23H|HIGHLOW|LOW"]
 
 
 def test_v134_euraud_08(monkeypatch):
