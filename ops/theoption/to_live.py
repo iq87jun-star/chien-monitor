@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.44"
+VERSION = "1.45"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -162,6 +162,7 @@ def rest(base, path, key, body=None, timeout=15):
 # v1.44(追補228、2026-12-07): 12/7 の 13:58・16:04・17:58 の起動が「接続先の名前を引けない」(getaddrinfo failed)で失敗した(スリープ復帰の直後とみられる)。
 #   起動の直後に、業者のサーバー名が引けるようになるまで最大 NET_WAIT_SECS 秒待つ(2 秒おき)。待っても引けなければそのまま進む(従来どおり、通信できない回は発注しない)。
 NET_WAIT_SECS = 25
+SCAN_RETRIES = 2   # v1.45: 契約の購読が通信の失敗で落ちた時の取り直しの回数
 def wait_network(account, log):
     if NET_WAIT_SECS <= 0: return True
     import socket
@@ -909,8 +910,12 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         stop_when = lambda fr: all(pick_contract(fr, l, day) for l in legs)
     else:
         sleep_until(entry0 + dt.timedelta(seconds=10)); scan_secs = SCAN_SECS; stop_when = None
-    try: frames = asyncio.run(scan_contracts(wss, key, scan_secs, stop_when))
-    except Exception as e: frames = []; log.write("error", repr(e)); log.say("contracts 購読に失敗:", repr(e))
+    frames = []
+    for scan_try in range(SCAN_RETRIES + 1):   # v1.45(追補229): 12/8 02:00 は契約の購読が getaddrinfo failed で失敗し、AUDJPY_02・USDJPY_02 を買えなかった。通信の失敗は 2 秒おいて取り直す
+        try: frames = asyncio.run(scan_contracts(wss, key, scan_secs, stop_when)); break
+        except Exception as e:
+            log.write("error", repr(e)); log.say("contracts 購読に失敗:", repr(e), f"({scan_try + 1} 回目)")
+            if scan_try < SCAN_RETRIES: time.sleep(2)
     log.write("scan", {"n": len(frames), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
     ru_rows = record_runup(wss, key, day, entry0 + dt.timedelta(seconds=FAST_BUY_DELAY), out_dir, log) if fast and any(l.get("gotobi") for l in legs) else None   # v1.12: 記録(余裕が無ければ飛ばす → 倍率 1.0)
     if prep:   # v1.38: 条件を定刻の前に読んでおき、定刻まで待つ
