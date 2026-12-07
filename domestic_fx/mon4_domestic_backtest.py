@@ -56,9 +56,9 @@ for sym in W:
             stop = e - max(3.0 * atr, 10 * PIP)
             seg = m.loc[t0:t1 - pd.Timedelta(hours=1)]
             hit = seg[seg.bid_low <= stop]
-            if len(hit): x = stop - 1 * PIP; why_x = "損切り"
-            else: x = m.at[t1, "open"]; why_x = "24h"
-            shots.append(dict(sym=sym, monday=d, hour=h, f=f, entry=e, exit=x, pips=(x - e) / PIP, ret=(x - e) / e, exit_why=why_x))
+            if len(hit): x = stop - 1 * PIP; why_x = "損切り"; lo = x
+            else: x = m.at[t1, "open"]; why_x = "24h"; lo = seg.bid_low.min()
+            shots.append(dict(sym=sym, monday=d, hour=h, f=f, entry=e, exit=x, pips=(x - e) / PIP, ret=(x - e) / e, worst=(min(lo, x) - e) / e, exit_why=why_x))
 S = pd.DataFrame(shots)
 os.makedirs(f"{HERE}/results", exist_ok=True); S.to_csv(f"{HERE}/results/mon4_domestic_shots.csv", index=False)
 
