@@ -1,5 +1,5 @@
 {
- "fetchedAt": "2026-12-06T03:18:18.211Z",
+ "fetchedAt": "2026-12-07T03:34:00.021Z",
  "region": "Japan",
  "results": [
   {
@@ -13,19 +13,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 63,
-      "timestamp": 1796523151000,
-      "worldId": 43
+      "price": 47,
+      "timestamp": 1796610002000,
+      "worldId": 82
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 47.91752013213023
+      "price": 47.14803701693004
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 853866.5745047923
+      "quantity": 1137865.1129009312
      }
     }
    },
@@ -38,7 +38,7 @@
    "worldUploadTimes": [
     {
      "worldId": 45,
-     "timestamp": 1796487803915
+     "timestamp": 1796580122081
     }
    ]
   },
@@ -47,25 +47,65 @@
    "nq": {
     "minListing": {
      "region": {
+      "price": 39,
+      "worldId": 60
+     }
+    },
+    "recentPurchase": {
+     "region": {
       "price": 40,
+      "timestamp": 1796613221000,
+      "worldId": 82
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 46.23349629284568
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 773151.5500666394
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 60,
+     "timestamp": 1796573762290
+    }
+   ]
+  },
+  {
+   "itemId": 4,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 36,
       "worldId": 49
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 54,
-      "timestamp": 1796521758000,
-      "worldId": 61
+      "price": 50,
+      "timestamp": 1796606711000,
+      "worldId": 52
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 46.55220463874797
+      "price": 47.75409840236408
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 753185.0836136442
+      "quantity": 249665.98725980785
      }
     }
    },
@@ -78,47 +118,7 @@
    "worldUploadTimes": [
     {
      "worldId": 49,
-     "timestamp": 1796517088270
-    }
-   ]
-  },
-  {
-   "itemId": 4,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 40,
-      "worldId": 58
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 44,
-      "timestamp": 1796516085000,
-      "worldId": 90
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 47.248453836934424
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 192522.05569982273
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 58,
-     "timestamp": 1796510375000
+     "timestamp": 1796587811642
     }
    ]
   },
@@ -133,19 +133,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 35,
-      "timestamp": 1796483988000,
-      "worldId": 49
+      "price": 69,
+      "timestamp": 1796572481000,
+      "worldId": 50
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 45.35733537666847
+      "price": 49.05903341842655
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 59477.68606371118
+      "quantity": 98535.13554390422
      }
     }
    },
@@ -158,7 +158,7 @@
    "worldUploadTimes": [
     {
      "worldId": 49,
-     "timestamp": 1796502425856
+     "timestamp": 1796576557891
     }
    ]
   },
@@ -173,19 +173,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 47,
-      "timestamp": 1796518730000,
-      "worldId": 28
+      "price": 50,
+      "timestamp": 1796613496000,
+      "worldId": 52
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 47.76276702447769
+      "price": 49.98164703756137
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 59736.7914732149
+      "quantity": 105440.41873261463
      }
     }
    },
@@ -207,105 +207,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 40,
-      "worldId": 58
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 50,
-      "timestamp": 1796521779000,
-      "worldId": 61
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 48.88239782472286
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 190466.07243904693
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 58,
-     "timestamp": 1796492156190
-    }
-   ]
-  },
-  {
-   "itemId": 8,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 39,
-      "worldId": 58
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 39,
-      "timestamp": 1796526695000,
-      "worldId": 49
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 45.435366218778434
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 28956117.877552968
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 58,
-     "timestamp": 1796526626588
-    }
-   ]
-  },
-  {
-   "itemId": 9,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 40,
+      "price": 36,
       "worldId": 49
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 40,
-      "timestamp": 1796522993000,
-      "worldId": 49
+      "price": 49,
+      "timestamp": 1796609423000,
+      "worldId": 52
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 48.466423866149334
+      "price": 48.441083871350536
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 1006955.0635762091
+      "quantity": 256935.86310072124
      }
     }
    },
@@ -318,7 +238,87 @@
    "worldUploadTimes": [
     {
      "worldId": 49,
-     "timestamp": 1796526400675
+     "timestamp": 1796587818702
+    }
+   ]
+  },
+  {
+   "itemId": 8,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 40,
+      "worldId": 30
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 45,
+      "timestamp": 1796611811000,
+      "worldId": 59
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 45.97699389999748
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 25228821.23156874
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 30,
+     "timestamp": 1796612693830
+    }
+   ]
+  },
+  {
+   "itemId": 9,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 40,
+      "worldId": 43
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 40,
+      "timestamp": 1796611283000,
+      "worldId": 59
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 46.61730680198786
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 1053716.8301685594
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 43,
+     "timestamp": 1796610157108
     }
    ]
   },
@@ -327,25 +327,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 38,
-      "worldId": 59
+      "price": 42,
+      "worldId": 30
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 41,
-      "timestamp": 1796526289000,
-      "worldId": 72
+      "price": 48,
+      "timestamp": 1796613687000,
+      "worldId": 52
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 46.47862630623795
+      "price": 46.57116891493733
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 1854849.5139944572
+      "quantity": 1914418.497895831
      }
     }
    },
@@ -363,93 +363,13 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 59,
-     "timestamp": 1796525697714
+     "worldId": 30,
+     "timestamp": 1796612700269
     }
    ]
   },
   {
    "itemId": 11,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 29,
-      "worldId": 59
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 54,
-      "timestamp": 1796525815000,
-      "worldId": 44
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 47.22360138498679
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 1064047.4840404398
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 59,
-     "timestamp": 1796527054571
-    }
-   ]
-  },
-  {
-   "itemId": 12,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 36,
-      "worldId": 24
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 40,
-      "timestamp": 1796526531000,
-      "worldId": 49
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 46.48222198911648
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 22452658.156136382
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 24,
-     "timestamp": 1796502719151
-    }
-   ]
-  },
-  {
-   "itemId": 13,
    "nq": {
     "minListing": {
      "region": {
@@ -459,19 +379,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 46,
-      "timestamp": 1796525991000,
-      "worldId": 68
+      "price": 37,
+      "timestamp": 1796612106000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 45.034143803778335
+      "price": 46.887903418254325
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 2802162.788664055
+      "quantity": 1167204.2445118886
      }
     }
    },
@@ -484,7 +404,87 @@
    "worldUploadTimes": [
     {
      "worldId": 59,
-     "timestamp": 1796524506040
+     "timestamp": 1796612817241
+    }
+   ]
+  },
+  {
+   "itemId": 12,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 28,
+      "worldId": 29
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 45,
+      "timestamp": 1796611435000,
+      "worldId": 44
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 44.38543256623089
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 7193871.444771757
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 29,
+     "timestamp": 1796574014216
+    }
+   ]
+  },
+  {
+   "itemId": 13,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 41,
+      "worldId": 44
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 48,
+      "timestamp": 1796611983000,
+      "worldId": 69
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 45.506055852380456
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 3017861.2644562935
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 44,
+     "timestamp": 1796606863144
     }
    ]
   },
@@ -493,25 +493,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 5,
-      "worldId": 59
+      "price": 13,
+      "worldId": 49
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 19,
-      "timestamp": 1796522443000,
-      "worldId": 49
+      "price": 22,
+      "timestamp": 1796611428000,
+      "worldId": 44
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 14.28931727634005
+      "price": 18.663799852177867
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 824659.506978201
+      "quantity": 493733.5081162216
      }
     }
    },
@@ -523,8 +523,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 59,
-     "timestamp": 1796527058320
+     "worldId": 49,
+     "timestamp": 1796613637412
     }
    ]
   },
@@ -533,25 +533,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 17,
-      "worldId": 69
+      "price": 25,
+      "worldId": 72
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 55,
-      "timestamp": 1796525217000,
-      "worldId": 94
+      "price": 35,
+      "timestamp": 1796607479000,
+      "worldId": 69
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 49.27963302967556
+      "price": 48.073066369778935
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 162995.5736215214
+      "quantity": 152905.5671351788
      }
     }
    },
@@ -563,8 +563,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 69,
-     "timestamp": 1796522347748
+     "worldId": 72,
+     "timestamp": 1796602530613
     }
    ]
   },
@@ -573,25 +573,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 25,
+      "price": 29,
       "worldId": 59
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 31,
-      "timestamp": 1796523561000,
-      "worldId": 68
+      "price": 18,
+      "timestamp": 1796556579000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 38.04691144059991
+      "price": 36.710342815510195
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 467084.349004748
+      "quantity": 591111.567300633
      }
     }
    },
@@ -604,7 +604,7 @@
    "worldUploadTimes": [
     {
      "worldId": 59,
-     "timestamp": 1796527060877
+     "timestamp": 1796613193187
     }
    ]
   },
@@ -613,25 +613,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 24,
-      "worldId": 43
+      "price": 31,
+      "worldId": 30
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 35,
-      "timestamp": 1796522476000,
+      "price": 40,
+      "timestamp": 1796590818000,
       "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 42.07337540000277
+      "price": 44.744283640265344
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 276076.2047059168
+      "quantity": 249825.66396594676
      }
     }
    },
@@ -643,8 +643,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 43,
-     "timestamp": 1796489507135
+     "worldId": 30,
+     "timestamp": 1796556760641
     }
    ]
   },
@@ -653,25 +653,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 16,
-      "worldId": 59
+      "price": 20,
+      "worldId": 58
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 20,
-      "timestamp": 1796522901000,
-      "worldId": 44
+      "price": 35,
+      "timestamp": 1796611905000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 29.616940755755465
+      "price": 31.886182252739
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 469491.18097186054
+      "quantity": 446224.1410748288
      }
     }
    },
@@ -683,8 +683,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 59,
-     "timestamp": 1796527064103
+     "worldId": 58,
+     "timestamp": 1796607498394
     }
    ]
   },
@@ -693,25 +693,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 39,
+      "price": 19,
       "worldId": 59
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 55,
-      "timestamp": 1796520261000,
-      "worldId": 59
+      "price": 49,
+      "timestamp": 1796607827000,
+      "worldId": 69
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 58.08793401469448
+      "price": 57.38920467453367
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 469431.250511958
+      "quantity": 545227.6944173597
      }
     }
    },
@@ -724,7 +724,7 @@
    "worldUploadTimes": [
     {
      "worldId": 59,
-     "timestamp": 1796525721739
+     "timestamp": 1796611740422
     }
    ]
   },
@@ -739,19 +739,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 20,
-      "timestamp": 1796501896000,
-      "worldId": 92
+      "price": 100,
+      "timestamp": 1796576862000,
+      "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 741.7781868384722
+      "price": 713.8087033355423
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 1385.091351195343
+      "quantity": 1437.780093789682
      }
     }
    },
@@ -774,24 +774,24 @@
     "minListing": {
      "region": {
       "price": 1,
-      "worldId": 70
+      "worldId": 61
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1,
-      "timestamp": 1796499643000,
-      "worldId": 70
+      "price": 96,
+      "timestamp": 1796576734000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 56.490671641791046
+      "price": 50.28393044695997
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 6833.032148425396
+      "quantity": 8164.570795981605
      }
     }
    },
@@ -803,8 +803,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 70,
-     "timestamp": 1796521992306
+     "worldId": 61,
+     "timestamp": 1796584390180
     }
    ]
   },
@@ -813,25 +813,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 100,
-      "worldId": 23
+      "price": 90,
+      "worldId": 76
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 140,
-      "timestamp": 1796518380000,
-      "worldId": 60
+      "price": 110,
+      "timestamp": 1796572732000,
+      "worldId": 23
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 146.00587059898697
+      "price": 147.39570040391033
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 20575.26624565801
+      "quantity": 21702.315976367132
      }
     }
    },
@@ -843,8 +843,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 23,
-     "timestamp": 1796517711998
+     "worldId": 76,
+     "timestamp": 1796613468044
     }
    ]
   },
@@ -853,25 +853,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 19,
+      "price": 39,
       "worldId": 72
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 21,
-      "timestamp": 1796517721000,
-      "worldId": 82
+      "price": 100,
+      "timestamp": 1796552050000,
+      "worldId": 69
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 129.7155785516346
+      "price": 105.78839752734189
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 32892.25058646365
+      "quantity": 27384.51590684663
      }
     }
    },
@@ -884,7 +884,7 @@
    "worldUploadTimes": [
     {
      "worldId": 72,
-     "timestamp": 1796486126350
+     "timestamp": 1796613962191
     }
    ]
   },
@@ -893,25 +893,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 293,
-      "worldId": 68
+      "price": 240,
+      "worldId": 46
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 200,
-      "timestamp": 1796511739000,
-      "worldId": 32
+      "price": 310,
+      "timestamp": 1796610600000,
+      "worldId": 82
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 326.4507965085804
+      "price": 320.53492399461226
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 27968.897490839277
+      "quantity": 26409.162461886164
      }
     }
    },
@@ -923,8 +923,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 68,
-     "timestamp": 1796494409894
+     "worldId": 46,
+     "timestamp": 1796595689109
     }
    ]
   },
@@ -933,25 +933,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 100,
-      "worldId": 31
+      "price": 140,
+      "worldId": 50
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 330,
-      "timestamp": 1796513460000,
-      "worldId": 70
+      "price": 250,
+      "timestamp": 1796560030000,
+      "worldId": 44
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 261.49328331114606
+      "price": 294.060778810735
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 5266.915650451171
+      "quantity": 3621.287075384404
      }
     }
    },
@@ -963,8 +963,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 31,
-     "timestamp": 1796309840103
+     "worldId": 50,
+     "timestamp": 1796532446593
     }
    ]
   },
@@ -979,19 +979,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 200,
-      "timestamp": 1796395380000,
-      "worldId": 44
+      "price": 511,
+      "timestamp": 1796555683000,
+      "worldId": 45
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 96.2421052631579
+      "price": 88.73487903225806
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 30.276955746030996
+      "quantity": 315.060225866761
      }
     }
    },
@@ -1019,19 +1019,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 271,
-      "timestamp": 1796484341000,
-      "worldId": 69
+      "price": 80,
+      "timestamp": 1796605942000,
+      "worldId": 30
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 262.5807644882861
+      "price": 187.79345422379478
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 516.9391684975183
+      "quantity": 1436.1918376971416
      }
     }
    },
@@ -1059,19 +1059,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 35,
-      "timestamp": 1796480440000,
-      "worldId": 50
+      "price": 30,
+      "timestamp": 1796573736000,
+      "worldId": 52
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 73.56652601969057
+      "price": 70.5806100217865
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 1132.9954908702057
+      "quantity": 1457.7886540537122
      }
     }
    },
@@ -1099,8 +1099,8 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 30,
-      "timestamp": 1795927566000,
+      "price": 40,
+      "timestamp": 1793427893000,
       "worldId": 44
      }
     },
@@ -1131,19 +1131,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 30,
-      "timestamp": 1796456061000,
-      "worldId": 90
+      "price": 50,
+      "timestamp": 1796585713000,
+      "worldId": 61
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 106.76645435244161
+      "price": 102.89597780859917
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 150.1099409932522
+      "quantity": 457.9806397995358
      }
     }
    },
@@ -1165,25 +1165,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 91,
-      "worldId": 68
+      "price": 100,
+      "worldId": 30
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 190,
-      "timestamp": 1796518302000,
-      "worldId": 30
+      "price": 200,
+      "timestamp": 1796608017000,
+      "worldId": 45
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 237.00924308588063
+      "price": 239.85265777213044
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 4379.003255991252
+      "quantity": 5998.847488611993
      }
     }
    },
@@ -1195,8 +1195,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 68,
-     "timestamp": 1796525461726
+     "worldId": 30,
+     "timestamp": 1796522090327
     }
    ]
   },
@@ -1205,25 +1205,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 100,
-      "worldId": 29
+      "price": 99,
+      "worldId": 45
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 180,
-      "timestamp": 1796524664000,
-      "worldId": 28
+      "price": 230,
+      "timestamp": 1796610206000,
+      "worldId": 48
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 152.07065217391303
+      "price": 155.70535161432994
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 3518.5003253352374
+      "quantity": 3590.479106411011
      }
     }
    },
@@ -1235,8 +1235,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 29,
-     "timestamp": 1796390359992
+     "worldId": 45,
+     "timestamp": 1796566619027
     }
    ]
   },
@@ -1245,25 +1245,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 140,
-      "worldId": 59
+      "price": 50,
+      "worldId": 46
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 184,
-      "timestamp": 1796525459000,
-      "worldId": 92
+      "price": 200,
+      "timestamp": 1796610307000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 280.90386724576643
+      "price": 303.8266974214642
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 29058.222461378733
+      "quantity": 30016.785753780383
      }
     }
    },
@@ -1281,8 +1281,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 59,
-     "timestamp": 1796520213237
+     "worldId": 46,
+     "timestamp": 1796599171379
     }
    ]
   },
@@ -1291,25 +1291,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 10,
-      "worldId": 32
+      "price": 2,
+      "worldId": 45
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 50,
-      "timestamp": 1796507542000,
-      "worldId": 92
+      "price": 90,
+      "timestamp": 1796601648000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 164.21119985054412
+      "price": 188.30222027461292
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 6823.7867169417605
+      "quantity": 4348.592426993939
      }
     }
    },
@@ -1321,8 +1321,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 32,
-     "timestamp": 1796445758197
+     "worldId": 45,
+     "timestamp": 1796584860290
     }
    ]
   },
@@ -1331,25 +1331,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 170,
-      "worldId": 32
+      "price": 200,
+      "worldId": 59
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 300,
-      "timestamp": 1796525743000,
-      "worldId": 43
+      "price": 200,
+      "timestamp": 1796608282000,
+      "worldId": 51
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 339.2917586888295
+      "price": 360.6751589181104
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 10967.266383426633
+      "quantity": 12740.562427191882
      }
     }
    },
@@ -1361,8 +1361,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 32,
-     "timestamp": 1796445780678
+     "worldId": 59,
+     "timestamp": 1796610224965
     }
    ]
   },
@@ -1371,25 +1371,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 10,
-      "worldId": 58
+      "price": 1,
+      "worldId": 69
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 104,
-      "timestamp": 1796515611000,
-      "worldId": 48
+      "price": 100,
+      "timestamp": 1796593489000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 97.30623007113073
+      "price": 98.79715706410119
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 10394.872423681156
+      "quantity": 11752.505568318715
      }
     }
    },
@@ -1401,8 +1401,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 58,
-     "timestamp": 1796523044129
+     "worldId": 69,
+     "timestamp": 1796574198285
     }
    ]
   },
@@ -1411,61 +1411,61 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 607,
-      "worldId": 98
+      "price": 500,
+      "worldId": 43
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 600,
-      "timestamp": 1796523669000,
-      "worldId": 70
+      "price": 1330,
+      "timestamp": 1796601942000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1427.0845303386436
+      "price": 1506.9239661348095
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 3660.96075427627
+      "quantity": 3901.409986692954
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 1008,
-      "worldId": 69
+      "price": 3501,
+      "worldId": 96
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1200,
-      "timestamp": 1796523416000,
-      "worldId": 59
+      "price": 5000,
+      "timestamp": 1796609216000,
+      "worldId": 69
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 3259.667020148462
+      "price": 3247.300316378681
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 1502.692605241805
+      "quantity": 1305.0222757506797
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 98,
-     "timestamp": 1796483438206
+     "worldId": 43,
+     "timestamp": 1796566328479
     },
     {
-     "worldId": 69,
-     "timestamp": 1796483198001
+     "worldId": 96,
+     "timestamp": 1796560250215
     }
    ]
   },
@@ -1475,24 +1475,24 @@
     "minListing": {
      "region": {
       "price": 2,
-      "worldId": 46
+      "worldId": 59
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 100,
-      "timestamp": 1796526427000,
-      "worldId": 44
+      "price": 2,
+      "timestamp": 1796604998000,
+      "worldId": 61
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 84.07661888284726
+      "price": 81.48664076746215
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 4513.17692450454
+      "quantity": 4005.9005995833118
      }
     }
    },
@@ -1504,8 +1504,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 46,
-     "timestamp": 1796224925598
+     "worldId": 59,
+     "timestamp": 1796537523122
     }
    ]
   },
@@ -1520,19 +1520,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 190,
-      "timestamp": 1796507879000,
-      "worldId": 69
+      "price": 500,
+      "timestamp": 1796592607000,
+      "worldId": 24
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 165.51627052942976
+      "price": 119.55404016814573
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 3124.261829754751
+      "quantity": 3399.917927646867
      }
     }
    },
@@ -1545,7 +1545,7 @@
    "worldUploadTimes": [
     {
      "worldId": 82,
-     "timestamp": 1796498278382
+     "timestamp": 1796606734466
     }
    ]
   },
@@ -1554,25 +1554,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 50,
-      "worldId": 48
+      "price": 30,
+      "worldId": 69
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 120,
-      "timestamp": 1796316718000,
-      "worldId": 70
+      "price": 100,
+      "timestamp": 1796602078000,
+      "worldId": 82
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 242.13012642614862
+      "price": 196.51030969515645
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 4134.236775833411
+      "quantity": 3927.7705754817825
      }
     }
    },
@@ -1584,8 +1584,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 48,
-     "timestamp": 1796451219047
+     "worldId": 69,
+     "timestamp": 1796574436417
     }
    ]
   },
@@ -1600,19 +1600,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 144,
-      "timestamp": 1796382148000,
-      "worldId": 23
+      "price": 400,
+      "timestamp": 1796387677000,
+      "worldId": 44
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 139.8
+      "price": 226.53333333333333
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 6.374092877666572
+      "quantity": 9.528027316306392
      }
     }
    },
@@ -1634,25 +1634,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 1,
-      "worldId": 68
+      "price": 20,
+      "worldId": 24
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 70,
-      "timestamp": 1796522530000,
-      "worldId": 52
+      "price": 101,
+      "timestamp": 1796580290000,
+      "worldId": 68
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 102.9166253101737
+      "price": 103.15720858895706
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 642.1898373709099
+      "quantity": 828.3031565911177
      }
     }
    },
@@ -1665,30 +1665,26 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 80,
-      "timestamp": 1796523470000,
-      "worldId": 52
+      "price": 200,
+      "timestamp": 1796580363000,
+      "worldId": 68
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 146.22727272727272
+      "price": 111.68518518518519
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 98.16102725073958
+      "quantity": 120.05314156113593
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 68,
-     "timestamp": 1796310016138
-    },
-    {
      "worldId": 24,
-     "timestamp": 1796507394560
+     "timestamp": 1796540171314
     }
    ]
   },
@@ -1697,57 +1693,61 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 301,
-      "worldId": 52
+      "price": 300,
+      "worldId": 76
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 500,
-      "timestamp": 1796491457000,
-      "worldId": 90
+      "price": 300,
+      "timestamp": 1796581996000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 473.7270186933899
+      "price": 1140.864982341755
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 3307.5165861848136
+      "quantity": 2338.1777990603237
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 350,
-      "worldId": 52
+      "price": 490,
+      "worldId": 29
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1500,
-      "timestamp": 1796491845000,
-      "worldId": 90
+      "price": 402,
+      "timestamp": 1796609702000,
+      "worldId": 23
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 548.352711284807
+      "price": 540.7858237547892
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 652.3883649952123
+      "quantity": 828.9383395201636
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 52,
-     "timestamp": 1796522967725
+     "worldId": 76,
+     "timestamp": 1796612713840
+    },
+    {
+     "worldId": 29,
+     "timestamp": 1796578923344
     }
    ]
   },
@@ -1756,25 +1756,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 1,
-      "worldId": 52
+      "price": 8,
+      "worldId": 59
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 10,
-      "timestamp": 1796466874000,
-      "worldId": 59
+      "price": 15,
+      "timestamp": 1796588386000,
+      "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 54.26491477272727
+      "price": 68.55469678953627
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 448.73609146055
+      "quantity": 534.204695460637
      }
     }
    },
@@ -1787,27 +1787,23 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 2000,
-      "timestamp": 1796449650000,
-      "worldId": 58
+      "price": 100,
+      "timestamp": 1796529170000,
+      "worldId": 52
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 141.59870550161813
+      "price": 133.4891640866873
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 98.47972461740764
+      "quantity": 102.58508717823173
      }
     }
    },
    "worldUploadTimes": [
-    {
-     "worldId": 52,
-     "timestamp": 1792920122832
-    },
     {
      "worldId": 59,
      "timestamp": 1796507784129
@@ -1825,19 +1821,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 95,
-      "timestamp": 1796471742000,
-      "worldId": 45
+      "price": 61,
+      "timestamp": 1796568901000,
+      "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 132.696675900277
+      "price": 144.92600422832982
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 230.1047198433453
+      "quantity": 300.45043140961246
      }
     }
    },
@@ -1850,19 +1846,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 100,
-      "timestamp": 1796484964000,
-      "worldId": 45
+      "price": 90,
+      "timestamp": 1796565410000,
+      "worldId": 96
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 163.13684210526316
+      "price": 178.5744680851064
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 30.2769368214928
+      "quantity": 29.854482613640137
      }
     }
    },
@@ -1888,19 +1884,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 38,
-      "timestamp": 1796470314000,
-      "worldId": 44
+      "price": 7,
+      "timestamp": 1796544578000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 9.945454545454545
+      "price": 13.889140271493213
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 70.11500879385935
+      "quantity": 140.37958513806572
      }
     }
    },
@@ -1908,24 +1904,24 @@
     "minListing": {
      "region": {
       "price": 2,
-      "worldId": 49
+      "worldId": 82
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 3,
-      "timestamp": 1796456063000,
-      "worldId": 59
+      "price": 10,
+      "timestamp": 1796564617000,
+      "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 21.089005235602095
+      "price": 23.734204793028322
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 60.87257581648698
+      "quantity": 145.77879995106824
      }
     }
    },
@@ -1935,8 +1931,8 @@
      "timestamp": 1795951447434
     },
     {
-     "worldId": 49,
-     "timestamp": 1795761508268
+     "worldId": 82,
+     "timestamp": 1795796123639
     }
    ]
   },
@@ -1946,60 +1942,60 @@
     "minListing": {
      "region": {
       "price": 300,
-      "worldId": 68
+      "worldId": 49
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 890,
-      "timestamp": 1796477871000,
-      "worldId": 50
+      "price": 1201,
+      "timestamp": 1796574609000,
+      "worldId": 23
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 369.88461538461536
+      "price": 435.14973262032083
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 49.717913575297715
+      "quantity": 59.39136137672108
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 350,
-      "worldId": 70
+      "price": 299,
+      "worldId": 30
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 2800,
-      "timestamp": 1796478234000,
+      "price": 900,
+      "timestamp": 1796574582000,
       "worldId": 50
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 614.42578125
+      "price": 655.5547169811321
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 81.58837099536036
+      "quantity": 84.16422868893629
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 68,
-     "timestamp": 1796436616625
+     "worldId": 49,
+     "timestamp": 1796552082970
     },
     {
-     "worldId": 70,
-     "timestamp": 1796171608778
+     "worldId": 30,
+     "timestamp": 1796575492746
     }
    ]
   },
@@ -2014,19 +2010,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 90,
-      "timestamp": 1796431609000,
-      "worldId": 51
+      "price": 100,
+      "timestamp": 1796557288000,
+      "worldId": 46
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 12.834008097165992
+      "price": 15.502283105022832
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 78.72002732838094
+      "quantity": 69.55458729518045
      }
     }
    },
@@ -2039,19 +2035,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 9,
-      "timestamp": 1796462020000,
-      "worldId": 90
+      "price": 30,
+      "timestamp": 1796609486000,
+      "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 19.16876574307305
+      "price": 23.214285714285715
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 126.52571194075803
+      "quantity": 120.05312327661282
      }
     }
    },
@@ -2077,19 +2073,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 100,
-      "timestamp": 1796306741000,
-      "worldId": 52
+      "price": 40,
+      "timestamp": 1796565783000,
+      "worldId": 94
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 100
+      "price": 42.5
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 0.31870454985012436
+      "quantity": 1.2704033904284895
      }
     }
    },
@@ -2117,19 +2113,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 199,
-      "timestamp": 1796508887000,
-      "worldId": 70
+      "price": 999,
+      "timestamp": 1796566525000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 223.2593659942363
+      "price": 236.98540145985402
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 221.1809455592579
+      "quantity": 217.55657562563937
      }
     }
    },
@@ -2157,19 +2153,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 90,
-      "timestamp": 1796471632000,
+      "price": 111,
+      "timestamp": 1796609472000,
       "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 146.59094790777112
+      "price": 163.0609107037256
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 373.20299214303986
+      "quantity": 537.0630099526986
      }
     }
    },
@@ -2197,19 +2193,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 65,
-      "timestamp": 1796519169000,
-      "worldId": 52
+      "price": 97,
+      "timestamp": 1796557563000,
+      "worldId": 76
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 183.54365079365078
+      "price": 187.31666666666666
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 80.31353642565632
+      "quantity": 95.2802482017946
      }
     }
    },
@@ -2244,12 +2240,12 @@
     },
     "averageSalePrice": {
      "region": {
-      "price": 315.60303687635576
+      "price": 372.8192771084337
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 146.92277466056956
+      "quantity": 105.4434723374274
      }
     }
    },
@@ -2277,19 +2273,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 25,
-      "timestamp": 1796424933000,
-      "worldId": 32
+      "price": 500,
+      "timestamp": 1796483706000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 96.7741935483871
+      "price": 104.16666666666667
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 9.879839198870904
+      "quantity": 3.8112097510640544
      }
     }
    },
@@ -2303,18 +2299,18 @@
     "recentPurchase": {
      "region": {
       "price": 200,
-      "timestamp": 1796309454000,
+      "timestamp": 1796427958000,
       "worldId": 49
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 185.4
+      "price": 200
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 1.593522451430791
+      "quantity": 1.2704032503546847
      }
     }
    },
@@ -2340,19 +2336,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 20,
-      "timestamp": 1796469848000,
-      "worldId": 46
+      "price": 49,
+      "timestamp": 1796534969000,
+      "worldId": 48
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 19.62962962962963
+      "price": 26.686567164179106
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 146.28535378917468
+      "quantity": 148.9547772792441
      }
     }
    },
@@ -2365,19 +2361,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 102,
-      "timestamp": 1796477976000,
-      "worldId": 47
+      "price": 100,
+      "timestamp": 1796521134000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 109.16363636363636
+      "price": 90
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 17.528746096742065
+      "quantity": 38.429697336436114
      }
     }
    },
@@ -2393,25 +2389,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 100,
-      "worldId": 90
+      "price": 113,
+      "worldId": 82
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 134,
-      "timestamp": 1796522404000,
-      "worldId": 50
+      "price": 114,
+      "timestamp": 1796613332000,
+      "worldId": 69
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 158.50065440670824
+      "price": 155.62868553365033
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 43100.63530303772
+      "quantity": 48828.89893427003
      }
     }
    },
@@ -2423,8 +2419,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 90,
-     "timestamp": 1796525014285
+     "worldId": 82,
+     "timestamp": 1796606613044
     }
    ]
   },
@@ -2433,25 +2429,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 105,
-      "worldId": 43
+      "price": 100,
+      "worldId": 24
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 170,
-      "timestamp": 1796521351000,
-      "worldId": 92
+      "price": 174,
+      "timestamp": 1796611872000,
+      "worldId": 23
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 148.91580883653472
+      "price": 248.7645828706788
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 18018.912369688423
+      "quantity": 17161.875921111397
      }
     }
    },
@@ -2463,8 +2459,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 43,
-     "timestamp": 1796370054429
+     "worldId": 24,
+     "timestamp": 1796576131428
     }
    ]
   },
@@ -2474,60 +2470,60 @@
     "minListing": {
      "region": {
       "price": 100,
-      "worldId": 92
+      "worldId": 70
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 194,
-      "timestamp": 1796440964000,
-      "worldId": 44
+      "price": 150,
+      "timestamp": 1796579510000,
+      "worldId": 96
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 197.30298950076863
+      "price": 196.73164589764968
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 58463.78065129202
+      "quantity": 56376.67829685467
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 190,
-      "worldId": 96
+      "price": 205,
+      "worldId": 23
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 405,
-      "timestamp": 1796512931000,
-      "worldId": 43
+      "price": 455,
+      "timestamp": 1796613186000,
+      "worldId": 69
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 316.4472434534847
+      "price": 328.75074116305586
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 7046.873965507996
+      "quantity": 6963.396983000984
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 92,
-     "timestamp": 1796481815089
+     "worldId": 70,
+     "timestamp": 1796605555457
     },
     {
-     "worldId": 96,
-     "timestamp": 1796496718657
+     "worldId": 23,
+     "timestamp": 1796561915982
     }
    ]
   },
@@ -2554,7 +2550,7 @@
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 5.417975381222385
+      "quantity": 5.399213011682085
      }
     }
    },
@@ -2567,19 +2563,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 92,
-      "timestamp": 1796416023000,
-      "worldId": 43
+      "price": 42,
+      "timestamp": 1796459865000,
+      "worldId": 92
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 98.2984126984127
+      "price": 83.23416506717851
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 200.78379353941781
+      "quantity": 165.46999876978626
      }
     }
    },
@@ -2599,25 +2595,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 34,
-      "worldId": 94
+      "price": 15,
+      "worldId": 23
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 350,
-      "timestamp": 1796470506000,
-      "worldId": 69
+      "price": 200,
+      "timestamp": 1796573091000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 218
+      "price": 150.6060606060606
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 3.187044201268143
+      "quantity": 10.480825012639963
      }
     }
    },
@@ -2640,8 +2636,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 94,
-     "timestamp": 1796449895536
+     "worldId": 23,
+     "timestamp": 1796557621994
     },
     {
      "worldId": 48,
@@ -2654,19 +2650,27 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 250,
-      "worldId": 51
+      "price": 500,
+      "worldId": 29
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 94,
-      "timestamp": 1796225598000,
-      "worldId": 72
+      "price": 250,
+      "timestamp": 1796473816000,
+      "worldId": 51
      }
     },
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
+    "averageSalePrice": {
+     "region": {
+      "price": 250
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 31.442474228347958
+     }
+    }
    },
    "hq": {
     "minListing": {
@@ -2677,26 +2681,26 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 1550,
-      "timestamp": 1796500041000,
-      "worldId": 72
+      "price": 2650,
+      "timestamp": 1796567181000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1534.9280879864637
+      "price": 1795.3875236294896
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 376.7086137336143
+      "quantity": 504.03238990291123
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 51,
-     "timestamp": 1796394117095
+     "worldId": 29,
+     "timestamp": 1796565107722
     },
     {
      "worldId": 46,
@@ -2732,19 +2736,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 1000,
-      "timestamp": 1796400282000,
-      "worldId": 59
+      "price": 970,
+      "timestamp": 1796560410000,
+      "worldId": 29
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1083.2291666666667
+      "price": 1278.1920529801325
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 30.59562231003497
+      "quantity": 95.91542391043791
      }
     }
    },
@@ -2787,19 +2791,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 10105,
-      "timestamp": 1796483231000,
+      "price": 1550,
+      "timestamp": 1796565837000,
       "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1578.1453333333334
+      "price": 1613.8685220729367
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 239.0282917414598
+      "quantity": 330.9399652839542
      }
     }
    },
@@ -2837,7 +2841,7 @@
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 5.099270095369997
+      "quantity": 5.081611616173219
      }
     }
    },
@@ -2850,19 +2854,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 2995,
-      "timestamp": 1796441705000,
-      "worldId": 90
+      "price": 1800,
+      "timestamp": 1791477364000,
+      "worldId": 50
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 2262.684210526316
+      "price": 1985.2184115523467
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 127.1630480032893
+      "quantity": 175.9508022099977
      }
     }
    },
@@ -2873,7 +2877,7 @@
     },
     {
      "worldId": 72,
-     "timestamp": 1796507070011
+     "timestamp": 1796609234758
     }
    ]
   },
@@ -2882,61 +2886,61 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 300,
-      "worldId": 46
+      "price": 1,
+      "worldId": 49
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 894,
-      "timestamp": 1796519020000,
-      "worldId": 45
+      "price": 800,
+      "timestamp": 1796567704000,
+      "worldId": 82
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1741.4911917098445
+      "price": 1478.7101449275362
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 307.54971902937575
+      "quantity": 350.6311928651316
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 900,
-      "worldId": 23
+      "price": 805,
+      "worldId": 68
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1900,
-      "timestamp": 1796514791000,
-      "worldId": 30
+      "price": 3400,
+      "timestamp": 1796591256000,
+      "worldId": 68
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 3363.1060975609757
+      "price": 3750.794573643411
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 261.3375850819566
+      "quantity": 163.88197057826804
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 46,
-     "timestamp": 1796515572848
+     "worldId": 49,
+     "timestamp": 1796583518415
     },
     {
-     "worldId": 23,
-     "timestamp": 1796482286238
+     "worldId": 68,
+     "timestamp": 1796597472368
     }
    ]
   },
@@ -2945,61 +2949,61 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 390,
-      "worldId": 68
+      "price": 145,
+      "worldId": 46
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 899,
-      "timestamp": 1796524161000,
-      "worldId": 49
+      "price": 495,
+      "timestamp": 1796582666000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1391.121776504298
+      "price": 1292.2170022371365
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 222.45564473972996
+      "quantity": 283.9350347076573
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 500,
-      "worldId": 30
+      "price": 300,
+      "worldId": 47
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 5000,
-      "timestamp": 1796508716000,
-      "worldId": 46
+      "price": 599,
+      "timestamp": 1796577651000,
+      "worldId": 48
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 3911.1177829099306
+      "price": 3332.9602122015917
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 137.9989887855345
+      "quantity": 119.73546765636107
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 68,
-     "timestamp": 1796399212725
+     "worldId": 46,
+     "timestamp": 1796572508535
     },
     {
-     "worldId": 30,
-     "timestamp": 1796354476407
+     "worldId": 47,
+     "timestamp": 1796571771541
     }
    ]
   },
@@ -3008,61 +3012,61 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 390,
-      "worldId": 92
+      "price": 155,
+      "worldId": 30
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 495,
-      "timestamp": 1796492916000,
-      "worldId": 52
+      "price": 395,
+      "timestamp": 1796586419000,
+      "worldId": 61
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1377.686320754717
+      "price": 1173.71444082519
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 270.26129049999486
+      "quantity": 292.510247411857
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 765,
-      "worldId": 51
+      "price": 500,
+      "worldId": 52
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 390,
-      "timestamp": 1796482991000,
-      "worldId": 60
+      "price": 5000,
+      "timestamp": 1796574600000,
+      "worldId": 76
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 3460.3706293706296
+      "price": 3550.9590163934427
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 182.29888934669464
+      "quantity": 154.98914303690142
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 92,
-     "timestamp": 1796486775159
+     "worldId": 30,
+     "timestamp": 1796572345710
     },
     {
-     "worldId": 51,
-     "timestamp": 1796480795863
+     "worldId": 52,
+     "timestamp": 1796570265147
     }
    ]
   },
@@ -3071,61 +3075,61 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 384,
-      "worldId": 48
+      "price": 295,
+      "worldId": 46
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 295,
-      "timestamp": 1796517294000,
-      "worldId": 52
+      "price": 500,
+      "timestamp": 1796600217000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1802.2271584241407
+      "price": 1575.2133858267716
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 380.214282230434
+      "quantity": 403.35288108487305
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 700,
+      "price": 498,
       "worldId": 49
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1500,
-      "timestamp": 1796490492000,
-      "worldId": 48
+      "price": 4350,
+      "timestamp": 1796580112000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 3627.9236043095007
+      "price": 3392.5977249224406
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 325.39713508572765
+      "quantity": 307.1198708732852
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 48,
-     "timestamp": 1796518115474
+     "worldId": 46,
+     "timestamp": 1796572551789
     },
     {
      "worldId": 49,
-     "timestamp": 1796478613238
+     "timestamp": 1796567305607
     }
    ]
   },
@@ -3134,61 +3138,57 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 490,
-      "worldId": 44
+      "price": 430,
+      "worldId": 76
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1800,
-      "timestamp": 1796516104000,
-      "worldId": 29
+      "price": 1500,
+      "timestamp": 1796586364000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 2064.457711442786
+      "price": 1884.889184397163
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 256.2382836810248
+      "quantity": 358.2535742414283
      }
     }
    },
    "hq": {
     "minListing": {
      "region": {
-      "price": 1105,
-      "worldId": 47
+      "price": 435,
+      "worldId": 76
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 5000,
-      "timestamp": 1796505639000,
-      "worldId": 48
+      "price": 4500,
+      "timestamp": 1796601390000,
+      "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 4786.071739130435
+      "price": 4459.685344827586
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 146.60399315083512
+      "quantity": 147.36671848228966
      }
     }
    },
    "worldUploadTimes": [
     {
-     "worldId": 44,
-     "timestamp": 1796497713687
-    },
-    {
-     "worldId": 47,
-     "timestamp": 1796480393557
+     "worldId": 76,
+     "timestamp": 1796560672595
     }
    ]
   },
@@ -3220,19 +3220,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 2000,
-      "timestamp": 1796457769000,
-      "worldId": 69
+      "price": 1000,
+      "timestamp": 1796602147000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1359.967213114754
+      "price": 1191.5236705577172
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 466.583121412307
+      "quantity": 979.4804860322505
      }
     }
    },
@@ -3269,8 +3269,8 @@
    "hq": {
     "minListing": {
      "region": {
-      "price": 1000,
-      "worldId": 51
+      "price": 700,
+      "worldId": 70
      }
     },
     "recentPurchase": {
@@ -3282,12 +3282,12 @@
     },
     "averageSalePrice": {
      "region": {
-      "price": 1108.4873786407768
+      "price": 1339.586705202312
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 164.1327173240482
+      "quantity": 109.88983087232496
      }
     }
    },
@@ -3297,8 +3297,8 @@
      "timestamp": 1796417349027
     },
     {
-     "worldId": 51,
-     "timestamp": 1795184927185
+     "worldId": 70,
+     "timestamp": 1796569181651
     }
    ]
   },
@@ -3313,9 +3313,9 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 98,
-      "timestamp": 1795757264000,
-      "worldId": 72
+      "price": 1000,
+      "timestamp": 1795958092000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {},
@@ -3330,19 +3330,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 1000,
-      "timestamp": 1796440437000,
-      "worldId": 50
+      "price": 1100,
+      "timestamp": 1796602080000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1553.8662790697674
+      "price": 48419.343434343435
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 54.81713844587304
+      "quantity": 251.53972159852884
      }
     }
    },
@@ -3382,18 +3382,18 @@
     "recentPurchase": {
      "region": {
       "price": 1600,
-      "timestamp": 1796480005000,
+      "timestamp": 1796566601000,
       "worldId": 70
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1555.1177536231885
+      "price": 1550.99625
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 175.92476111687677
+      "quantity": 254.08052014784616
      }
     }
    },
@@ -3466,9 +3466,9 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 2000,
-      "timestamp": 1795960501000,
-      "worldId": 31
+      "price": 700,
+      "timestamp": 1796136733000,
+      "worldId": 49
      }
     },
     "averageSalePrice": {},
@@ -3477,25 +3477,25 @@
    "hq": {
     "minListing": {
      "region": {
-      "price": 1000,
+      "price": 1500,
       "worldId": 43
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1960,
-      "timestamp": 1796468241000,
-      "worldId": 48
+      "price": 1600,
+      "timestamp": 1796575291000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 2063.118828451883
+      "price": 2010.8613074204948
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 380.8515890731276
+      "quantity": 719.0478339115298
      }
     }
    },
@@ -3506,7 +3506,7 @@
     },
     {
      "worldId": 43,
-     "timestamp": 1796479454366
+     "timestamp": 1796563812760
     }
    ]
   },
@@ -3538,19 +3538,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 1300,
-      "timestamp": 1796392435000,
-      "worldId": 58
+      "price": 1500,
+      "timestamp": 1796561569000,
+      "worldId": 47
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1627.0365853658536
+      "price": 1581.777027027027
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 130.6687413721268
+      "quantity": 611.0636035329558
      }
     }
    },
@@ -3593,19 +3593,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 1500,
-      "timestamp": 1796423116000,
-      "worldId": 48
+      "price": 1600,
+      "timestamp": 1796575222000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1843.448275862069
+      "price": 1834.8536585365853
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 110.90907218347698
+      "quantity": 195.32437982752387
      }
     }
    },
@@ -3642,32 +3642,36 @@
    "hq": {
     "minListing": {
      "region": {
-      "price": 1600,
-      "worldId": 59
+      "price": 1500,
+      "worldId": 44
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 2105,
-      "timestamp": 1796473667000,
-      "worldId": 96
+      "price": 1500,
+      "timestamp": 1796558991000,
+      "worldId": 47
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1820.794501718213
+      "price": 1702.1704142011833
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 463.71463410784304
+      "quantity": 536.7450268129751
      }
     }
    },
    "worldUploadTimes": [
     {
      "worldId": 59,
-     "timestamp": 1796459364849
+     "timestamp": 1796602207062
+    },
+    {
+     "worldId": 44,
+     "timestamp": 1796543605121
     }
    ]
   },
@@ -3723,25 +3727,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 140,
-      "worldId": 32
+      "price": 190,
+      "worldId": 49
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 217,
-      "timestamp": 1796505797000,
+      "price": 500,
+      "timestamp": 1796607710000,
       "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 534.6608452672023
+      "price": 557.2019950124688
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 912.4500778729958
+      "quantity": 1273.5783585470972
      }
     }
    },
@@ -3753,8 +3757,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 32,
-     "timestamp": 1796437540069
+     "worldId": 49,
+     "timestamp": 1796566695861
     }
    ]
   },
@@ -3763,25 +3767,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 117,
-      "worldId": 45
+      "price": 100,
+      "worldId": 60
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 280,
-      "timestamp": 1796505808000,
-      "worldId": 72
+      "price": 200,
+      "timestamp": 1796594549000,
+      "worldId": 61
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 309.1448479300173
+      "price": 320.1352943782395
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 6266.361449979783
+      "quantity": 7169.197908530769
      }
     }
    },
@@ -3793,8 +3797,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 45,
-     "timestamp": 1796522254143
+     "worldId": 60,
+     "timestamp": 1796571284394
     }
    ]
   },
@@ -3803,25 +3807,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 217,
+      "price": 231,
       "worldId": 32
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 710,
-      "timestamp": 1796526001000,
-      "worldId": 51
+      "price": 698,
+      "timestamp": 1796585758000,
+      "worldId": 59
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 749.483726941605
+      "price": 774.7027588595175
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 5424.982267328325
+      "quantity": 5502.747525916778
      }
     }
    },
@@ -3834,7 +3838,7 @@
    "worldUploadTimes": [
     {
      "worldId": 32,
-     "timestamp": 1796433826864
+     "timestamp": 1796588136229
     }
    ]
   },
@@ -3849,19 +3853,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 717,
-      "timestamp": 1796493823000,
-      "worldId": 90
+      "price": 615,
+      "timestamp": 1796607755000,
+      "worldId": 72
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 517.3141662310506
+      "price": 517.6426343154246
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 609.6810451116572
+      "quantity": 916.277630126294
      }
     }
    },
@@ -3883,25 +3887,225 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 107,
+      "price": 99,
+      "worldId": 58
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 200,
+      "timestamp": 1796594576000,
+      "worldId": 61
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 403.2944557760059
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 5138.459412351827
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 58,
+     "timestamp": 1796560522750
+    }
+   ]
+  },
+  {
+   "itemId": 41773,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 180,
+      "worldId": 50
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 999,
+      "timestamp": 1796583518000,
+      "worldId": 23
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 832.9857061177815
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 3332.900165151317
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 50,
+     "timestamp": 1796575878415
+    }
+   ]
+  },
+  {
+   "itemId": 33931,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 130,
+      "worldId": 59
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 390,
+      "timestamp": 1796489330000,
+      "worldId": 70
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 488.78036769533816
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 967.4112462135623
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 59,
+     "timestamp": 1796578691894
+    }
+   ]
+  },
+  {
+   "itemId": 41758,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 200,
+      "worldId": 50
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 250,
+      "timestamp": 1796592977000,
+      "worldId": 70
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 380.2915832777407
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 5712.9983761666845
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 50,
+     "timestamp": 1796606516687
+    }
+   ]
+  },
+  {
+   "itemId": 41771,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 299,
+      "worldId": 32
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 800,
+      "timestamp": 1796585586000,
+      "worldId": 59
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 947.4965020288233
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 4539.781906879207
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 32,
+     "timestamp": 1796566661280
+    }
+   ]
+  },
+  {
+   "itemId": 41781,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 117,
       "worldId": 45
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 450,
-      "timestamp": 1796522183000,
-      "worldId": 45
+      "price": 400,
+      "timestamp": 1796580250000,
+      "worldId": 51
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 356.9181601792215
+      "price": 481.8273145108339
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 4552.369977218067
+      "quantity": 1934.822355537153
      }
     }
    },
@@ -3914,207 +4118,7 @@
    "worldUploadTimes": [
     {
      "worldId": 45,
-     "timestamp": 1796522469258
-    }
-   ]
-  },
-  {
-   "itemId": 41773,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 300,
-      "worldId": 68
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 500,
-      "timestamp": 1796510866000,
-      "worldId": 46
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 905.4437546826501
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 2977.652712401876
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 68,
-     "timestamp": 1796481924197
-    }
-   ]
-  },
-  {
-   "itemId": 33931,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 150,
-      "worldId": 52
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 400,
-      "timestamp": 1796512765000,
-      "worldId": 60
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 476.29017857142856
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 928.0664008519793
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 52,
-     "timestamp": 1796412844227
-    }
-   ]
-  },
-  {
-   "itemId": 41758,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 200,
-      "worldId": 30
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 317,
-      "timestamp": 1796517734000,
-      "worldId": 69
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 541.420985499463
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 4747.416398185819
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 30,
-     "timestamp": 1796438176770
-    }
-   ]
-  },
-  {
-   "itemId": 41771,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 300,
-      "worldId": 60
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 890,
-      "timestamp": 1796520498000,
-      "worldId": 72
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 1018.5989550348322
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 4025.870106299436
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 60,
-     "timestamp": 1796485081681
-    }
-   ]
-  },
-  {
-   "itemId": 41781,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 150,
-      "worldId": 70
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 500,
-      "timestamp": 1796504646000,
-      "worldId": 28
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 491.8331868131868
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 1450.1035747477426
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 70,
-     "timestamp": 1796489234983
+     "timestamp": 1796540610722
     }
    ]
   },
@@ -4123,25 +4127,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 210,
-      "worldId": 92
+      "price": 217,
+      "worldId": 45
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 517,
-      "timestamp": 1796519856000,
-      "worldId": 58
+      "price": 300,
+      "timestamp": 1796575954000,
+      "worldId": 96
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 562.1298031865042
+      "price": 585.1729380463702
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 1360.2289765474416
+      "quantity": 1671.2138901924877
      }
     }
    },
@@ -4153,8 +4157,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 92,
-     "timestamp": 1796465337142
+     "worldId": 45,
+     "timestamp": 1796533122849
     }
    ]
   },
@@ -4163,25 +4167,185 @@
    "nq": {
     "minListing": {
      "region": {
+      "price": 217,
+      "worldId": 49
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 400,
+      "timestamp": 1796525389000,
+      "worldId": 23
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 500.36637126865674
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 1361.8709616979313
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 49,
+     "timestamp": 1796578701049
+    }
+   ]
+  },
+  {
+   "itemId": 41770,
+   "nq": {
+    "minListing": {
+     "region": {
       "price": 216,
+      "worldId": 49
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 217,
+      "timestamp": 1796570171000,
+      "worldId": 96
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 447.8145904023267
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 1310.4196361333102
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 49,
+     "timestamp": 1796578754204
+    }
+   ]
+  },
+  {
+   "itemId": 41780,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 9952,
+      "worldId": 82
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 12800,
+      "timestamp": 1796607383000,
+      "worldId": 61
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 12054.154409074277
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 5208.012747523198
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 82,
+     "timestamp": 1796607866220
+    }
+   ]
+  },
+  {
+   "itemId": 41778,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 3999,
+      "worldId": 24
+     }
+    },
+    "recentPurchase": {
+     "region": {
+      "price": 5795,
+      "timestamp": 1796609302000,
+      "worldId": 96
+     }
+    },
+    "averageSalePrice": {
+     "region": {
+      "price": 7209.938739993038
+     }
+    },
+    "dailySaleVelocity": {
+     "region": {
+      "quantity": 2737.398484720495
+     }
+    }
+   },
+   "hq": {
+    "minListing": {},
+    "recentPurchase": {},
+    "averageSalePrice": {},
+    "dailySaleVelocity": {}
+   },
+   "worldUploadTimes": [
+    {
+     "worldId": 24,
+     "timestamp": 1796556091382
+    }
+   ]
+  },
+  {
+   "itemId": 41779,
+   "nq": {
+    "minListing": {
+     "region": {
+      "price": 1000,
       "worldId": 90
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 500,
-      "timestamp": 1796495027000,
-      "worldId": 70
+      "price": 5550,
+      "timestamp": 1796610105000,
+      "worldId": 58
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 489.993641231593
+      "price": 3188.682169412451
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 952.2877305687222
+      "quantity": 2178.4215992933387
      }
     }
    },
@@ -4194,167 +4358,7 @@
    "worldUploadTimes": [
     {
      "worldId": 90,
-     "timestamp": 1796485063934
-    }
-   ]
-  },
-  {
-   "itemId": 41770,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 200,
-      "worldId": 92
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 400,
-      "timestamp": 1796510908000,
-      "worldId": 69
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 429.09268292682924
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 980.0149516517585
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 92,
-     "timestamp": 1796465327228
-    }
-   ]
-  },
-  {
-   "itemId": 41780,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 7217,
-      "worldId": 68
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 11979,
-      "timestamp": 1796515138000,
-      "worldId": 90
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 12067.526572220973
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 4251.830590251858
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 68,
-     "timestamp": 1796475987695
-    }
-   ]
-  },
-  {
-   "itemId": 41778,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 4950,
-      "worldId": 72
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 5656,
-      "timestamp": 1796517337000,
-      "worldId": 72
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 6906.315493309991
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 2548.6761031929104
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 72,
-     "timestamp": 1796522784238
-    }
-   ]
-  },
-  {
-   "itemId": 41779,
-   "nq": {
-    "minListing": {
-     "region": {
-      "price": 1890,
-      "worldId": 28
-     }
-    },
-    "recentPurchase": {
-     "region": {
-      "price": 3100,
-      "timestamp": 1796514827000,
-      "worldId": 44
-     }
-    },
-    "averageSalePrice": {
-     "region": {
-      "price": 3010.06108714409
-     }
-    },
-    "dailySaleVelocity": {
-     "region": {
-      "quantity": 1846.8897710594438
-     }
-    }
-   },
-   "hq": {
-    "minListing": {},
-    "recentPurchase": {},
-    "averageSalePrice": {},
-    "dailySaleVelocity": {}
-   },
-   "worldUploadTimes": [
-    {
-     "worldId": 28,
-     "timestamp": 1796524581908
+     "timestamp": 1796596561105
     }
    ]
   },
@@ -4363,25 +4367,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 300,
-      "worldId": 48
+      "price": 717,
+      "worldId": 32
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 1017,
-      "timestamp": 1796524522000,
-      "worldId": 23
+      "price": 995,
+      "timestamp": 1796602756000,
+      "worldId": 44
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1079.5570277284523
+      "price": 1114.41550292508
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 4666.464032860563
+      "quantity": 6731.859347604766
      }
     }
    },
@@ -4393,8 +4397,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 48,
-     "timestamp": 1796314535614
+     "worldId": 32,
+     "timestamp": 1796549708611
     }
    ]
   },
@@ -4403,25 +4407,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 1217,
-      "worldId": 76
+      "price": 1017,
+      "worldId": 61
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 2090,
-      "timestamp": 1796520774000,
-      "worldId": 82
+      "price": 2700,
+      "timestamp": 1796610973000,
+      "worldId": 69
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1879.5121715939397
+      "price": 1912.1165681299753
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 5616.520489409581
+      "quantity": 6822.375250761268
      }
     }
    },
@@ -4433,8 +4437,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 76,
-     "timestamp": 1796480092033
+     "worldId": 61,
+     "timestamp": 1796608401987
     }
    ]
   },
@@ -4443,25 +4447,25 @@
    "nq": {
     "minListing": {
      "region": {
-      "price": 717,
-      "worldId": 94
+      "price": 699,
+      "worldId": 23
      }
     },
     "recentPurchase": {
      "region": {
-      "price": 995,
-      "timestamp": 1796524426000,
-      "worldId": 47
+      "price": 900,
+      "timestamp": 1796606433000,
+      "worldId": 98
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 1059.7103064066853
+      "price": 1071.2815391084946
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 2860.368236161915
+      "quantity": 3021.0154122796253
      }
     }
    },
@@ -4473,8 +4477,8 @@
    },
    "worldUploadTimes": [
     {
-     "worldId": 94,
-     "timestamp": 1796486270221
+     "worldId": 23,
+     "timestamp": 1796596970925
     }
    ]
   },
@@ -4489,19 +4493,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 17900,
-      "timestamp": 1796472410000,
-      "worldId": 70
+      "price": 13060,
+      "timestamp": 1796575336000,
+      "worldId": 23
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 17651.619047619046
+      "price": 17705.8
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 20.07835007514269
+      "quantity": 25.408034890776715
      }
     }
    },
@@ -4530,18 +4534,18 @@
     "recentPurchase": {
      "region": {
       "price": 29990,
-      "timestamp": 1796483247000,
+      "timestamp": 1796570295000,
       "worldId": 44
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 55478024.81481481
+      "price": 31890945.127659574
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 8.605006800700881
+      "quantity": 14.927220158320498
      }
     }
    },
@@ -4561,12 +4565,12 @@
     },
     "averageSalePrice": {
      "region": {
-      "price": 33333.333333333336
+      "price": 30000
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 0.9561118667445423
+      "quantity": 0.6352008578008723
      }
     }
    },
@@ -4599,12 +4603,12 @@
     },
     "averageSalePrice": {
      "region": {
-      "price": 18999
+      "price": 21749.5
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 0.318703943899182
+      "quantity": 0.6352008418423929
      }
     }
    },
@@ -4617,19 +4621,19 @@
     },
     "recentPurchase": {
      "region": {
-      "price": 19000,
-      "timestamp": 1796482075000,
-      "worldId": 49
+      "price": 24900,
+      "timestamp": 1796573893000,
+      "worldId": 46
      }
     },
     "averageSalePrice": {
      "region": {
-      "price": 19000
+      "price": 21950
      }
     },
     "dailySaleVelocity": {
      "region": {
-      "quantity": 0.318703943899182
+      "quantity": 0.6352008418423929
      }
     }
    },
