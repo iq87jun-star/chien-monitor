@@ -8,7 +8,9 @@ import to_live as L
 def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行かない(取得失敗 = 記録に error、発注は続く)
     def boom(timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_skew_csv", boom)
-    monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})   # v1.33: 既存のテストは配分 1.0 の金額で確かめる(v1.33 の配分は専用のテストで)
+    monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})
+    monkeypatch.setattr(L, "REJECT_PROBE", False)   # v1.43: 拒否の時のお試し口座での確認も、専用のテストだけで動かす
+    monkeypatch.setattr(L, "DEMO_EXTRA", False)   # v1.42: main() を呼ぶ既存のテストでは、お試し口座だけの脚を動かさない(専用のテストで確認)   # v1.33: 既存のテストは配分 1.0 の金額で確かめる(v1.33 の配分は専用のテストで)
     monkeypatch.setattr(L, "snap_rates_sync", lambda wss, key, pairs, secs: {})   # v1.12: レート記録もネットワーク無し
     def boom2(pair, timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_hourly", boom2)   # v1.17: 金曜の騰落の記録もネットワーク無し
@@ -276,7 +278,7 @@ def test_run_entries_gives_up_at_deadline(monkeypatch):
     monkeypatch.setattr(L, "scan_contracts", fake_scan)
     with tempfile.TemporaryDirectory() as tmp:
         L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), fake_now["t"])
-        assert fake_now["t"] <= dt.datetime(2026, 11, 9, 7, 20, 30, tzinfo=L.JST) and n["buy"] >= 70   # 07:20 で打ち切り(約 80 回)
+        assert dt.datetime(2026, 11, 9, 7, 29, 0, tzinfo=L.JST) <= fake_now["t"] <= dt.datetime(2026, 11, 9, 7, 30, 30, tzinfo=L.JST) and n["buy"] >= 100   # v1.43: 07:30 で打ち切り(約 120 回)
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         row = next(r for r in rows if ",EURJPY_N6," in r)
         assert "buy 拒否 [216]" in row and ",0,,," in row
@@ -290,7 +292,7 @@ def test_v114_frozen_leg_does_not_block_other_legs(monkeypatch):
     monkeypatch.setattr(L.dt, "datetime", FakeDT)
     monkeypatch.setattr(L.time, "sleep", lambda s: fake_now.__setitem__("t", fake_now["t"] + dt.timedelta(seconds=s))); monkeypatch.setattr(L, "sleep_until", lambda t: None)
     T = lambda h, m, s=0: dt.datetime(2026, 11, 16, h, m, s, tzinfo=L.JST)
-    thaw = {"EURJPY": T(7, 30), "AUDJPY": T(7, 3), "NZDJPY": T(7, 0)}   # EURJPY は打ち切り(07:20)まで凍結、AUDJPY は 07:03 まで、NZDJPY は最初から配信あり
+    thaw = {"EURJPY": T(7, 45), "AUDJPY": T(7, 3), "NZDJPY": T(7, 0)}   # EURJPY は打ち切り(v1.43: 07:30)まで凍結、AUDJPY は 07:03 まで、NZDJPY は最初から配信あり
     fills = {}; tries = {"EURJPY": 0, "AUDJPY": 0, "NZDJPY": 0}
     def fake_rest(base, path, key, body=None, timeout=15):
         if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 400000}}
@@ -308,7 +310,7 @@ def test_v114_frozen_leg_does_not_block_other_legs(monkeypatch):
         assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), fake_now["t"]) == 0
         assert fills["NZDJPY"] < T(7, 0, 30)                          # 凍結していない脚は待たされない
         assert T(7, 3) <= fills["AUDJPY"] < T(7, 3, 25)               # 配信が戻ってから一巡以内
-        assert "EURJPY" not in fills and fake_now["t"] <= T(7, 20, 30) and tries["EURJPY"] >= 60   # 凍結したままの脚だけ 07:20 で見送り
+        assert "EURJPY" not in fills and fake_now["t"] <= T(7, 30, 30) and tries["EURJPY"] >= 100   # 凍結したままの脚だけ 07:30 で見送り(v1.43)
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         assert len(rows) == 4 and sum(",7,1.0," in r for r in rows) == 2 and sum("buy 拒否 [216]" in r for r in rows) == 1
         state = json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-11-16"]
@@ -761,7 +763,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.41" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.43" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -821,7 +823,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.41" and L.UJ_SIZING
+    assert L.VERSION == "1.43" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -899,6 +901,71 @@ def test_v141_best_allocation(monkeypatch):
     assert 3 * 26700 + 40000 + 5 * 53400 + night + 13400 + 40000 + mon <= L.DAILY_STAKE_CAP == 700000   # 月末の夜 + 深夜 4 本(強い側)+ EURGBP + EURAUD + 金曜下落の月曜
     nk25 = 5 * int(round(23400 * L.GOTOBI_MULT["25"] * L.NK3_BOTH / 100) * 100); assert nk25 + night + 13400 + 40000 + mon <= L.DAILY_STAKE_CAP   # 25 日の仲値の日
     assert max(by.values()) * L.FRI_MULT_DOWN * L.BOOST_MULT <= L.MAX_STAKE and nk25 // 5 <= L.MAX_STAKE
+
+
+def test_v142_demo_extra_legs(monkeypatch):
+    """v1.42(追補225): お試し口座だけの脚(各 1,000 円)。未採用の候補と、実口座が条件で見送った脚。実口座の MENU には入らない。同じ日に 2 回買わない。"""
+    assert not ({l["id"] for l in L.DEMO_LEGS} & {l["id"] for l in L.MENU + L.ME_LEGS + L.MP_LEGS}) and all(l["demo_only"] and l["stake"] == 0 for l in L.DEMO_LEGS)
+    monkeypatch.setattr(L, "DEMO_EXTRA", True)
+    ids = lambda t: sorted(l["id"] for l in L.demo_legs_for_slot(t)); J = L.JST
+    assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["USDCHF_05D"]
+    assert ids(dt.datetime(2026, 12, 10, 9, 38, tzinfo=J)) == ["EURJPY_NPD", "GBPJPY_NPD", "USDJPY_NPD"] and ids(dt.datetime(2026, 12, 10, 9, 54, tzinfo=J)) == ["AUDJPY_NKD"]
+    assert ids(dt.datetime(2026, 12, 9, 9, 54, tzinfo=J)) == [] and len(ids(dt.datetime(2026, 12, 9, 6, 58, tzinfo=J))) == 6 and ids(dt.datetime(2026, 12, 7, 6, 58, tzinfo=J)) == []   # ゴトー日でない日・水曜だけ
+    monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); calls = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/buy": calls.append((base, body["contract"], body["amount"])); return 200, {"status": "success", "data": {"trade": len(calls), "order_properties": {"strike": 1.5}}}
+        return 200, {"status": "success", "data": {}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    async def fake_scan(wss, key, secs, done=None):
+        return [upd(f"{p}|FE|23H|HIGHLOW|HIGH", "2026-12-07T21:00:00.000Z", "1.95") for p in ("EURJPY", "NZDJPY", "USDJPY", "AUDJPY")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan); monkeypatch.setattr(L, "fetch_hourly", lambda pair, timeout=6: (_ for _ in ()).throw(OSError("offline")))
+    now = dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl"))
+        monkeypatch.delenv("THEOPTION_API_KEY", raising=False); monkeypatch.setattr(L, "key_for", lambda acc: None); assert L.run_demo_extra(tmp, log, now) == 0 and calls == []   # お試し口座のキーが無ければ何もしない
+        monkeypatch.setattr(L, "key_for", lambda acc: DEMO if acc == "demo" else None)
+        os.makedirs(os.path.join(tmp, "_diag")); state = {"2026-12-08": {"USDJPY_02": {"stake": 0, "note": "直前 4 時間に下げていない(または取得失敗)ため見送り"}, "AUDJPY_02": {"stake": 0, "note": "契約なし(判定時刻が一致する HIGHLOW が無い)"}}}
+        json.dump(state, open(os.path.join(tmp, "_diag", "live_state.json"), "w", encoding="utf-8"))
+        assert L.run_demo_extra(tmp, log, now) == 3
+        assert calls == [(L.HOSTS["demo"][0], f"{p}|FE|23H|HIGHLOW|HIGH", 1000) for p in ("EURJPY", "NZDJPY", "USDJPY")]   # 候補 2 本 + 条件で見送った USDJPY_02(契約なしの AUDJPY_02 は写さない)
+        rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
+        assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[3].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[3]
+        assert L.run_demo_extra(tmp, log, now) == 0 and len(calls) == 3   # 2 回目は買わない
+
+
+def test_v143_deadline_by_leg_and_reject_probe(monkeypatch):
+    """v1.43(追補227): 打ち切りは 23H 30 分 / 1H 10 分 / 月末の値決めの直後 2 分。実口座が保留になったら、お試し口座で同じ商品を 1 回だけ試して記録する。"""
+    assert L.STALE_RETRY_DEADLINE_MIN == 30 and L.stale_deadline_min({"kind": "23H"}) == 30 and L.stale_deadline_min({"kind": "1H"}) == 10 and L.stale_deadline_min(L.MP_LEGS[0]) == 2 and L.stale_deadline_min(L.ME_LEGS[0]) == 10
+    monkeypatch.setattr(L, "REJECT_PROBE", True); calls = []
+    def fake_rest(base, path, key, body=None, timeout=15): calls.append((base, body["contract"], body["amount"])); return 200, {"status": "success", "data": {"trade": 5, "order_properties": {"strike": 1.2}}}
+    monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "key_for", lambda acc: DEMO if acc == "demo" else None)
+    leg = next(l for l in L.MENU if l["id"] == "EURJPY_N6"); c = {"name": "EURJPY|FE|23H|HIGHLOW|HIGH", "expiration_time": "2026-12-07T21:00:00.000Z", "payout": "1.95"}
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl"))
+        assert L.reject_probe("demo", leg, c, dt.date(2026, 12, 7), tmp, log, [216]) is None and calls == []   # 実口座の時だけ
+        assert L.reject_probe("real", leg, c, dt.date(2026, 12, 7), tmp, log, [216]) is True and calls == [(L.HOSTS["demo"][0], "EURJPY|FE|23H|HIGHLOW|HIGH", 1000)]
+        row = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()[1]
+        assert row.startswith("2026-12-07,EURJPY_N6_RP,EURJPY,HIGH,1.95,1000,5,1.2,") and "お試し口座は約定" in row
+        monkeypatch.setattr(L, "rest", lambda *a, **k: (_ for _ in ()).throw(OSError("x"))); assert L.reject_probe("real", leg, c, dt.date(2026, 12, 7), tmp, log, [216]) is None   # 失敗しても例外を出さない
+    # 月末の値決めの直後は 2 分で打ち切る
+    fake_now = {"t": dt.datetime(2026, 12, 1, 0, 58, 0, tzinfo=L.JST)}
+    class FakeDT(dt.datetime):
+        @classmethod
+        def now(cls, tz=None): return fake_now["t"]
+    monkeypatch.setattr(L.dt, "datetime", FakeDT); monkeypatch.setattr(L, "REJECT_PROBE", False)
+    monkeypatch.setattr(L.time, "sleep", lambda s: fake_now.__setitem__("t", fake_now["t"] + dt.timedelta(seconds=s))); monkeypatch.setattr(L, "sleep_until", lambda t: fake_now.__setitem__("t", max(fake_now["t"], t)))
+    n = {"buy": 0}
+    def rest2(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 900000}}
+        if path == "/trading/buy": n["buy"] += 1; return 200, {"status": "fail", "errors": [{"errorCode": 216}]}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", rest2); D = dt.date
+    async def fake_scan(wss, key, secs, done=None): return [upd(f"{p}|FE|1H|HIGHLOW|{sel}", "2026-11-30T17:00:00.000Z", "1.90") for p in ("EURUSD", "GBPUSD", "AUDUSD", "USDCHF", "USDJPY") for sel in ("HIGH", "LOW")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan); monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: [(D(2026, 10, 30), 5000.0), (D(2026, 11, 27), 5150.0)])
+    with tempfile.TemporaryDirectory() as tmp:
+        L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), fake_now["t"])
+        assert fake_now["t"] <= dt.datetime(2026, 12, 1, 1, 2, 30, tzinfo=L.JST) and n["buy"] >= 15   # 01:02 までに打ち切り
+        rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines(); assert len(rows) == 6 and all("buy 拒否" in r for r in rows[1:])
 
 
 def test_v134_euraud_08(monkeypatch):
