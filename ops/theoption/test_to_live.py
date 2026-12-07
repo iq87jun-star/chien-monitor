@@ -764,7 +764,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.45" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.46" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -824,7 +824,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.45" and L.UJ_SIZING
+    assert L.VERSION == "1.46" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
