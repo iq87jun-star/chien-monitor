@@ -1,0 +1,15 @@
+{
+  "name": "kuruma-spec-db",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "fetch": "node pipeline/fetch-mlit.mjs",
+    "parse": "node pipeline/parse.mjs",
+    "build": "node pipeline/gen-pages.mjs",
+    "pipeline": "node pipeline/fetch-mlit.mjs && node pipeline/parse.mjs && node pipeline/gen-pages.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0"
+  }
+}
