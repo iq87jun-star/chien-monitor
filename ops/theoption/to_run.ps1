@@ -15,9 +15,11 @@ function Log([string]$s) {
     }
   }
 }
+$updOk = $true   # v1.47: 1 本でも取得に失敗したら残りは試さない(通信が不調の時に 60 秒 × 6 本 = 最大 6 分待って発注が遅れていた。12/7 16:04・12/8 09:57 の起動)
 foreach ($f in 'to_probe.py','to_summarize.py','to_setup.ps1','to_run.ps1','to_tenbai.py','to_live.py') {   # v0.9: 転売記録 / v1.0: 本番メニュー自動発注 も更新   # v0.4: 自分自身も取り直す(PS は起動時に全体を読み込むので実行中の上書きは次回から効く)
-  try { Invoke-WebRequest ("$raw/$f" + "?t=" + (Get-Date).Ticks) -OutFile (Join-Path $here ($f + ".new")) -UseBasicParsing -TimeoutSec 60; Move-Item -Force (Join-Path $here ($f + ".new")) (Join-Path $here $f) }
-  catch { Log "$(Get-Date -Format s) update failed $f : $_" }
+  if (-not $updOk) { continue }
+  try { Invoke-WebRequest ("$raw/$f" + "?t=" + (Get-Date).Ticks) -OutFile (Join-Path $here ($f + ".new")) -UseBasicParsing -TimeoutSec 8; Move-Item -Force (Join-Path $here ($f + ".new")) (Join-Path $here $f) }
+  catch { Log "$(Get-Date -Format s) update failed $f : $_"; $updOk = $false }
 }
 $cfg = Get-Content (Join-Path $here "to_config.json") -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($Mode -eq "mtlogsync") {   # v0.6: MT5共有FilesのEAログ(ChienMT_log_*.csv)をDrive同期フォルダへ冪等コピーして終了
