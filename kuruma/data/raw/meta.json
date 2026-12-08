@@ -1,19 +1,369 @@
 {
-  "edition": "R８.３",
-  "pageUrl": "https://www.mlit.go.jp/jidosha/jidosha_tk10_000050.html",
-  "fetchedAt": "2026-12-08",
-  "files": [
-    {
-      "key": "kei",
-      "label": "軽自動車",
-      "url": "https://www.mlit.go.jp/jidosha/content/001986940.xlsx",
-      "bytes": 125085
-    },
-    {
-      "key": "futsu",
-      "label": "普通・小型車",
-      "url": "https://www.mlit.go.jp/jidosha/content/001986923.xlsx",
-      "bytes": 360699
-    }
-  ]
+ "edition": "R8.3",
+ "year": 2026,
+ "pageUrl": "https://www.mlit.go.jp/jidosha/jidosha_tk10_000050.html",
+ "indexUrl": "https://www.mlit.go.jp/jidosha/jidosha_mn10_000002.html",
+ "fetchedAt": "2026-12-08",
+ "files": [
+  {
+   "file": "2026_kei_WLTC.xlsx",
+   "year": 2026,
+   "edition": "R8.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001986940.xlsx"
+  },
+  {
+   "file": "2026_kei_JC08.xlsx",
+   "year": 2026,
+   "edition": "R8.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001986947.xlsx"
+  },
+  {
+   "file": "2026_futsu_WLTC.xlsx",
+   "year": 2026,
+   "edition": "R8.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001986923.xlsx"
+  },
+  {
+   "file": "2026_futsu_JC08.xlsx",
+   "year": 2026,
+   "edition": "R8.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001986937.xlsx"
+  },
+  {
+   "file": "2025_kei_WLTC.xlsx",
+   "year": 2025,
+   "edition": "R7.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.3.G_K_WLTC.xlsx"
+  },
+  {
+   "file": "2025_kei_JC08.xlsx",
+   "year": 2025,
+   "edition": "R7.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.4.G_K_JC08.xlsx"
+  },
+  {
+   "file": "2025_futsu_WLTC.xlsx",
+   "year": 2025,
+   "edition": "R7.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.1.G_LD_WLTC.xlsx"
+  },
+  {
+   "file": "2025_futsu_JC08.xlsx",
+   "year": 2025,
+   "edition": "R7.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.2.G_LD_JC08.xlsx"
+  },
+  {
+   "file": "2024_kei_WLTC.xlsx",
+   "year": 2024,
+   "edition": "R6.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.3_2023_LD_G_kei_WLTC.xlsx"
+  },
+  {
+   "file": "2024_kei_JC08.xlsx",
+   "year": 2024,
+   "edition": "R6.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.4_2023_LD_G_kei_JC08.xlsx"
+  },
+  {
+   "file": "2024_futsu_WLTC.xlsx",
+   "year": 2024,
+   "edition": "R6.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.1_2023_LD_G_WLTC.xlsx"
+  },
+  {
+   "file": "2024_futsu_JC08.xlsx",
+   "year": 2024,
+   "edition": "R6.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/3.2_2023_LD_G_JC08.xlsx"
+  },
+  {
+   "file": "2023_kei_WLTC.xls",
+   "year": 2023,
+   "edition": "R5.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001741609.xls"
+  },
+  {
+   "file": "2023_kei_JC08.xls",
+   "year": 2023,
+   "edition": "R5.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001741610.xls"
+  },
+  {
+   "file": "2023_futsu_WLTC.xls",
+   "year": 2023,
+   "edition": "R5.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001741606.xls"
+  },
+  {
+   "file": "2023_futsu_JC08.xls",
+   "year": 2023,
+   "edition": "R5.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001741607.xls"
+  },
+  {
+   "file": "2022_kei_WLTC.xls",
+   "year": 2022,
+   "edition": "R4.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001474451.xls"
+  },
+  {
+   "file": "2022_kei_JC08.xls",
+   "year": 2022,
+   "edition": "R4.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001474452.xls"
+  },
+  {
+   "file": "2022_futsu_WLTC.xls",
+   "year": 2022,
+   "edition": "R4.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001474447.xls"
+  },
+  {
+   "file": "2022_futsu_JC08.xls",
+   "year": 2022,
+   "edition": "R4.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001474448.xls"
+  },
+  {
+   "file": "2021_kei_WLTC.xls",
+   "year": 2021,
+   "edition": "R3.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/5.4.Gkei_WLTC.xls"
+  },
+  {
+   "file": "2021_kei_JC08.xls",
+   "year": 2021,
+   "edition": "R3.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/5.5.Gkei_JC08.xls"
+  },
+  {
+   "file": "2021_futsu_WLTC.xls",
+   "year": 2021,
+   "edition": "R3.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/5.1.Gzyouyou_WLTC.xls"
+  },
+  {
+   "file": "2021_futsu_JC08.xls",
+   "year": 2021,
+   "edition": "R3.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/5.2.Gzyouyou_JC08.xls"
+  },
+  {
+   "file": "2020_kei_WLTC.xls",
+   "year": 2020,
+   "edition": "R2.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001339180.xls"
+  },
+  {
+   "file": "2020_kei_JC08.xls",
+   "year": 2020,
+   "edition": "R2.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001339183.xls"
+  },
+  {
+   "file": "2020_futsu_WLTC.xls",
+   "year": 2020,
+   "edition": "R2.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/jidosha/content/001337994.xls"
+  },
+  {
+   "file": "2020_futsu_JC08.xls",
+   "year": 2020,
+   "edition": "R2.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/jidosha/content/001337993.xls"
+  },
+  {
+   "file": "2019_kei_WLTC.xls",
+   "year": 2019,
+   "edition": "H31.3",
+   "cls": "kei",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/common/001282803.xls"
+  },
+  {
+   "file": "2019_kei_JC08.xls",
+   "year": 2019,
+   "edition": "H31.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001282802.xls"
+  },
+  {
+   "file": "2019_futsu_WLTC.xls",
+   "year": 2019,
+   "edition": "H31.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/common/001282807.xls"
+  },
+  {
+   "file": "2019_futsu_JC08.xls",
+   "year": 2019,
+   "edition": "H31.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001282806.xls"
+  },
+  {
+   "file": "2018_kei_JC08.xls",
+   "year": 2018,
+   "edition": "H30.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001225524.xls"
+  },
+  {
+   "file": "2018_futsu_WLTC.xls",
+   "year": 2018,
+   "edition": "H30.3",
+   "cls": "futsu",
+   "mode": "WLTC",
+   "url": "https://www.mlit.go.jp/common/001225520.xls"
+  },
+  {
+   "file": "2018_futsu_JC08.xls",
+   "year": 2018,
+   "edition": "H30.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001225521.xls"
+  },
+  {
+   "file": "2017_kei_JC08.xls",
+   "year": 2017,
+   "edition": "H29.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001178231.xls"
+  },
+  {
+   "file": "2017_futsu_JC08.xls",
+   "year": 2017,
+   "edition": "H29.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001178228.xls"
+  },
+  {
+   "file": "2016_kei_JC08.xls",
+   "year": 2016,
+   "edition": "H28.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001125029.xls"
+  },
+  {
+   "file": "2016_futsu_JC08.xls",
+   "year": 2016,
+   "edition": "H28.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001125027.xls"
+  },
+  {
+   "file": "2015_kei_JC08.xls",
+   "year": 2015,
+   "edition": "H27.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001084239.xls"
+  },
+  {
+   "file": "2015_futsu_JC08.xls",
+   "year": 2015,
+   "edition": "H27.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001084235.xls"
+  },
+  {
+   "file": "2014_kei_JC08.xls",
+   "year": 2014,
+   "edition": "H26.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001031311.xls"
+  },
+  {
+   "file": "2014_futsu_JC08.xls",
+   "year": 2014,
+   "edition": "H26.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/001031309.xls"
+  },
+  {
+   "file": "2013_kei_JC08.xls",
+   "year": 2013,
+   "edition": "H25.3",
+   "cls": "kei",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/000989171.xls"
+  },
+  {
+   "file": "2013_futsu_JC08.xls",
+   "year": 2013,
+   "edition": "H25.3",
+   "cls": "futsu",
+   "mode": "JC08",
+   "url": "https://www.mlit.go.jp/common/000989168.xls"
+  }
+ ]
 }
