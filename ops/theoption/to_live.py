@@ -38,12 +38,12 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.47"
+VERSION = "1.48"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
-MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 700000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
+MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 450000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
 FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
@@ -119,7 +119,11 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 #   10 年(〜2026-08、4 秒早い開始の上乗せなし): 月平均 約 +36.0 万円(v1.32 は 29.7 万円)、最悪月 −16.5 万円。後知恵の配分なので見込みは月 33〜34 万円。
 #   賭け金: 月曜 32,300 / 34,400 / 28,300、仲値 17,700、EURGBP・USDJPY・月末 3 本 20,200、AUDJPY 02:00 9,700、月末 USDCHF 30,300。
 #   1 日上限 400,000(最大の日 = 金曜下落の月曜 118,800 + 25 日の仲値が全通貨 ×1.5 199,000 + EURGBP 20,200 = 338,000)。
-STAKE_SCALE = 2.67
+# v1.48 (追補256・ユーザー決定 2026-12-09「進めて」): 15 年(2012〜2026)の答え合わせ(追補248〜255)を受けて、合格の 10 本だけ・全体 × 0.62。
+#   15 年で合格線を全期間で超えた脚だけを実口座に残す: 仲値 5 本、USDJPY 00:00・02:00・05:00、AUDJPY 02:00(下げた日だけ)、EURAUD 08:00、月末の直前 4 本・直後 5 本。
+#   月曜 3 本と EURGBP 23:00 はお試し口座へ(DEMO_LEGS_FORCED)。AUDJPY 02:00 の「下げていない日・取得失敗」は見送り(お試し口座が _SK で記録)。
+#   全体の倍率は「10 本の 15 年の落ち込みの 2 位(81.2 万円)を 50 万円に合わせる」= 2.67 × 0.616 = 1.64。15 年の計算: 月 約 25 万円・最大の落ち込み 約 56 万円・最悪の月 約 −40 万円。
+STAKE_SCALE = 1.64
 # v1.40(追補217 Q105・ユーザー決定 2026-12-06「②で進めて」): 月曜 0.75 → 0.5625、USDJPY 3 本 ×1.25、全体 2.02 → 2.14、月末の値決め直後の 5 本を追加。
 #   10 年の計算: 月 37.6 → 43.9 万円、最大の落ち込み 51.7 万円のまま、最悪月 −15.7 → −8.8 万円。1 日の上限は 400,000 → 600,000(月末の夜 + 深夜の脚 + 月曜が重なる日)。
 # v1.41(追補220・221 Q107・ユーザー決定 2026-12-06「最良配分で進めて」): 月曜 0.5625 → 0.28125、EURGBP ×0.5、EURAUD 08:00 ×1.5、AUDJPY 02:00 ×1.5、全体 2.14 → 2.67。
@@ -256,7 +260,7 @@ def record_friday(day, legs, out_dir, log):
 # ---- v1.20 (追補107〜109・ユーザー決定「Cでお願いします」): AUDJPY 02:00 の強弱 ----
 # 建てる直前の 4 時間(22:00 → 02:00 JST = 13:00 → 17:00 UTC)に AUDJPY が下げていた日は ×1.25、それ以外は ×0.75。
 # 10 年: 下げた日 60.2% / 他 53.2%(日単位 z 3.19、9/10 年)。外部の 1 時間足(fetch_hourly)で判定し、取得失敗・異常値(|騰落| > 3%)は ×1.0。
-AJ_SIZING = True; AJ_LEG = "AUDJPY_02"; AJ_MULT_DOWN = 1.25; AJ_MULT_OTHER = 0.75; AJ_MAX_BP = 300; AJ_HOURS = 4
+AJ_SIZING = True; AJ_LEG = "AUDJPY_02"; AJ_MULT_DOWN = 1.25; AJ_MULT_OTHER = 0.0; AJ_MULT_ERR = 0.0; AJ_MAX_BP = 300; AJ_HOURS = 4
 # ---- v1.36 (追補201・ユーザー決定 2026-12-04「4をお願いします」): 外部の価格(1 時間足)の「いまの値」を、業者のレートと突き合わせる ----
 # 条件(直前 4 時間の騰落)は外部の 1 か所から読んでいる。値が誤っていても気づけなかったので、発注の直前に業者のレートを読み、XCHK_MAX_BP を超えて食い違えば
 # その通貨の読み取りを「取得失敗」と同じ扱いにする(見送り、または強弱なしの ×1.0)。業者のレートが取れない時は突き合わせをせずに続ける(発注を止めない)。記録は jsonl の xcheck。
@@ -303,7 +307,7 @@ def ny_state(bars, entry_utc):
     ret = (now / ref - 1) * 10000
     return {"ref": round(ref, 5), "now": round(now, 5), "ret_bp": round(ret, 1), "down": ret < 0}
 def aj_mult(st):
-    if not isinstance(st, dict) or "error" in st or st.get("ret_bp") is None or abs(st["ret_bp"]) > AJ_MAX_BP: return 1.0
+    if not isinstance(st, dict) or "error" in st or st.get("ret_bp") is None or abs(st["ret_bp"]) > AJ_MAX_BP: return AJ_MULT_ERR   # v1.48: 取得失敗は見送り(分からない日は賭けない。v1.47 までは ×1.0)
     return AJ_MULT_DOWN if st.get("down") else AJ_MULT_OTHER
 # ---- v1.26 (追補150・ユーザー決定 2026-12-01「進めて」): USDJPY 02:00 HIGH。建てる直前の 4 時間(13:00 → 17:00 UTC)に USDJPY が下げた日だけ発注する ----
 # 10 年(FXCM 1 分足の中値): 下げた日 60.5%(926 本、前半 58.1 / 後半 63.2)/ 下げていない日 51.0%(損益分岐未満 → 見送り)。別データ(時間足 bid)では 56.7%。
@@ -824,6 +828,9 @@ def append_csv(path, header, row):
 # to_config.json の "demo_legs": [...] で上書き([] なら全脚が実口座)。検証が済んだ脚から外す。
 DEMO_LEGS_DEFAULT = []   # v1.13 (追補65・ユーザー「試運転後は本番に」): 仲値 5 本は 11/10・11/13 の v1.9 経路で 10/10 本が 09:55:01〜08 に約定・行使価格も市場と整合 → 実口座へ。全脚が実口座(お試しに戻す脚は to_config.json の demo_legs に書く)
 
+# v1.48: 15 年の答え合わせで不合格だった脚。to_config.json の内容にかかわらず、お試し口座で発注する(記録は続ける。実口座に戻すのは版を上げて行う)
+DEMO_LEGS_FORCED = ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6", "EURGBP_N6L")
+
 def load_config():
     cfg = {}
     try: cfg = json.load(open(os.path.join(HERE, "to_config.json"), encoding="utf-8-sig"))   # v1.3a: to_setup.ps1(PS 5.1 の Set-Content UTF8)は BOM 付きで書く。utf-8 だと読めず黙ってお試しに戻っていた
@@ -840,7 +847,7 @@ def load_account(out_dir):
 def demo_leg_ids(cfg=None):
     cfg = load_config() if cfg is None else cfg
     v = cfg.get("demo_legs")
-    return set(v) if isinstance(v, list) else set(DEMO_LEGS_DEFAULT)
+    return (set(v) if isinstance(v, list) else set(DEMO_LEGS_DEFAULT)) | set(DEMO_LEGS_FORCED)
 
 def account_for_leg(leg, base_account, cfg=None):
     """実口座が有効でも demo_legs に入っている脚はお試し口座で発注する(脚別口座)。"""
@@ -984,6 +991,10 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             if RUNUP_SIZING: stake = sized
         if leg["id"] == AJ_LEG and stake > 0:
             m = aj_mult(record_ny(day, leg, out_dir, log)); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.20: 直前 4 時間の騰落の配分(発注の直前に読む)
+            if AJ_SIZING and sized <= 0:   # v1.48: 下げていない日・取得失敗は見送り(15 年: 下げた日 60.6% / それ以外 53.7%、2012〜16 年は 50.6%)
+                rec["note"] = "AUDJPY 02:00: 直前 4 時間に下げていない(または取得失敗)ため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
+                append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
+                done[leg["id"]] = rec; continue
             if AJ_SIZING: stake = sized
         if leg["id"] == EA_LEG and stake > 0 and not record_ea(day, leg, out_dir, log):   # v1.34: 豪ドル安が主因の上げでない日・取得失敗は見送り
             rec["note"] = "EURAUD: 豪ドル安が主因の上げでない(または取得失敗)ため見送り"; log.write("skip", {"leg": leg["id"], "reason": rec["note"]})

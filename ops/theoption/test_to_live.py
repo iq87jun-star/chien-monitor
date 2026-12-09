@@ -9,6 +9,7 @@ def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行�
     def boom(timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_skew_csv", boom)
     monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})
+    monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ()); monkeypatch.setattr(L, "AJ_MULT_OTHER", 0.75); monkeypatch.setattr(L, "AJ_MULT_ERR", 1.0)   # v1.48: 既存のテストは v1.47 までの形(全脚が実口座、AUDJPY 02:00 は強弱だけ)で確かめる
     monkeypatch.setattr(L, "REJECT_PROBE", False)   # v1.43: 拒否の時のお試し口座での確認も、専用のテストだけで動かす
     monkeypatch.setattr(L, "NET_WAIT_SECS", 0)   # v1.44: 既存のテストでは通信の待ちを動かさない
     monkeypatch.setattr(L, "DEMO_EXTRA", False)   # v1.42: main() を呼ぶ既存のテストでは、お試し口座だけの脚を動かさない(専用のテストで確認)   # v1.33: 既存のテストは配分 1.0 の金額で確かめる(v1.33 の配分は専用のテストで)
@@ -764,7 +765,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.47" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.64\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.48" and L.DAILY_STAKE_CAP == 450000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -824,7 +825,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.47" and L.UJ_SIZING
+    assert L.VERSION == "1.48" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -854,7 +855,7 @@ def test_v140_post_fix_legs_and_reweight(monkeypatch):
     assert [(l["id"], l["sel"], by[l["id"]]) for l in L.MP_LEGS] == [("EURUSD_MP", "LOW", 42800), ("GBPUSD_MP", "LOW", 42800), ("AUDUSD_MP", "LOW", 42800), ("USDCHF_MP", "HIGH", 42800), ("USDJPY_MP", "HIGH", 42800)]
     # 1 日の上限: 月末の夜(直前 4 本 + 直後 5 本)+ 深夜の 4 本(強い側)+ EURGBP + EURAUD + 金曜下落の月曜
     night = 3 * int(round(26800 * L.UJ_MULT_YEN / 100) * 100) + int(round(10300 * L.AJ_MULT_DOWN / 100) * 100); mon = sum(int(round(by[i] * L.FRI_MULT_DOWN / 100) * 100) for i in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6"))
-    assert 3 * 21400 + 32100 + 5 * 42800 + night + 21400 + 21400 + mon <= 600000 <= L.DAILY_STAKE_CAP
+    assert 3 * 21400 + 32100 + 5 * 42800 + night + 21400 + 21400 + mon <= 600000   # v1.48 で 1 日の上限は 450,000 に下げた(v1.40 の計算だけ残す)
     # 暦: 冬時間は翌日 01:00 建て(判定 02:00 = ロンドン 17:00)、夏時間は翌日 00:00 建て(判定 01:00)
     w = [l for l in L.month_end_legs(dt.date(2026, 12, 1)) if l.get("me_post")]; assert len(w) == 5 and w[0]["entry"] == "01:00" and w[0]["judge"] == "02:00" and w[0]["_ldn"] == dt.date(2026, 11, 30)
     assert L.judge_utc(w[0], dt.date(2026, 12, 1)) == dt.datetime(2026, 11, 30, 17, 0, tzinfo=L.UTC)
@@ -891,7 +892,7 @@ def test_v140_post_fix_legs_and_reweight(monkeypatch):
 
 def test_v141_best_allocation(monkeypatch):
     """v1.41(追補221): 月曜 ×0.28125・EURGBP ×0.5・EURAUD ×1.5・AUDJPY 02:00 ×1.5・全体 2.67 倍・1 日上限 700,000。"""
-    src = open(L.__file__, encoding="utf-8").read(); assert "\nMON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25\n" in src and "\nSTAKE_SCALE = 2.67\n" in src
+    src = open(L.__file__, encoding="utf-8").read(); assert "\nMON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25\n" in src and "\nSTAKE_SCALE = 1.64\n" in src   # v1.48 で全体は 1.64 倍(v1.41 の配分の計算は下で 2.67 を当てて残す)
     assert '\nGRP_MULT = {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}' in src
     monkeypatch.setattr(L, "MON_MULT", 0.28125); monkeypatch.setattr(L, "NK_MULT", 1.25); monkeypatch.setattr(L, "UJG_MULT", 1.25); monkeypatch.setattr(L, "STAKE_SCALE", 2.67)
     monkeypatch.setattr(L, "GRP_MULT", {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5})
@@ -899,8 +900,8 @@ def test_v141_best_allocation(monkeypatch):
     assert (by["EURJPY_N6"], by["AUDJPY_N6"], by["NZDJPY_N6"]) == (16000, 17000, 14000) and all(by[i] == 23400 for i in by if i.endswith("_NK"))
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["EURGBP_N6L"], by["AUDJPY_02"], by["EURAUD_08"], by["EURUSD_ME"], by["USDCHF_ME"], by["EURUSD_MP"], by["USDJPY_MP"]) == (33400, 33400, 33400, 13400, 19200, 40000, 26700, 40000, 53400, 53400)
     night = 3 * int(round(33400 * L.UJ_MULT_YEN / 100) * 100) + int(round(19200 * L.AJ_MULT_DOWN / 100) * 100); mon = sum(int(round(by[i] * L.FRI_MULT_DOWN / 100) * 100) for i in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6"))
-    assert 3 * 26700 + 40000 + 5 * 53400 + night + 13400 + 40000 + mon <= L.DAILY_STAKE_CAP == 700000   # 月末の夜 + 深夜 4 本(強い側)+ EURGBP + EURAUD + 金曜下落の月曜
-    nk25 = 5 * int(round(23400 * L.GOTOBI_MULT["25"] * L.NK3_BOTH / 100) * 100); assert nk25 + night + 13400 + 40000 + mon <= L.DAILY_STAKE_CAP   # 25 日の仲値の日
+    assert 3 * 26700 + 40000 + 5 * 53400 + night + 13400 + 40000 + mon <= 700000 and L.DAILY_STAKE_CAP == 450000   # 月末の夜 + 深夜 4 本(強い側)+ EURGBP + EURAUD + 金曜下落の月曜
+    nk25 = 5 * int(round(23400 * L.GOTOBI_MULT["25"] * L.NK3_BOTH / 100) * 100); assert nk25 + night + 13400 + 40000 + mon <= 700000   # 25 日の仲値の日(v1.41 の上限)
     assert max(by.values()) * L.FRI_MULT_DOWN * L.BOOST_MULT <= L.MAX_STAKE and nk25 // 5 <= L.MAX_STAKE
 
 
@@ -1183,3 +1184,21 @@ def test_v138_usdjpy05_orders_on_the_hour(monkeypatch):
     e2 = dt.datetime(2026, 12, 2, 2, 0, tzinfo=L.JST)
     sleeps, ev = run(dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), "USDJPY_02", [H(13, 158.50, 158.4), H(16, 158.30, 158.20)])
     assert sleeps == [e2 + dt.timedelta(seconds=10)] and any(isinstance(x, tuple) for x in ev)       # 02:00 の脚は従来どおり
+
+
+def test_v148_ten_legs(monkeypatch):
+    """v1.48(追補256): 合格の 10 本・全体 × 0.62。月曜 3 本と EURGBP はお試し口座へ、AUDJPY 02:00 は下げた日だけ。"""
+    src = open(L.__file__, encoding="utf-8").read(); assert '\nDEMO_LEGS_FORCED = ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6", "EURGBP_N6L")\n' in src and "AJ_MULT_OTHER = 0.0; AJ_MULT_ERR = 0.0;" in src
+    monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6", "EURGBP_N6L")); monkeypatch.setattr(L, "AJ_MULT_OTHER", 0.0); monkeypatch.setattr(L, "AJ_MULT_ERR", 0.0)
+    monkeypatch.setattr(L, "STAKE_SCALE", 1.64); monkeypatch.setattr(L, "MON_MULT", 0.28125); monkeypatch.setattr(L, "NK_MULT", 1.25); monkeypatch.setattr(L, "UJG_MULT", 1.25)
+    monkeypatch.setattr(L, "GRP_MULT", {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5})
+    legs = {l["id"]: l for l in L.MENU + L.ME_LEGS + L.MP_LEGS}; by = {i: L.base_stake(l) for i, l in legs.items()}
+    assert (by["USDJPY_NK"], by["USDJPY_00"], by["AUDJPY_02"], by["EURAUD_08"], by["EURUSD_ME"], by["USDCHF_ME"], by["EURUSD_MP"]) == (14400, 20500, 11800, 24600, 16400, 24600, 32800)
+    assert int(round(by["AUDJPY_02"] * L.AJ_MULT_DOWN / 100) * 100) == 14800
+    assert L.aj_mult({"ret_bp": -50.0, "down": True}) == 1.25 and L.aj_mult({"ret_bp": 10.0, "down": False}) == 0.0 and L.aj_mult({"error": "x"}) == 0.0
+    for cfg in ({}, {"demo_legs": []}, {"demo_legs": ["USDJPY_NK"]}):   # to_config.json に何が書いてあっても、不合格の 4 本はお試し口座
+        assert all(L.account_for_leg(legs[i], "real", cfg) == "demo" for i in L.DEMO_LEGS_FORCED)
+        assert all(L.account_for_leg(legs[i], "real", cfg) == "real" for i in ("USDJPY_00", "USDJPY_02", "USDJPY_05", "AUDJPY_02", "EURAUD_08", "EURUSD_ME", "USDCHF_ME", "USDJPY_MP"))
+    assert L.account_for_leg(legs["USDJPY_NK"], "real", {}) == "real" and L.account_for_leg(legs["USDJPY_NK"], "real", {"demo_legs": ["USDJPY_NK"]}) == "demo"
+    nk25 = 5 * int(round(int(round(by["USDJPY_NK"] * 1.5 / 100) * 100) * 1.5 / 100) * 100); night = 3 * int(round(by["USDJPY_00"] * L.UJ_MULT_YEN / 100) * 100) + 14800
+    assert nk25 + night + by["EURAUD_08"] <= 450000 and 3 * by["EURUSD_ME"] + by["USDCHF_ME"] + 5 * by["EURUSD_MP"] + night + by["EURAUD_08"] <= 450000
