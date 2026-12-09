@@ -764,7 +764,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.46" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.67\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.47" and L.DAILY_STAKE_CAP == 700000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -824,7 +824,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.46" and L.UJ_SIZING
+    assert L.VERSION == "1.47" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -953,9 +953,9 @@ def test_v143_deadline_by_leg_and_reject_probe(monkeypatch):
     with tempfile.TemporaryDirectory() as tmp:
         log = L.Log(os.path.join(tmp, "l.jsonl"))
         assert L.reject_probe("demo", leg, c, dt.date(2026, 12, 7), tmp, log, [216]) is None and calls == []   # 実口座の時だけ
-        assert L.reject_probe("real", leg, c, dt.date(2026, 12, 7), tmp, log, [216]) is True and calls == [(L.HOSTS["demo"][0], "EURJPY|FE|23H|HIGHLOW|HIGH", 1000)]
+        assert L.reject_probe("real", leg, c, dt.date(2026, 12, 7), tmp, log, [216], 12000) is True and calls == [(L.HOSTS["demo"][0], "EURJPY|FE|23H|HIGHLOW|HIGH", 12000)]   # v1.47: 実口座と同じ金額
         row = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()[1]
-        assert row.startswith("2026-12-07,EURJPY_N6_RP,EURJPY,HIGH,1.95,1000,5,1.2,") and "お試し口座は約定" in row
+        assert row.startswith("2026-12-07,EURJPY_N6_RP,EURJPY,HIGH,1.95,12000,5,1.2,") and "お試し口座は約定" in row and "同じ金額 12000 円" in row
         monkeypatch.setattr(L, "rest", lambda *a, **k: (_ for _ in ()).throw(OSError("x"))); assert L.reject_probe("real", leg, c, dt.date(2026, 12, 7), tmp, log, [216]) is None   # 失敗しても例外を出さない
     # 月末の値決めの直後は 2 分で打ち切る
     fake_now = {"t": dt.datetime(2026, 12, 1, 0, 58, 0, tzinfo=L.JST)}
@@ -1029,6 +1029,30 @@ def test_v145_scan_retry_on_network_error(monkeypatch):
     with tempfile.TemporaryDirectory() as tmp:
         assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), now) == 0 and st["scan"] == 3 and bought == []
         assert "契約なし" in open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read()
+
+
+def test_v147_prep_deadline_and_demo_lock(monkeypatch):
+    """v1.47(追補239): 05:00 の準備は 45 秒前から。下げの主因の読み取りは残り時間が無ければ打ち切り ×1.0。お試し口座だけの脚は印のファイルで二重買いを防ぐ。"""
+    assert L.PREP_SECS == 45
+    st_uj = {"ref": 160.5, "now": 160.3, "ret_bp": -12.5, "down": True}; leg = next(l for l in L.MENU if l["id"] == "USDJPY_05"); n = {"f": 0}
+    def slow_fetch(pair, timeout=12): n["f"] += 1; raise OSError("should not be called")
+    monkeypatch.setattr(L, "fetch_hourly", slow_fetch)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl"))
+        dr = L.record_uj_driver(dt.date(2026, 12, 8), leg, st_uj, tmp, log, deadline=dt.datetime.now(L.JST) - dt.timedelta(seconds=5))   # 締め切りを過ぎている → 読まずに打ち切り
+        assert "error" in dr and "時間切れ" in dr["error"] and n["f"] == 0 and L.uj_mult(dr) == 1.0
+    # 印のファイル: 同じ日・同じ脚は 1 回だけ
+    monkeypatch.setattr(L, "DEMO_EXTRA", True); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); calls = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/buy": calls.append(body["contract"]); return 200, {"status": "success", "data": {"trade": len(calls), "order_properties": {"strike": 1.5}}}
+        return 200, {"status": "success", "data": {}}
+    monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "key_for", lambda acc: DEMO if acc == "demo" else None)
+    async def fake_scan(wss, key, secs, done=None): return [upd(f"{p}|FE|23H|HIGHLOW|HIGH", "2026-12-07T21:00:00.000Z", "1.95") for p in ("EURJPY", "NZDJPY")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan); now = dt.datetime(2026, 12, 8, 1, 58, tzinfo=L.JST)
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "_diag", "locks")); open(os.path.join(tmp, "_diag", "locks", "demo_extra_2026-12-08_EURJPY_02D.lock"), "w").close()   # 別の起動が EURJPY を先に取った状態
+        assert L.run_demo_extra(tmp, L.Log(os.path.join(tmp, "l.jsonl")), now) == 1 and calls == ["NZDJPY|FE|23H|HIGHLOW|HIGH"]
+        assert os.path.exists(os.path.join(tmp, "_diag", "locks", "demo_extra_2026-12-08_NZDJPY_02D.lock"))
 
 
 def test_v134_euraud_08(monkeypatch):
@@ -1131,7 +1155,7 @@ def test_v136_cross_check_with_broker_rate(monkeypatch):
 
 def test_v138_usdjpy05_orders_on_the_hour(monkeypatch):
     """v1.38(追補208): USDJPY 05:00 は定刻の 30 秒前から契約と条件を読み、定刻まで待って発注する。02:00 の脚は従来どおり(定刻 +10 秒から)。"""
-    assert L.PREP_LEGS == {"USDJPY_05"} and L.PREP_SECS == 30
+    assert L.PREP_LEGS == {"USDJPY_05"} and L.PREP_SECS == 45
     monkeypatch.setattr(L, "STAKE_SCALE", 2.02); monkeypatch.setattr(L.time, "sleep", lambda s: None)
     H = lambda h, o, c: (dt.datetime(2026, 12, 1, h), o, c)
     def run(now, leg_id, bars):
@@ -1151,7 +1175,7 @@ def test_v138_usdjpy05_orders_on_the_hour(monkeypatch):
         return sleeps, events
     e5 = dt.datetime(2026, 12, 2, 5, 0, tzinfo=L.JST)
     sleeps, ev = run(dt.datetime(2026, 12, 2, 4, 58, tzinfo=L.JST), "USDJPY_05", [H(16, 158.50, 158.4), H(19, 158.30, 158.25)])
-    assert sleeps == [e5 - dt.timedelta(seconds=30), e5]                                    # 30 秒前に起きて契約と条件を読み、定刻まで待つ
+    assert sleeps == [e5 - dt.timedelta(seconds=45), e5]                                    # v1.47: 45 秒前に起きて契約と条件を読み、定刻まで待つ
     buy = next(i for i, x in enumerate(ev) if isinstance(x, tuple)); assert ev[buy] == ("buy", 25200)   # 4 通貨とも同じ下げ = 円高が主因 ×1.25(20,200 × 1.25 = 25,250 → 100 円単位で 25,200)
     assert ev.index("scan") < ev.index("cond") < len(ev) - 1 - ev[::-1].index("sleep") < buy and "cond" not in ev[buy:]   # 条件は発注の前(定刻前)に読み終え、発注の時には読み直さない
     sleeps, ev = run(dt.datetime(2026, 12, 2, 4, 58, tzinfo=L.JST), "USDJPY_05", [H(16, 158.00, 158.1), H(19, 158.30, 158.25)])
