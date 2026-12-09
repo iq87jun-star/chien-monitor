@@ -1,0 +1,56 @@
+# Garmin Connect のデータから、今日の練習の目安(休養・軽め・ポイント練習)と負荷・回復の様子を Discord に送る(garmin/)。
+#   - garmin/ を変更する push・PR: 単体テスト
+#   - 定期実行(毎日 8:13 JST、朝の睡眠・HRV が同期された後)・手動実行: 取得 → 分析 → Discord
+#
+# このリポジトリは公開なので、健康データはコミットもログ出力もしない(Discord にだけ送る)。
+#
+# Secrets(設定手順は garmin/README.md):
+#   GARMIN_TOKENS          … garmin/setup_token.py で作るログイン情報(2段階認証ありでも可)
+#   GARMIN_EMAIL / GARMIN_PASSWORD … 予備(任意。2段階認証がオフの場合だけ使える)
+#   GARMIN_DISCORD_WEBHOOK … 送り先(未設定なら何もしない)
+
+name: garmin-coach
+
+on:
+  push:
+    paths: ["garmin/**", ".github/workflows/garmin-coach.yml"]
+  pull_request:
+    paths: ["garmin/**", ".github/workflows/garmin-coach.yml"]
+  schedule:
+    - cron: "13 23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: garmin
+
+jobs:
+  test:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest -v
+
+  coach:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python coach.py
+        env:
+          GARMIN_TOKENS: ${{ secrets.GARMIN_TOKENS }}
+          GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+          GARMIN_DISCORD_WEBHOOK: ${{ secrets.GARMIN_DISCORD_WEBHOOK }}
