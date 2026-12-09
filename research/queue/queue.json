@@ -5617,19 +5617,20 @@
   {
    "id": "Q321",
    "slug": "v4_reversal_wed_roll_overlap",
-   "status": "registered",
+   "status": "done",
    "cells": 0,
    "order": 155,
    "registered": "2026-12-10",
    "title": "USDJPY の逆張り(v4)と水曜ロールが重なる頻度と、重なる週だけロールを減らす形の費用(診断)",
    "program": "毎朝の改良検証(I-28)",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "docs": [
-    "docs/244_morning_research_queue.md"
+    "docs/244_morning_research_queue.md",
+    "docs/563_q321_v4_reversal_wed_roll_overlap.md"
    ],
    "note": "v4_cell と同じ規則で建玉の期間を出し、q147 のロール 5 本と重ねる。T1 全部見送り / T2 USDJPY だけ見送り / T3 0.7 倍。重なり ≥ 5% かつ 費用 ≤ 0.10%/年 なら最小費用の形を規則対応の候補に。照合 = v4_cell の合計と一致。",
-   "result": ""
+   "result": "記録だけ: 重なる水曜は 285 回中 43 回(15.1%)だが、その水曜のロールは普段より良く(平均 9.7 bps・勝ち 81% / 重ならない水曜 2.1 bps・57%)、避ける形の費用は年 0.64〜2.29%(基準 0.10%)。ロールの側は削らない。"
   }
  ],
  "runs": [
@@ -8172,6 +8173,15 @@
    "cells": 2,
    "cumulative_cells": 11607,
    "note": "毎朝の改良検証(I-27・I-26)。Q319 はスワップ次第(P2 では止める側)・Q320 悪化。docs/562"
+  },
+  {
+   "date": "2026-12-10",
+   "items": [
+    "Q321"
+   ],
+   "cells": 0,
+   "cumulative_cells": 11607,
+   "note": "毎朝の改良検証(I-28・診断)。重なり 15.1%・避ける形の費用は年 0.64〜2.29% で基準(0.10%)を越える → 記録だけ。docs/563"
   }
  ],
  "external_checks": [
