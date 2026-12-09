@@ -1179,7 +1179,7 @@ def test_v138_usdjpy05_orders_on_the_hour(monkeypatch):
     buy = next(i for i, x in enumerate(ev) if isinstance(x, tuple)); assert ev[buy] == ("buy", 25200)   # 4 通貨とも同じ下げ = 円高が主因 ×1.25(20,200 × 1.25 = 25,250 → 100 円単位で 25,200)
     assert ev.index("scan") < ev.index("cond") < len(ev) - 1 - ev[::-1].index("sleep") < buy and "cond" not in ev[buy:]   # 条件は発注の前(定刻前)に読み終え、発注の時には読み直さない
     sleeps, ev = run(dt.datetime(2026, 12, 2, 4, 58, tzinfo=L.JST), "USDJPY_05", [H(16, 158.00, 158.1), H(19, 158.30, 158.25)])
-    assert sleeps == [e5 - dt.timedelta(seconds=30), e5] and not any(isinstance(x, tuple) for x in ev)   # 下げていない日は見送り
+    assert sleeps == [e5 - dt.timedelta(seconds=45), e5] and not any(isinstance(x, tuple) for x in ev)   # 下げていない日は見送り
     e2 = dt.datetime(2026, 12, 2, 2, 0, tzinfo=L.JST)
     sleeps, ev = run(dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), "USDJPY_02", [H(13, 158.50, 158.4), H(16, 158.30, 158.20)])
     assert sleeps == [e2 + dt.timedelta(seconds=10)] and any(isinstance(x, tuple) for x in ev)       # 02:00 の脚は従来どおり
