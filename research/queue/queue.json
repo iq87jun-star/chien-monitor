@@ -5613,6 +5613,23 @@
    ],
    "note": "基準 = Q253 の episode(買い持ち 0.34 → 0.36・含み益 +1.151%)。型 = 順張り 0.36(Q310 の ep + 追随型の失格線)。開始 −2.885%。照合 = Q253 の現状の行を 2 つの関数で再現。",
    "result": "悪化: 到達 98.1 → 75.7・失格 1.9 → 15.7(①)。② はほぼ同じ。いまの形(買い持ち)のまま。"
+  },
+  {
+   "id": "Q321",
+   "slug": "v4_reversal_wed_roll_overlap",
+   "status": "registered",
+   "cells": 0,
+   "order": 155,
+   "registered": "2026-12-10",
+   "title": "USDJPY の逆張り(v4)と水曜ロールが重なる頻度と、重なる週だけロールを減らす形の費用(診断)",
+   "program": "毎朝の改良検証(I-28)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "v4_cell と同じ規則で建玉の期間を出し、q147 のロール 5 本と重ねる。T1 全部見送り / T2 USDJPY だけ見送り / T3 0.7 倍。重なり ≥ 5% かつ 費用 ≤ 0.10%/年 なら最小費用の形を規則対応の候補に。照合 = v4_cell の合計と一致。",
+   "result": ""
   }
  ],
  "runs": [
