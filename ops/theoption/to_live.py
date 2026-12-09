@@ -38,12 +38,12 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.48"
+VERSION = "1.49"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
-MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 450000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
+MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 600000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
 FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
@@ -123,7 +123,11 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 #   15 年で合格線を全期間で超えた脚だけを実口座に残す: 仲値 5 本、USDJPY 00:00・02:00・05:00、AUDJPY 02:00(下げた日だけ)、EURAUD 08:00、月末の直前 4 本・直後 5 本。
 #   月曜 3 本と EURGBP 23:00 はお試し口座へ(DEMO_LEGS_FORCED)。AUDJPY 02:00 の「下げていない日・取得失敗」は見送り(お試し口座が _SK で記録)。
 #   全体の倍率は「10 本の 15 年の落ち込みの 2 位(81.2 万円)を 50 万円に合わせる」= 2.67 × 0.616 = 1.64。15 年の計算: 月 約 25 万円・最大の落ち込み 約 56 万円・最悪の月 約 −40 万円。
-STAKE_SCALE = 1.64
+# v1.49 (追補271・ユーザー決定 2026-12-09「候補の形で進めて。1.47 はデモで採用してください」):
+#   実口座 = 合格の 10 本 × 全体 2.23(v1.48 の 1.36 倍)+ 落ち込みで半分にする決まり(下の DD_RULE)。15 年の計算: 月 約 32 万円・落ち込み 1 位 53 万 / 2 位 50 万円・最悪の月 約 −37 万円。
+#   お試し口座 = v1.47 の形(13 本・全体 2.67、決まりなし)を実額で動かす(DEMO_V147)。実口座と同じ商品を v1.47 の額で買い、月曜 3 本・EURGBP・AUDJPY 02:00 の下げていない日も v1.47 の額で買う。
+STAKE_SCALE = 2.23
+DEMO_V147 = True; DEMO_STAKE_SCALE = 2.67   # お試し口座に回した脚(DEMO_LEGS_FORCED)と、実口座の写し(shadow)の額の基準
 # v1.40(追補217 Q105・ユーザー決定 2026-12-06「②で進めて」): 月曜 0.75 → 0.5625、USDJPY 3 本 ×1.25、全体 2.02 → 2.14、月末の値決め直後の 5 本を追加。
 #   10 年の計算: 月 37.6 → 43.9 万円、最大の落ち込み 51.7 万円のまま、最悪月 −15.7 → −8.8 万円。1 日の上限は 400,000 → 600,000(月末の夜 + 深夜の脚 + 月曜が重なる日)。
 # v1.41(追補220・221 Q107・ユーザー決定 2026-12-06「最良配分で進めて」): 月曜 0.5625 → 0.28125、EURGBP ×0.5、EURAUD 08:00 ×1.5、AUDJPY 02:00 ×1.5、全体 2.14 → 2.67。
@@ -131,7 +135,7 @@ STAKE_SCALE = 1.64
 MON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25
 GRP_MULT = {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
 def group_mult(leg): return GRP_MULT[leg["id"]] if leg["id"] in GRP_MULT else MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") else 1.0))
-def base_stake(leg): return int(round(leg["stake"] * STAKE_SCALE * group_mult(leg) / 100) * 100)
+def base_stake(leg): return int(round(leg["stake"] * (DEMO_STAKE_SCALE if (DEMO_V147 and leg["id"] in DEMO_LEGS_FORCED) else STAKE_SCALE) * group_mult(leg) / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。
 #   建ては JST で夏時間 23:00(同日)/ 冬時間 00:00(翌日)。向きは発注の直前に決めるので sel は None。既存 10 脚との月次相関 +0.03。
@@ -640,6 +644,11 @@ SPREAD_SHADOW = True
 #   買う順番を通貨ごと・日ごとに入れ替えて、平均で打ち消す。お試し口座だけ。記録に順番(order)を残す。
 def spread_first(day, idx): return (day.toordinal() + idx) % 2 == 1
 def spread_name(contract): return contract.replace("|HIGHLOW|", "|SPREAD|") if "|HIGHLOW|" in contract else None
+def shadow_amount(rec):
+    """実口座で買えた脚の、お試し口座での額。DEMO_V147 なら v1.47 の額(100 円単位、上限 MAX_STAKE)、そうでなければ 1,000 円。"""
+    if not DEMO_V147: return SHADOW_STAKE
+    try: return int(min(MAX_STAKE, max(1000, round(float(rec["stake"]) / float(rec.get("dd_mult") or 1.0) * DEMO_STAKE_SCALE / STAKE_SCALE / 100) * 100)))
+    except Exception: return SHADOW_STAKE
 def run_shadow(out_dir, log, now_jst, ids):
     """実口座の発注がすべて終わった後に呼ぶ。失敗しても何もしない(実口座の発注には影響しない)。再試行なし・1 脚 1 回。"""
     k = key_for("demo")
@@ -664,11 +673,15 @@ def run_shadow(out_dir, log, now_jst, ids):
             try: st2, r2 = rest(base, "/trading/buy", k, buy_body(sp, rec["exp"], SHADOW_STAKE), timeout=10); return st2, (r2 or {})
             except Exception as e: log.write("error", "shadow_spread " + repr(e)[:200]); return None
         if first: sp_res = buy_sp(); time.sleep(FAST_GAP)
-        st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], SHADOW_STAKE), timeout=10); resp = resp or {}
+        amt = shadow_amount(rec)   # v1.49: お試し口座は v1.47 の額(実口座の額 ÷ 落ち込みの倍率 × 2.67 ÷ 2.23)
+        st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], amt), timeout=10); resp = resp or {}
+        if resp.get("status") != "success" and amt != SHADOW_STAKE and not (set(err_codes(resp)) & TRANSIENT_CODES):   # 残高不足などで通らなければ 1,000 円で記録だけ残す
+            log.write("shadow_fallback", {"leg": l["id"], "amount": amt, "codes": err_codes(resp)}); time.sleep(FAST_GAP); amt = SHADOW_STAKE
+            st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], amt), timeout=10); resp = resp or {}
         d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
         log.write("shadow", {"leg": l["id"], "http": st, "real_trade": rec.get("trade"), "real_strike": rec.get("strike"), "demo_trade": d.get("trade"), "demo_strike": op.get("strike"), "codes": err_codes(resp), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
         got[l["id"]] = {"trade": str(d.get("trade")) if ok else "", "strike": op.get("strike"), "real_trade": rec.get("trade")}
-        append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], rec["contract"].rsplit("|", 1)[-1], rec.get("payout"), SHADOW_STAKE if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", rec["contract"], f"shadow(実口座 trade {rec.get('trade')})" + ("" if ok else " 拒否 " + str(err_codes(resp)))])
+        append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], rec["contract"].rsplit("|", 1)[-1], rec.get("payout"), amt if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", rec["contract"], f"shadow(実口座 trade {rec.get('trade')})" + ("" if ok else " 拒否 " + str(err_codes(resp)))])
         n += ok; sh[str(day)] = got; json.dump(sh, open(sh_path, "w", encoding="utf-8"), ensure_ascii=False); time.sleep(FAST_GAP)
         if sp and not first: sp_res = buy_sp()
         if sp and sp_res:   # v1.35: スプレッド型の記録(お試し口座だけ。失敗しても続ける)
@@ -710,6 +723,12 @@ def demo_legs_for_slot(now_jst, window_min=5):
             d = (jst(day, leg["entry"]) - now_jst).total_seconds()
             if -180 <= d <= window_min * 60: out.append(dict(leg, _day=day))
     return out
+V147_AJ_OTHER = 0.75   # v1.47 までの AUDJPY 02:00: 下げていない日は ×0.75
+def demo_extra_amount(leg):
+    """お試し口座だけの脚の額。v1.47 で実口座が買っていた「AUDJPY 02:00 の下げていない日」(AUDJPY_02_SK)だけ v1.47 の額、他は 1,000 円。"""
+    if DEMO_V147 and leg["id"] == AJ_LEG + "_SK" and str(leg.get("_why", "")).startswith("AUDJPY 02:00"):
+        return int(round(leg["stake"] * DEMO_STAKE_SCALE * GRP_MULT.get(AJ_LEG, 1.0) * V147_AJ_OTHER / 100) * 100)
+    return DEMO_EXTRA_STAKE
 def run_demo_extra(out_dir, log, now_jst):
     k = key_for("demo")
     if not DEMO_EXTRA or not k or not key_matches_account("demo", k): return 0
@@ -746,10 +765,13 @@ def run_demo_extra(out_dir, log, now_jst):
         if not c:
             log.write("demo_extra", {"leg": l["id"], "skip": "契約なし"}); append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], l["sel"], "", 0, "", "", "", note + " 契約なし"])
             ex.setdefault(str(day), {})[l["id"]] = {"trade": "", "note": "契約なし"}; json.dump(ex, open(ex_path, "w", encoding="utf-8"), ensure_ascii=False); continue
-        st, resp = rest(base, "/trading/buy", k, buy_body(c["name"], c["expiration_time"], DEMO_EXTRA_STAKE), timeout=10); resp = resp or {}
+        amt = demo_extra_amount(l)   # v1.49: AUDJPY 02:00 の下げていない日は v1.47 の額(お試し口座 = v1.47 の形)。他は 1,000 円
+        st, resp = rest(base, "/trading/buy", k, buy_body(c["name"], c["expiration_time"], amt), timeout=10); resp = resp or {}
+        if resp.get("status") != "success" and amt != DEMO_EXTRA_STAKE and not (set(err_codes(resp)) & TRANSIENT_CODES):
+            time.sleep(FAST_GAP); amt = DEMO_EXTRA_STAKE; st, resp = rest(base, "/trading/buy", k, buy_body(c["name"], c["expiration_time"], amt), timeout=10); resp = resp or {}
         d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
-        log.write("demo_extra", {"leg": l["id"], "http": st, "contract": c["name"], "demo_trade": d.get("trade"), "strike": op.get("strike"), "codes": err_codes(resp), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
-        append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], l["sel"], c["payout"], DEMO_EXTRA_STAKE if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", c["name"], note + ("" if ok else " 拒否 " + str(err_codes(resp)))])
+        log.write("demo_extra", {"leg": l["id"], "amount": amt, "http": st, "contract": c["name"], "demo_trade": d.get("trade"), "strike": op.get("strike"), "codes": err_codes(resp), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
+        append_csv(os.path.join(out_dir, "live_entries_demo.csv"), hdr, [str(day), l["id"], l["pair"], l["sel"], c["payout"], amt if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", c["name"], note + ("" if ok else " 拒否 " + str(err_codes(resp)))])
         ex.setdefault(str(day), {})[l["id"]] = {"trade": str(d.get("trade")) if ok else "", "strike": op.get("strike")}; json.dump(ex, open(ex_path, "w", encoding="utf-8"), ensure_ascii=False)
         n += ok; time.sleep(FAST_GAP)
     log.say("お試し口座だけの脚:", n, "本"); return n
@@ -827,6 +849,46 @@ def append_csv(path, header, row):
 # v1.6 (追補37・ユーザー裁定 B): 実口座に切り替えても、未検証の脚はお試し口座に残す。既定は月曜 07:00 の 3 本(11/9 の再試行経路の確認待ち)と仲値 3 本(11/5・11/10・11/13 のデモ検証待ち)。
 # to_config.json の "demo_legs": [...] で上書き([] なら全脚が実口座)。検証が済んだ脚から外す。
 DEMO_LEGS_DEFAULT = []   # v1.13 (追補65・ユーザー「試運転後は本番に」): 仲値 5 本は 11/10・11/13 の v1.9 経路で 10/10 本が 09:55:01〜08 に約定・行使価格も市場と整合 → 実口座へ。全脚が実口座(お試しに戻す脚は to_config.json の demo_legs に書く)
+
+# ---- v1.49 (追補266〜271): 落ち込みで半分にする決まり ----
+# 実口座の「等倍に直した損益」の累計が最高値から DD_HALF_AT 円を超えて下がったら、実口座の全部の脚を DD_MULT 倍にする。落ち込みが DD_RESTORE_AT 円以内に戻ったら元に戻す。
+# 15 年(合格の 10 本): 境目を 10〜35 万円(等倍 1.0 のとき)のどこに置いても、月平均 ÷ 最大の落ち込みが 3 期間とも改善。止める(0 倍)より半分のほうが安定。27.2 万 = 20 万 × 1.36。
+# 損益は --settle が取り込む実口座の取引履歴から数える(半分で買った取引は等倍に直す)。DD_START より前に建てた取引は数えない。状態は _diag/dd_rule.json。
+DD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5; DD_START = "2026-12-10"
+def dd_path(out_dir): return os.path.join(out_dir, "_diag", "dd_rule.json")
+def dd_load(out_dir):
+    try: st = json.load(open(dd_path(out_dir), encoding="utf-8"))
+    except Exception: st = {}
+    return dict({"cum": 0.0, "peak": 0.0, "half": False, "mults": {}, "seen": []}, **(st if isinstance(st, dict) else {}))
+def dd_save(out_dir, st):
+    os.makedirs(os.path.dirname(dd_path(out_dir)), exist_ok=True); json.dump(st, open(dd_path(out_dir), "w", encoding="utf-8"), ensure_ascii=False)
+def dd_mult(out_dir): return DD_MULT if (DD_RULE and dd_load(out_dir).get("half")) else 1.0
+def dd_key(contract, exp): return f"{contract}@{str(exp)[:16]}"
+def dd_note_trade(out_dir, contract, exp, mult):
+    """買えた取引に掛けていた倍率を覚える(取引履歴の id と発注の id は別なので、商品名 + 判定時刻で引く)。"""
+    st = dd_load(out_dir); st["mults"][dd_key(contract, exp)] = mult
+    if len(st["mults"]) > 400: st["mults"] = dict(list(st["mults"].items())[-300:])
+    dd_save(out_dir, st)
+def dd_step(st, pnl_full):
+    st["cum"] += pnl_full; st["peak"] = max(st["peak"], st["cum"]); dd = st["peak"] - st["cum"]
+    if dd > DD_HALF_AT: st["half"] = True
+    elif dd <= DD_RESTORE_AT: st["half"] = False
+    return dd
+def dd_update(out_dir, rows, log):
+    """--settle で呼ぶ。実口座の確定した取引を判定の順に読み、等倍に直した損益で状態を進める。"""
+    st = dd_load(out_dir); seen = set(st["seen"]); n = 0; was = st["half"]
+    for r in sorted(rows, key=lambda r: str(r.get("expiration_time"))):
+        tid = str(r.get("trade_action_id"))
+        if tid in seen or r.get("status") not in ("Closed", "closed"): continue
+        seen.add(tid)
+        if str(r.get("start_time") or "")[:10] < DD_START: continue
+        try: amt = float(r.get("amount") or 0); inc = float(r.get("income") or 0)
+        except (TypeError, ValueError): continue
+        m = float(st["mults"].get(dd_key(r.get("contract"), r.get("expiration_time")), 1.0) or 1.0); dd_step(st, (inc - amt) / m); n += 1
+    st["seen"] = sorted(seen)[-2000:]; dd_save(out_dir, st)
+    info = {"new": n, "cum": round(st["cum"]), "peak": round(st["peak"]), "dd": round(st["peak"] - st["cum"]), "half": st["half"]}
+    log.write("dd_rule", info); log.say("落ち込みの決まり:", info, "(半分に切り替え)" if st["half"] and not was else "(元に戻す)" if was and not st["half"] else "")
+    return st
 
 # v1.48: 15 年の答え合わせで不合格だった脚。to_config.json の内容にかかわらず、お試し口座で発注する(記録は続ける。実口座に戻すのは版を上げて行う)
 DEMO_LEGS_FORCED = ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6", "EURGBP_N6L")
@@ -962,11 +1024,15 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         st, resp = rest(base, "/trading/buy", key, buy_body(c["name"], c["expiration_time"], stake), timeout=8 if fast else 15)
         log.write("buy", {"leg": leg["id"], "http": st, "req": buy_body(c["name"], c["expiration_time"], stake), "body": resp, "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3], "attempt": attempt})
         return resp or {}
+    ddm = {}   # v1.49: 脚ごとに掛けた「落ち込みの決まり」の倍率
     def finalize(leg, c, stake, resp):
         nonlocal today_total
         if resp and resp.get("status") == "success":
             d = resp.get("data") or {}; op = d.get("order_properties") or {}
-            rec = {"stake": stake, "trade": str(d.get("trade")), "strike": op.get("strike"), "contract": c["name"], "payout": c["payout"], "exp": c["expiration_time"]}
+            rec = {"stake": stake, "trade": str(d.get("trade")), "strike": op.get("strike"), "contract": c["name"], "payout": c["payout"], "exp": c["expiration_time"], "dd_mult": ddm.get(leg["id"], 1.0)}
+            if account == "real" and DD_RULE:
+                try: dd_note_trade(out_dir, c["name"], c["expiration_time"], ddm.get(leg["id"], 1.0))
+                except Exception as e: log.write("error", "dd_note " + repr(e)[:200])
             today_total += stake; log.say(leg["id"], "購入", stake, "円", "trade", d.get("trade"), "strike", op.get("strike"), "倍率", c["payout"])
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], stake, d.get("trade"), op.get("strike"), c["name"], ""])
         else:
@@ -1012,6 +1078,9 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             m = fri_mult(fri.get(leg["id"])); sized = int(min(MAX_STAKE, round(stake * m / 100) * 100))   # v1.19: 金曜の騰落の配分
             log.write("fri_sizing", {"leg": leg["id"], "mult": m, "sizing": FRI_SIZING, "stake_base": stake, "stake": sized if FRI_SIZING else stake})
             if FRI_SIZING: stake = sized
+        if account == "real" and DD_RULE and stake > 0:   # v1.49: 落ち込みで半分(強弱・倍率の上乗せを全部決めた後に掛ける)
+            ddm[leg["id"]] = dd_mult(out_dir)
+            if ddm[leg["id"]] != 1.0: stake = int(max(100, round(stake * ddm[leg["id"]] / 100) * 100)); log.write("dd_rule", {"leg": leg["id"], "mult": ddm[leg["id"]], "stake": stake})
         if stake <= 0:
             rec["note"] = f"倍率 {c['payout']} が下限未満で見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"], "contract": c})
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
@@ -1083,7 +1152,11 @@ def run_settle(account, key, out_dir, log):
         if tid in seen or r.get("status") not in ("Closed", "closed"): continue
         append_csv(path, hdr, [tid, r.get("contract"), r.get("asset"), r.get("selection"), r.get("amount"), r.get("payout_multiplier"), r.get("strike"),
                                r.get("expiration_strike"), r.get("income"), r.get("status"), r.get("state"), r.get("start_time"), r.get("expiration_time")]); n += 1
-    log.say(f"settle: 新規 {n} 件を {os.path.basename(path)} に追記(履歴 {len(rows)} 件)"); return 0
+    log.say(f"settle: 新規 {n} 件を {os.path.basename(path)} に追記(履歴 {len(rows)} 件)")
+    if account == "real" and DD_RULE:   # v1.49
+        try: dd_update(out_dir, rows, log)
+        except Exception as e: log.write("error", "dd_update " + repr(e)[:200])
+    return 0
 
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true")
