@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.46"
+VERSION = "1.47"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -57,16 +57,18 @@ STALE_RETRY_SECS = 15; STALE_RETRY_DEADLINE_MIN = 30   # v1.5a: 週明け 07:00 
 def stale_deadline_min(leg): return 2 if leg.get("me_post") else (10 if leg.get("kind") == "1H" else STALE_RETRY_DEADLINE_MIN)
 # 実口座が一時的な拒否で保留になった時、お試し口座で同じ商品を 1 回だけ 1,000 円買ってみる(業者全体の停止か、実口座だけかの記録。失敗は無視)
 REJECT_PROBE = True
-def reject_probe(account, leg, c, day, out_dir, log, codes):
+def reject_probe(account, leg, c, day, out_dir, log, codes, stake=1000):
+    """v1.47: お試し口座でも実口座と同じ金額で試す(拒否の原因が金額か口座かを見分ける。12/8 EURAUD は実口座 40,000 円が 3 回拒否の間に、お試し口座 1,000 円は 1 回で約定)。"""
     if not REJECT_PROBE or account != "real": return None
     try:
         k = key_for("demo")
         if not k or not key_matches_account("demo", k): return None
-        st, resp = rest(HOSTS["demo"][0], "/trading/buy", k, buy_body(c["name"], c["expiration_time"], 1000), timeout=8); resp = resp or {}
+        amt = int(stake) if stake and stake > 0 else 1000
+        st, resp = rest(HOSTS["demo"][0], "/trading/buy", k, buy_body(c["name"], c["expiration_time"], amt), timeout=8); resp = resp or {}
         d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
-        log.write("reject_probe", {"leg": leg["id"], "real_codes": codes, "demo_ok": ok, "demo_codes": err_codes(resp), "demo_trade": d.get("trade"), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
+        log.write("reject_probe", {"leg": leg["id"], "amount": amt, "real_codes": codes, "demo_ok": ok, "demo_codes": err_codes(resp), "demo_trade": d.get("trade"), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
         append_csv(os.path.join(out_dir, "live_entries_demo.csv"), ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"],
-                   [str(day), leg["id"] + "_RP", leg["pair"], leg["sel"], c["payout"], 1000 if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", c["name"], f"reject_probe(実口座は拒否 {codes})" + ("お試し口座は約定" if ok else f"お試し口座も拒否 {err_codes(resp)}")])
+                   [str(day), leg["id"] + "_RP", leg["pair"], leg["sel"], c["payout"], amt if ok else 0, d.get("trade") if ok else "", op.get("strike") if ok else "", c["name"], f"reject_probe(実口座は拒否 {codes}、同じ金額 {amt} 円で試す)" + ("お試し口座は約定" if ok else f"お試し口座も拒否 {err_codes(resp)}")])
         return ok
     except Exception as e: log.write("error", "reject_probe " + repr(e)[:200]); return None
 TRANSIENT_CODES = {224, 213, 214, 216, 999}   # 再試行する一時的な拒否コード(216 = Unable to process your request: レート未配信など)
@@ -329,11 +331,18 @@ def uj_driver_state(sts):
 def uj_mult(dr):
     if not isinstance(dr, dict) or "error" in dr or dr.get("yen_driven") is None: return 1.0
     return UJ_MULT_YEN if dr["yen_driven"] else UJ_MULT_USD
-def record_uj_driver(day, leg, st_uj, out_dir, log):
+def record_uj_driver(day, leg, st_uj, out_dir, log, deadline=None):
     """USDJPY の脚で、下げの主因を記録して返す。失敗しても {"error": ...} を返すだけ(発注は ×1.0 で続ける)。"""
     try:
         e = jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None); sts = {"USDJPY": st_uj}
-        for p in UJ_DRIVER_PAIRS: sts[p] = ny_state(fetch_hourly(p, timeout=5), e)
+        for p in UJ_DRIVER_PAIRS:
+            to = 5
+            if deadline is not None:   # v1.47: 準備の時間が残っていなければ読まない(×1.0 で定刻に発注するほうを優先)
+                rem = (deadline - dt.datetime.now(JST)).total_seconds()
+                if rem < 1.5: raise TimeoutError("準備の時間切れ(定刻の発注を優先)")
+                to = max(1.0, min(5.0, rem - 0.5))
+            sts[p] = ny_state(fetch_hourly(p, timeout=to), e)
+        if deadline is not None and (deadline - dt.datetime.now(JST)).total_seconds() < XCHK_SECS + 1: raise TimeoutError("準備の時間切れ(照合の前。定刻の発注を優先)")
         chk = xchk_states({p: sts[p] for p in UJ_DRIVER_PAIRS}); sts.update(chk)   # v1.36: USDJPY 自身は record_ny で突き合わせ済み
         dr = uj_driver_state(sts)
     except Exception as e2: dr = {"error": repr(e2)[:200]}
@@ -720,7 +729,12 @@ def run_demo_extra(out_dir, log, now_jst):
             log.write("error", "demo_extra scan " + repr(e)[:200])
             if scan_try < SCAN_RETRIES: time.sleep(2)
     hdr = ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"]; n = 0
+    lock_dir = os.path.join(diag, "locks"); os.makedirs(lock_dir, exist_ok=True)
     for l in legs:
+        try:   # v1.47: 脚ごとの印のファイルを「無ければ作る」。作れなければ別の起動が先に取っている → 飛ばす(12/9 の USDJPY_00_SK が 2 行になった)
+            os.close(os.open(os.path.join(lock_dir, f"demo_extra_{l['_day']}_{l['id']}.lock"), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        except FileExistsError: continue
+        except Exception as e: log.write("error", "demo_extra lock " + repr(e)[:120])
         day = l["_day"]; c = pick_contract(frames, l, day); note = "demo_only" + (f"(実口座は見送り: {l['_why']})" if l.get("_why") else "")
         if l.get("cond4h"):   # 直前 4 時間の騰落(記録のみ。買うかどうかには使わない)
             try: st4 = ny_state(fetch_hourly(l["pair"], timeout=6), jst(day, l["entry"]).astimezone(UTC).replace(tzinfo=None)); note += f" down4h={int(bool(st4.get('down')))} ret_bp={st4.get('ret_bp')}"
@@ -849,7 +863,7 @@ def sleep_until(t):
 #   これまでの 23H の脚は「定刻 +10 秒から契約を 20 秒読む → 条件を読む → 発注」で、約定は定刻の +30〜45 秒だった。PREP_LEGS の脚だけの時間帯は、定刻の PREP_SECS 秒前から
 #   契約(前日から開いている)と条件(外部の 1 時間足・業者のレートとの照合・下げの主因)を読み、定刻まで待って発注する。準備が定刻を過ぎたら、終わり次第すぐ発注(従来と同じ)。
 #   00:00・02:00 の脚は ±10 分で差が無いので対象外。月曜(開場待ち)・月末(契約が定刻に始まる)も対象外。
-PREP_LEGS = {"USDJPY_05"}; PREP_SECS = 30
+PREP_LEGS = {"USDJPY_05"}; PREP_SECS = 45   # v1.47: 30 → 45 秒。12/8 は外部の価格の読み込みが 9 秒止まり、約定が 05:00:29 になった
 def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     global _XCHK
     base, wss = HOSTS[account]; legs = legs_for_slot(now_jst); _XCHK = make_xchk(wss, key, log) if XCHK else None
@@ -926,7 +940,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         for l in legs:
             if l["id"] in UJ_LEGS:
                 try:
-                    st0 = record_ny(day, l, out_dir, log); pre[l["id"]] = (st0, record_uj_driver(day, l, st0, out_dir, log) if uj_ok(st0) else None)
+                    st0 = record_ny(day, l, out_dir, log); pre[l["id"]] = (st0, record_uj_driver(day, l, st0, out_dir, log, deadline=(entry0 - dt.timedelta(seconds=1)) if dt.datetime.now(JST) < entry0 else None) if uj_ok(st0) else None)   # 定刻を過ぎて始まった時は従来どおり(終わり次第すぐ発注)
                 except Exception as e: log.write("error", "prep " + repr(e)[:200])
         log.write("prep", {"legs": sorted(pre), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]}); sleep_until(entry0)
     if fast: sleep_until(entry0 + dt.timedelta(seconds=FAST_BUY_DELAY))   # 先読みでそろっていれば発注の開始時刻(v1.25: 定刻 −4 秒)まで待つ。その後に出たならすぐ発注
@@ -1009,7 +1023,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             if attempt == 1: time.sleep(2); continue        # 従来どおり 2 秒後に 1 回
             park = True; break   # v1.14: 一時的な拒否が続く脚は保留に回し、先に次の脚を試す(11/16: EURJPY の凍結 10 分の間、AUDJPY・NZDJPY は試行されなかった)
         if park:
-            reject_probe(account, leg, c, day, out_dir, log, err_codes(resp))   # v1.43: お試し口座でも同じ商品を 1 回だけ試す(記録)
+            reject_probe(account, leg, c, day, out_dir, log, err_codes(resp), stake)   # v1.43: お試し口座でも同じ商品を 1 回だけ試す(記録)
             pending.append([leg, c, stake, attempt, resp]); time.sleep(FAST_GAP); continue
         finalize(leg, c, stake, resp)
         time.sleep(random.uniform(4.0, 8.0))   # v1.1a: 発注を数秒ずつ分散(15M は pace() で送信間隔 1.2 秒)
