@@ -19,14 +19,14 @@ def ticks(pair, hour_utc):
     if key in _cache: return _cache[key]
     url = "https://datafeed.dukascopy.com/datafeed/%s/%04d/%02d/%02d/%02dh_ticks.bi5" % (pair, hour_utc.year, hour_utc.month - 1, hour_utc.day, hour_utc.hour)
     raw = None
-    for i in range(7):
+    for i in range(12):
         try:
             raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read(); break
         except urllib.error.HTTPError as e:
             if e.code == 404: raw = b""; break
-            time.sleep(min(30, 2 ** i))
+            time.sleep(min(60, 5 + 2 ** i))
         except Exception:
-            time.sleep(min(30, 2 ** i))
+            time.sleep(min(60, 5 + 2 ** i))
     if raw is None: raise RuntimeError("取得失敗 " + url)
     out = []
     if raw:
