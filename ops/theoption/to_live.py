@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.49"
+VERSION = "1.50"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -854,12 +854,17 @@ DEMO_LEGS_DEFAULT = []   # v1.13 (追補65・ユーザー「試運転後は本�
 # 実口座の「等倍に直した損益」の累計が最高値から DD_HALF_AT 円を超えて下がったら、実口座の全部の脚を DD_MULT 倍にする。落ち込みが DD_RESTORE_AT 円以内に戻ったら元に戻す。
 # 15 年(合格の 10 本): 境目を 10〜35 万円(等倍 1.0 のとき)のどこに置いても、月平均 ÷ 最大の落ち込みが 3 期間とも改善。止める(0 倍)より半分のほうが安定。27.2 万 = 20 万 × 1.36。
 # 損益は --settle が取り込む実口座の取引履歴から数える(半分で買った取引は等倍に直す)。DD_START より前に建てた取引は数えない。状態は _diag/dd_rule.json。
-DD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5; DD_START = "2026-12-10"
+DD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5
+DD_START = "2026-12-09T15:00:00"   # v1.50: 日本時間 12/10 00:00(UTC)。v1.49 は UTC の日付で比べていて、12/10 の 02:00・05:00 JST 建て(UTC では 12/9)を数えなかった
+DD_STATE_VER = 2                    # 状態の版。違えば累計と「数えた取引」を作り直す(掛けた倍率の記録は残す。取引履歴は直近 3 日ぶんを読み直す)
+BALANCE_RETRIES = 2; BALANCE_RETRY_SECS = 4
 def dd_path(out_dir): return os.path.join(out_dir, "_diag", "dd_rule.json")
 def dd_load(out_dir):
     try: st = json.load(open(dd_path(out_dir), encoding="utf-8"))
     except Exception: st = {}
-    return dict({"cum": 0.0, "peak": 0.0, "half": False, "mults": {}, "seen": []}, **(st if isinstance(st, dict) else {}))
+    st = st if isinstance(st, dict) else {}
+    if st.get("ver") != DD_STATE_VER: st = {"mults": st.get("mults") or {}}
+    return dict({"ver": DD_STATE_VER, "cum": 0.0, "peak": 0.0, "half": False, "mults": {}, "seen": []}, **st)
 def dd_save(out_dir, st):
     os.makedirs(os.path.dirname(dd_path(out_dir)), exist_ok=True); json.dump(st, open(dd_path(out_dir), "w", encoding="utf-8"), ensure_ascii=False)
 def dd_mult(out_dir): return DD_MULT if (DD_RULE and dd_load(out_dir).get("half")) else 1.0
@@ -881,7 +886,7 @@ def dd_update(out_dir, rows, log):
         tid = str(r.get("trade_action_id"))
         if tid in seen or r.get("status") not in ("Closed", "closed"): continue
         seen.add(tid)
-        if str(r.get("start_time") or "")[:10] < DD_START: continue
+        if str(r.get("start_time") or "")[:19] < DD_START: continue
         try: amt = float(r.get("amount") or 0); inc = float(r.get("income") or 0)
         except (TypeError, ValueError): continue
         m = float(st["mults"].get(dd_key(r.get("contract"), r.get("expiration_time")), 1.0) or 1.0); dd_step(st, (inc - amt) / m); n += 1
@@ -959,6 +964,9 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     log.write("health", {"http": st, "body": h})
     if st != 200 or h.get("status") == "fail": log.say("health 失敗 → 発注しない"); return 1
     st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b}); log.say("balance:", bal)
+    for _ in range(BALANCE_RETRIES if bal is None else 0):   # v1.50: 残高が読めなかったら数秒おいて読み直す(12/9 23:58: 1 回の読み取り失敗で 00:00 の USDJPY を発注しなかった)
+        time.sleep(BALANCE_RETRY_SECS); st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b, "note": "retry"}); log.say("balance(読み直し):", bal)
+        if bal is not None: break
     need = sum(base_stake(l) * (1.0 if l.get("me_post") else BOOST_MULT) * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) * (UJ_MULT_YEN if UJ_SIZING and l["id"] in UJ_LEGS else 1.0) for l in legs)   # v1.39: USDJPY の ×1.25 も必要額に入れる。v1.40: 値決めの直後(1H・1.90 倍)は 1.5 倍の割り増しが起きないので等倍で見積もる
     if bal is None or float(bal) < need: log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need}); return 1
     today_total = sum(v.get("stake", 0) for v in done.values())

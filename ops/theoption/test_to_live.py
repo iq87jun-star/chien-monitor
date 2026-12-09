@@ -9,6 +9,7 @@ def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行�
     def boom(timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_skew_csv", boom)
     monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})
+    monkeypatch.setattr(L, "BALANCE_RETRY_SECS", 0)
     monkeypatch.setattr(L, "DD_RULE", False); monkeypatch.setattr(L, "DEMO_V147", False)   # v1.49: 落ち込みの決まりと、お試し口座の v1.47 の額は専用のテストで
     monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ()); monkeypatch.setattr(L, "AJ_MULT_OTHER", 0.75); monkeypatch.setattr(L, "AJ_MULT_ERR", 1.0)   # v1.48: 既存のテストは v1.47 までの形(全脚が実口座、AUDJPY 02:00 は強弱だけ)で確かめる
     monkeypatch.setattr(L, "REJECT_PROBE", False)   # v1.43: 拒否の時のお試し口座での確認も、専用のテストだけで動かす
@@ -766,7 +767,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.49" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.50" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -826,7 +827,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.49" and L.UJ_SIZING
+    assert L.VERSION == "1.50" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1208,7 +1209,7 @@ def test_v148_ten_legs(monkeypatch):
 def test_v149_dd_rule_and_demo_v147(monkeypatch):
     """v1.49(追補271): 実口座 = 合格の 10 本 × 2.23 + 落ち込みで半分。お試し口座 = v1.47 の額。"""
     src = open(L.__file__, encoding="utf-8").read()
-    assert "\nDD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5; DD_START = \"2026-12-10\"\n" in src and "\nDEMO_V147 = True; DEMO_STAKE_SCALE = 2.67" in src
+    assert "\nDD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5\nDD_START = \"2026-12-09T15:00:00\"" in src and "\nDEMO_V147 = True; DEMO_STAKE_SCALE = 2.67" in src
     monkeypatch.setattr(L, "DD_RULE", True); monkeypatch.setattr(L, "DEMO_V147", True); monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6", "EURGBP_N6L"))
     monkeypatch.setattr(L, "STAKE_SCALE", 2.23); monkeypatch.setattr(L, "MON_MULT", 0.28125); monkeypatch.setattr(L, "NK_MULT", 1.25); monkeypatch.setattr(L, "UJG_MULT", 1.25)
     monkeypatch.setattr(L, "GRP_MULT", {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5})
@@ -1223,7 +1224,7 @@ def test_v149_dd_rule_and_demo_v147(monkeypatch):
     with tempfile.TemporaryDirectory() as tmp:
         log = L.Log(os.path.join(tmp, "l.jsonl")); assert L.dd_mult(tmp) == 1.0
         def row(i, amt, win, exp, start="2026-12-10T00:00:00Z", contract="USDJPY|FE|23H|HIGHLOW|HIGH"): return {"trade_action_id": i, "status": "Closed", "amount": amt, "income": amt * 1.95 if win else 0.0, "start_time": start, "expiration_time": exp, "contract": contract}
-        st = L.dd_update(tmp, [row(1, 100000, True, "2026-12-10T21:00:00Z"), row(0, 500000, False, "2026-12-09T21:00:00Z", start="2026-12-09T15:00:00Z")], log)
+        st = L.dd_update(tmp, [row(1, 100000, True, "2026-12-10T21:00:00Z"), row(0, 500000, False, "2026-12-09T21:00:00Z", start="2026-12-09T14:59:59Z")], log)
         assert st["cum"] == 95000 and st["peak"] == 95000 and st["half"] is False          # 開始日より前の取引は数えない
         st = L.dd_update(tmp, [row(1, 100000, True, "2026-12-10T21:00:00Z"), row(2, 200000, False, "2026-12-11T21:00:00Z"), row(3, 80000, False, "2026-12-12T21:00:00Z")], log)
         assert st["cum"] == -185000 and st["half"] is True and L.dd_mult(tmp) == 0.5      # 落ち込み 28 万 > 27.2 万 → 半分(同じ取引は 2 度数えない)
@@ -1254,3 +1255,27 @@ def test_v149_dd_rule_applied_in_entries(monkeypatch):
             rec = json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-02"]["AUDJPY_02"]
             assert rec["stake"] == want and rec["dd_mult"] == (0.5 if (half and acc == "real") else 1.0)
             if acc == "real": assert L.dd_load(tmp)["mults"] == {"AUDJPY|FE|23H|HIGHLOW|HIGH@2026-12-01T21:00": 0.5 if half else 1.0}
+
+
+def test_v150_dd_start_jst_and_state_reset_and_balance_retry(monkeypatch):
+    """v1.50: 落ち込みの決まりは日本時間 12/10 00:00 以降の建てを数える(12/10 02:00 JST = UTC 12/9 17:00 も数える)。古い版の状態は作り直す。残高の読み取り失敗は読み直す。"""
+    monkeypatch.setattr(L, "DD_RULE", True)
+    row = lambda i, amt, win, start, exp: {"trade_action_id": i, "status": "Closed", "amount": amt, "income": amt * 1.95 if win else 0.0, "start_time": start, "expiration_time": exp, "contract": "USDJPY|FE|23H|HIGHLOW|HIGH"}
+    rows = [row(1, 34900, False, "2026-12-09T17:00:36.000Z", "2026-12-09T21:00:00.000Z"), row(2, 34900, False, "2026-12-09T20:00:05.000Z", "2026-12-09T21:00:00.000Z"), row(3, 24000, True, "2026-12-08T17:00:38.000Z", "2026-12-08T21:00:00.000Z")]
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl")); os.makedirs(os.path.join(tmp, "_diag"))
+        json.dump({"cum": 0.0, "peak": 0.0, "half": False, "mults": {"USDJPY|FE|23H|HIGHLOW|HIGH@2026-12-09T21:00": 1.0}, "seen": ["1", "2", "3"]}, open(L.dd_path(tmp), "w"))   # v1.49 が残した状態(版の印なし)
+        st = L.dd_update(tmp, rows, log)
+        assert st["ver"] == 2 and st["cum"] == -69800 and st["peak"] == 0 and st["half"] is False and st["mults"] and sorted(st["seen"]) == ["1", "2", "3"]   # 12/10 の 2 本を数え直す。12/8 の取引は数えない
+        assert L.dd_update(tmp, rows, log)["cum"] == -69800   # 2 度は数えない
+    calls = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": calls.append(1); return (200, {"status": "success", "data": {"balance": 450000}}) if len(calls) >= 2 else (0, None)
+        if path == "/trading/buy": return 200, {"status": "success", "data": {"trade": 4, "order_properties": {"strike": 105.5}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); monkeypatch.setattr(L, "DD_RULE", False)
+    async def fake_scan(wss, key, secs, done=None): return [upd("AUDJPY|FE|23H|HIGHLOW|HIGH", "2026-12-01T21:00:00.000Z")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan)
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), only_ids={"AUDJPY_02"}) == 0 and len(calls) == 2
+        assert json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-02"]["AUDJPY_02"]["stake"] > 0   # 読み直しで残高が取れ、発注まで進む
