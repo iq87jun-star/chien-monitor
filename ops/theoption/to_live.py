@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.50"
+VERSION = "1.51"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -382,6 +382,127 @@ def ensure_env_task():
         open(mark, "w", encoding="utf-8").write(today); return made
     except Exception: return False
 ENV_TASK = True
+
+# ---- v1.51 (追補280・ユーザー決定 2026-12-10「進めて」): 発注の前の点検・Discord の通知・本番と予備の役割 ----
+# 役割(to_config.json の "role"): "primary"(本番。既定)/ "standby"(予備。発注・取り込みをせず、点検と見張りだけ。記録は out\standby に分ける)。
+# 発注の前の点検(--preflight): 発注の 10〜20 分前に、通信・業者の稼働確認・時計のずれ・残高・その時刻の商品・PC の状態を確かめ、
+#   だめな点があれば Discord に送る。本番は生きている印(_diag/heartbeat_primary.json)を残し、予備はそれが古くなっていないかを見る。
+# Discord のウェブフックはユーザー環境変数 THEOPTION_DISCORD_WEBHOOK(to_setdiscord.bat で設定)。discord.com のウェブフック以外には送らない。
+PREFLIGHT_TIMES = ("23:50", "00:50", "01:50", "04:50", "07:50", "09:45"); PREFLIGHT_LEAD_MIN = 20
+HEARTBEAT_STALE_MIN = 50; DISCORD_ENV = "THEOPTION_DISCORD_WEBHOOK"; DISCORD_DEDUP_MIN = 60
+DISCORD_PREFIXES = ("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/", "https://ptb.discord.com/api/webhooks/", "https://canary.discord.com/api/webhooks/")
+def machine_role(cfg=None):
+    r = str((load_config() if cfg is None else cfg).get("role", "primary")).strip().lower(); return r if r in ("primary", "standby") else "primary"
+def host_name():
+    import socket
+    try: return socket.gethostname()[:40]
+    except Exception: return "?"
+def heartbeat_path(base_out): return os.path.join(base_out, "_diag", "heartbeat_primary.json")
+def write_heartbeat(base_out, what):
+    try:
+        os.makedirs(os.path.dirname(heartbeat_path(base_out)), exist_ok=True)
+        json.dump({"host": host_name(), "t": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "version": VERSION, "what": what}, open(heartbeat_path(base_out), "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception: pass
+def heartbeat_age_min(base_out):
+    try:
+        h = json.load(open(heartbeat_path(base_out), encoding="utf-8"))
+        return round((dt.datetime.now(UTC) - dt.datetime.strptime(h["t"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)).total_seconds() / 60, 1), h
+    except Exception: return None, None
+def discord_notify(text, out_dir=None, kind=None):
+    """Discord のウェブフックに送る。同じ kind は DISCORD_DEDUP_MIN 分に 1 回まで。設定が無い・送れない時は False(発注には影響させない)。"""
+    url = os.environ.get(DISCORD_ENV, "").strip()
+    if not url.startswith(DISCORD_PREFIXES): return False
+    st_path = os.path.join(out_dir, "_diag", "discord_sent.json") if out_dir else None
+    if kind and st_path:
+        try:
+            sent = json.load(open(st_path, encoding="utf-8"))
+            last = dt.datetime.strptime(sent.get(kind, "2000-01-01T00:00:00Z"), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+            if (dt.datetime.now(UTC) - last).total_seconds() < DISCORD_DEDUP_MIN * 60: return False
+        except Exception: sent = {}
+    try:
+        body = json.dumps({"content": str(text)[:1900]}).encode("utf-8")
+        req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json", "User-Agent": "chien-theoption/" + VERSION})
+        with urllib.request.urlopen(req, timeout=8) as r: ok = 200 <= r.status < 300
+    except Exception: return False
+    if ok and kind and st_path:
+        try:
+            try: sent = json.load(open(st_path, encoding="utf-8"))
+            except Exception: sent = {}
+            sent[kind] = dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"); os.makedirs(os.path.dirname(st_path), exist_ok=True); json.dump(sent, open(st_path, "w", encoding="utf-8"))
+        except Exception: pass
+    return ok
+def notify_fail(out_dir, kind, text):
+    """発注の失敗を Discord に知らせる(本番の機械だけ)。"""
+    try:
+        if machine_role() == "primary": discord_notify(f"🚨 theoption({host_name()}): {text}", out_dir, kind)
+    except Exception: pass
+def preflight_legs(now_jst, account, cfg):
+    legs = [l for l in legs_for_slot(now_jst, window_min=PREFLIGHT_LEAD_MIN) if (jst(l["_day"], l["entry"]) - now_jst).total_seconds() > 0]
+    return [l for l in legs if account_for_leg(l, account, cfg) == account]
+def run_preflight(account, key, out_dir, base_out, log, now_jst, cfg):
+    """発注の前の点検。だめな点を返し、あれば Discord に送る。"""
+    role = machine_role(cfg); legs = preflight_legs(now_jst, account, cfg); problems = []; info = {"role": role, "host": host_name(), "legs": [l["id"] for l in legs]}
+    if role == "standby":
+        age, hb = heartbeat_age_min(base_out); info["primary_age_min"] = age
+        if age is None: problems.append("本番の機械の生きている印が見つからない")
+        elif age > HEARTBEAT_STALE_MIN: problems.append(f"本番の機械の記録が {age:.0f} 分途絶えている(最後: {(hb or {}).get('host')})")
+    if legs:
+        base, wss = HOSTS[account]
+        try:
+            d = net_diag(account); info["net"] = d["verdict"]
+            if d["verdict"] != "正常": problems.append("通信: " + d["verdict"])
+        except Exception as e: problems.append("通信の診断に失敗 " + repr(e)[:60])
+        t0 = time.time(); st, h = rest(base, "/trading/health", key, timeout=10) if key else (None, None); t1 = time.time()
+        if st != 200 or (h or {}).get("status") == "fail": problems.append(f"業者の稼働確認に失敗({st})")
+        else:
+            try:
+                ts = dt.datetime.strptime(str(h.get("timestamp"))[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=UTC); skew = (dt.datetime.fromtimestamp((t0 + t1) / 2, UTC) - ts).total_seconds(); info["clock_s"] = round(skew, 1)
+                if abs(skew) > ENV_LIMITS["clock_s"]: problems.append(f"PC の時計が {skew:+.1f} 秒ずれている")
+            except Exception: pass
+            st2, b = rest(base, "/wallet/balance", key, timeout=10); bal = deep_find(b, "balance")
+            need = sum(base_stake(l) * BOOST_MULT for l in legs) * 1.25; info.update(balance=bal, need=round(need))
+            if bal is None: problems.append("残高が読めない")
+            elif float(bal) < need: problems.append(f"残高 {float(bal):,.0f} 円が次の発注の目安 {need:,.0f} 円に足りない")
+            l23 = [l for l in legs if l.get("kind") == "23H"]
+            if l23:
+                try:
+                    frames = asyncio.run(scan_contracts(wss, key, 8)); miss = [l["id"] for l in l23 if not pick_contract(frames, l, l["_day"])]
+                    if miss: problems.append("商品が見つからない: " + ", ".join(miss))
+                except Exception as e: problems.append("商品の読み取りに失敗 " + repr(e)[:60])
+        try:
+            sysd = sys_state(); info.update(sysd)
+            if sysd.get("ac_power") is False: problems.append(f"電源が外れている(電池 {sysd.get('battery_pct')}%)")
+            if sysd.get("disk_gb") is not None and sysd["disk_gb"] < ENV_LIMITS["disk_gb"]: problems.append(f"空き容量 {sysd['disk_gb']}GB")
+            if sysd.get("mem_pct") is not None and sysd["mem_pct"] > ENV_LIMITS["mem_pct"]: problems.append(f"メモリ {sysd['mem_pct']}%")
+        except Exception: pass
+    info["problems"] = problems; log.write("preflight", info); log.say("発注の前の点検:", "異常なし" if not problems else " / ".join(problems))
+    try: append_csv(os.path.join(out_dir, "preflight_log.csv"), ["t_jst", "host", "role", "legs", "problems"], [now_jst.strftime("%Y-%m-%d %H:%M:%S"), info["host"], role, " ".join(info["legs"]), " / ".join(problems)])
+    except Exception: pass
+    if role == "primary": write_heartbeat(base_out, "preflight")
+    if problems:
+        nxt = ", ".join(f"{l['entry']} {l['id']}" for l in legs) or "(この時刻の発注なし)"
+        discord_notify(f"⚠️ theoption 発注前の点検({'本番' if role == 'primary' else '予備'}・{info['host']}・{now_jst:%m/%d %H:%M})\n次の発注: {nxt}\n" + "\n".join("- " + x for x in problems), out_dir, "preflight_" + role + "_" + "|".join(sorted(problems))[:60])
+    return problems
+TASKS_V151 = [("chien_theoption_preflight_" + t.replace(":", ""), t) for t in PREFLIGHT_TIMES]
+def ensure_tasks_v151():
+    """v1.50 の測定(30 分ごと)と v1.51 の発注の前の点検(1 日 6 回)のタスクを、無ければ登録する(Windows だけ・1 日 1 回だけ確かめる)。"""
+    if os.name != "nt" or not ENV_TASK: return None
+    mark = os.path.join(HERE, "tasks_checked_v151.txt"); today = dt.datetime.now(JST).strftime("%Y-%m-%d")
+    try:
+        if open(mark, encoding="utf-8").read().strip() == today: return None
+    except Exception: pass
+    import subprocess; made = []
+    runner = os.path.join(HERE, "to_run.ps1")
+    jobs = [("chien_theoption_envcheck", ["/SC", "MINUTE", "/MO", "30", "/ST", "00:20"], "live_envcheck")] + [(n, ["/SC", "DAILY", "/ST", t], "live_preflight") for n, t in TASKS_V151]
+    for name, sc, mode in jobs:
+        try:
+            if subprocess.run(["schtasks", "/Query", "/TN", name], capture_output=True, timeout=20).returncode == 0: continue
+            tr = f'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{runner}" -Mode {mode}'
+            r = subprocess.run(["schtasks", "/Create"] + sc + ["/TN", name, "/TR", tr, "/F"], capture_output=True, text=True, timeout=30); made.append((name, r.returncode))
+        except Exception as e: made.append((name, repr(e)[:60]))
+    try: open(mark, "w", encoding="utf-8").write(today)
+    except Exception: pass
+    return made
 
 def err_codes(resp): return [e.get("errorCode") for e in (resp or {}).get("errors", []) if isinstance(e, dict)]
 
@@ -1160,7 +1281,8 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         if st is not None: break
         time.sleep(3); st, h = rest(base, "/trading/health", key)
     log.write("health", {"http": st, "body": h})
-    if st != 200 or h.get("status") == "fail": log.say("health 失敗 → 発注しない"); return 1
+    if st != 200 or h.get("status") == "fail":
+        log.say("health 失敗 → 発注しない"); notify_fail(out_dir, "health_" + account, f"業者の稼働確認に失敗し、{', '.join(l['id'] for l in legs)} を発注できませんでした({account})"); return 1
     st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b}); log.say("balance:", bal)
     for _ in range(BALANCE_RETRIES if bal is None else 0):   # v1.50: 残高が読めなかったら数秒おいて読み直す(12/9 23:58: 1 回の読み取り失敗で 00:00 の USDJPY を発注しなかった)
         time.sleep(BALANCE_RETRY_SECS); st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b, "note": "retry"}); log.say("balance(読み直し):", bal)
@@ -1170,7 +1292,9 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     else:   # v1.50: 読めない時は、最後に読めた残高が新しく十分なら発注に進む(12/10 の仲値は残高の読み取り失敗だけで 5 本とも発注しなかった)
         fb = bal_fallback(out_dir, account, need)
         if fb is not None: bal = fb; log.say(f"残高が読めない → 最後に読めた残高 {fb:.0f} で進む"); log.write("balance_fallback", {"balance": fb, "need": need})
-    if bal is None or float(bal) < need: log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need}); return 1
+    if bal is None or float(bal) < need:
+        log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need})
+        notify_fail(out_dir, "guard_" + account, f"残高{'が読めず' if bal is None else f' {float(bal):,.0f} 円が必要額 {need:,.0f} 円に足りず'}、{', '.join(l['id'] for l in legs)} を発注できませんでした({account})"); return 1
     today_total = sum(v.get("stake", 0) for v in done.values())
     me = [l for l in legs if l.get("month_end")]
     if me:   # v1.18: 月末脚の向きを決める。S&P500 が月間プラスなら HIGH、マイナス・取得失敗なら見送り(発注しない側に倒す)
@@ -1370,16 +1494,36 @@ def run_settle(account, key, out_dir, log):
     return 0
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true")
+    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true"); ap.add_argument("--preflight", action="store_true"); ap.add_argument("--discord-test", action="store_true")
     ap.add_argument("--out", default=os.environ.get("THEOPTION_OUT") or os.path.join(HERE, "out")); a = ap.parse_args(argv)
     now = dt.datetime.now(JST); account, key = load_account(a.out); cfg = load_config()
+    role = machine_role(cfg); base_out = a.out
+    if role == "standby":   # v1.51: 予備の機械は記録を分ける(本番と同じファイルを書き換えない)
+        a.out = os.path.join(base_out, "standby"); os.makedirs(a.out, exist_ok=True)
+    if a.discord_test:   # v1.51: Discord の設定の確認
+        ok = discord_notify(f"✅ theoption の通知の設定ができました({'本番' if role == 'primary' else '予備'}・{host_name()}・v{VERSION})")
+        print("Discord に送れました" if ok else "Discord に送れませんでした(ウェブフックの URL を確かめてください)"); return 0 if ok else 1
     if not a.plan:
         try: install_dns_fallback(a.out)   # v1.50: 業者の名前が引けない時は覚えた接続先でつなぐ
         except Exception as e: print("dns_fallback:", repr(e)[:200])
     if a.envcheck:   # v1.50: 環境の定時の測定(発注しない)
         log = Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl"))
+        if role == "primary": write_heartbeat(base_out, "envcheck")
         try: return run_envcheck(account, key, a.out, log)
         except Exception as e: log.write("error", "envcheck " + repr(e)[:200]); return 0
+    if a.preflight:   # v1.51: 発注の前の点検(発注しない)
+        log = Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl"))
+        try: run_preflight(account, key, a.out, base_out, log, now, cfg)
+        except Exception as e:
+            log.write("error", "preflight " + repr(e)[:200]); discord_notify(f"⚠️ theoption 発注前の点検が途中で失敗({host_name()}): {repr(e)[:120]}", a.out, "preflight_error")
+        try: ensure_tasks_v151()
+        except Exception as e: print("tasks:", repr(e)[:200])
+        return 0
+    if role == "standby" and not a.plan:   # v1.51: 予備の機械は発注も取り込みもしない(切り替えは to_role_primary.bat)
+        Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl")).say("予備の機械なので発注・取り込みはしない(本番に切り替えるには to_role_primary.bat)")
+        try: ensure_tasks_v151()
+        except Exception: pass
+        return 0
     if a.plan:
         day = now.date(); print(f"{day} ({'月火水木金土日'[day.weekday()]}) 口座={account} {'ゴトー日' if is_gotobi(day) else ''} お試しに残す脚={sorted(demo_leg_ids(cfg)) if account == 'real' else '(全脚お試し)'}")
         for leg in due_legs(day):
@@ -1404,7 +1548,8 @@ def main(argv=None):
         log.say(f"v{VERSION} 口座={acc}" + (f" 脚={sorted(ids)}" if ids else ""))
         if not a.settle: diag_threads.append(start_net_diag(acc, log))   # v1.50: 通信の診断(裏で。発注は待たせない)
         if not a.settle:
-            try: wait_network(acc, log)   # v1.44
+            try:
+                if wait_network(acc, log) is False and ids: notify_fail(a.out, "netwait_" + acc, f"通信がつながらないまま {', '.join(sorted(ids))} の発注に進みます({acc})")   # v1.51
             except Exception as e: log.write("error", "netwait " + repr(e)[:200])
         r = run_settle(acc, k, a.out, log) if a.settle else run_entries(acc, k, a.out, log, now, only_ids=ids)
         rc = max(rc, r or 0)
@@ -1419,8 +1564,9 @@ def main(argv=None):
     if DNS_EVENTS:   # v1.50: 名前が引けず回避が働いた記録
         try: Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl")).write("dns_fallback", {"events": DNS_EVENTS[:20], "n": len(DNS_EVENTS)})
         except Exception: pass
-    try: ensure_env_task()   # v1.50: 30 分ごとの測定のタスクを(無ければ)登録
-    except Exception as e: print("env_task:", repr(e)[:200])
+    write_heartbeat(base_out, "settle" if a.settle else "entries")   # v1.51: 本番の生きている印
+    try: ensure_tasks_v151()   # v1.50・v1.51: 30 分ごとの測定と発注の前の点検のタスクを(無ければ)登録
+    except Exception as e: print("tasks:", repr(e)[:200])
     return rc
 
 if __name__ == "__main__": sys.exit(main())
