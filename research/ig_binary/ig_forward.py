@@ -1,8 +1,8 @@
-"""IG 証券 2 時間物の 2 候補を、毎朝 Dukascopy のティック(中値)で紙上記録する。発注はしない。
+"""IG 証券 2 時間物の 2 候補を、毎朝 Dukascopy の 1 分足(中値)で紙上記録する。発注はしない。
   R05: 冬 05:00 → 07:00 JST(NY 15:00 → 17:00)。直前 4 時間に下げた通貨だけ HIGH。USDJPY・AUDJPY・GBPJPY。
   R07: 冬 07:00 → 09:00 JST(NY 17:00 → 19:00)。直前 4 時間に USDJPY が上げた日だけ LOW。ゴトー日は印を付ける(見送り候補)。
 IG の回号は NY 時間で固定と仮定(IG の回答は米国の夏時間)。英国と米国の夏時間がずれる週は note に「ずれ週」。
-価格 = その時刻以前の最後のティックの中値(bid と ask の平均)。同値は負け。
+価格 = その時刻の直前 1 分足の終値の中値(bid と ask の平均)。1 通貨 1 日 2 ファイル(bid・ask)で済み、取ったものは cache/ に残す。同値は負け。
 使い方: python3 -I ig_forward.py [JST の日付 YYYY-MM-DD ...]   引数なし = 直近 7 日のうち未記録の火〜金を埋める。
 出力: 同じフォルダの forward_log.csv(既にある行は書き換えない)。
 """
@@ -11,40 +11,54 @@ from zoneinfo import ZoneInfo
 NY, JST, LON, UTC = ZoneInfo("America/New_York"), ZoneInfo("Asia/Tokyo"), ZoneInfo("Europe/London"), dt.timezone.utc
 HERE = os.path.dirname(os.path.abspath(__file__)); LOG = os.path.join(HERE, "forward_log.csv")
 COLS = ["jst_date", "round", "pair", "start_jst", "end_jst", "prev4h", "start", "end", "signal", "side", "result", "pips", "gotobi", "note", "recorded_utc"]
-_cache = {}
+CACHE = os.path.join(HERE, "cache"); os.makedirs(CACHE, exist_ok=True)
+_cache = {}; _blocked = []
 
-def ticks(pair, hour_utc):
-    """その 1 時間のティック [(datetime, mid)]。Dukascopy の月は 0 始まり。"""
-    key = (pair, hour_utc)
-    if key in _cache: return _cache[key]
-    url = "https://datafeed.dukascopy.com/datafeed/%s/%04d/%02d/%02d/%02dh_ticks.bi5" % (pair, hour_utc.year, hour_utc.month - 1, hour_utc.day, hour_utc.hour)
-    raw = None
-    for i in range(12):
+def fetch(url, name):
+    """1 ファイルを取る。取れたものは cache/ に残し、次からは取りに行かない。
+    配信元の制限(429)に当たったら、その実行ではそれ以上取りに行かない(次回に回す)。"""
+    path = os.path.join(CACHE, name)
+    if os.path.exists(path): return open(path, "rb").read()
+    if _blocked: raise RuntimeError("この実行では取得を中止済み")
+    for i, wait in enumerate((0, 30, 90, 180)):
+        time.sleep(wait or 2)
         try:
-            raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read(); break
+            raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+            open(path, "wb").write(raw); return raw
         except urllib.error.HTTPError as e:
-            if e.code == 404: raw = b""; break
-            time.sleep(min(60, 5 + 2 ** i))
+            if e.code == 404: return None
         except Exception:
-            time.sleep(min(60, 5 + 2 ** i))
-    if raw is None: raise RuntimeError("取得失敗 " + url)
-    out = []
-    if raw:
-        data = lzma.decompress(raw)
-        div = 1000.0 if pair.endswith("JPY") else 100000.0
-        for off in range(0, len(data), 20):
-            ms, ask, bid, _, _ = struct.unpack(">IIIff", data[off:off + 20])
-            out.append((hour_utc + dt.timedelta(milliseconds=ms), (ask + bid) / 2 / div))
+            pass
+    _blocked.append(url); raise RuntimeError("取得失敗 " + url)
+
+def candles(pair, day):
+    """UTC の 1 日分の 1 分足の終値の中値 {分の開始 datetime: mid}。Dukascopy の月は 0 始まり。"""
+    key = (pair, day)
+    if key in _cache: return _cache[key]
+    div = 1000.0 if pair.endswith("JPY") else 100000.0
+    side = {}
+    for s in ("BID", "ASK"):
+        url = "https://datafeed.dukascopy.com/datafeed/%s/%04d/%02d/%02d/%s_candles_min_1.bi5" % (pair, day.year, day.month - 1, day.day, s)
+        raw = fetch(url, "%s_%s_%s.bi5" % (pair, day.isoformat(), s))
+        d = {}
+        if raw:
+            data = lzma.decompress(raw)
+            base = dt.datetime(day.year, day.month, day.day, tzinfo=UTC)
+            for off in range(0, len(data), 24):
+                sec, o, c, lo, hi, vol = struct.unpack(">IIIIIf", data[off:off + 24])
+                if vol > 0: d[base + dt.timedelta(seconds=sec)] = c / div
+        side[s] = d
+    out = {k: (side["BID"][k] + side["ASK"][k]) / 2 for k in side["BID"] if k in side["ASK"]}
     _cache[key] = out
     return out
 
 def price_at(pair, t):
-    """t(aware)以前の最後のティック。3 時間までさかのぼる。"""
-    t = t.astimezone(UTC); h = t.replace(minute=0, second=0, microsecond=0)
-    for k in range(4):
-        hh = h - dt.timedelta(hours=k)
-        v = [p for (x, p) in ticks(pair, hh) if x < t]
-        if v: return v[-1]
+    """t(aware)直前の 1 分足の終値の中値。取引のない分は 3 時間までさかのぼる。"""
+    t = t.astimezone(UTC).replace(second=0, microsecond=0)
+    for k in range(1, 181):
+        m = t - dt.timedelta(minutes=k)
+        v = candles(pair, m.date()).get(m)
+        if v is not None: return v
     return None
 
 def gotobi(d):
