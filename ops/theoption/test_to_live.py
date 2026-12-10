@@ -9,6 +9,8 @@ def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行�
     def boom(timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_skew_csv", boom)
     monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})
+    monkeypatch.setattr(L, "BALANCE_RETRY_SECS", 0); monkeypatch.setattr(L, "NET_DIAG", False)   # v1.50: 通信の診断は専用のテストで
+    monkeypatch.setattr(L, "DNS_FALLBACK", False); monkeypatch.setattr(L, "ENV_TASK", False)   # v1.50: 名前の回避と測定のタスク登録も専用のテストで
     monkeypatch.setattr(L, "DD_RULE", False); monkeypatch.setattr(L, "DEMO_V147", False)   # v1.49: 落ち込みの決まりと、お試し口座の v1.47 の額は専用のテストで
     monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ()); monkeypatch.setattr(L, "AJ_MULT_OTHER", 0.75); monkeypatch.setattr(L, "AJ_MULT_ERR", 1.0)   # v1.48: 既存のテストは v1.47 までの形(全脚が実口座、AUDJPY 02:00 は強弱だけ)で確かめる
     monkeypatch.setattr(L, "REJECT_PROBE", False)   # v1.43: 拒否の時のお試し口座での確認も、専用のテストだけで動かす
@@ -766,7 +768,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.49" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.50" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -826,7 +828,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.49" and L.UJ_SIZING
+    assert L.VERSION == "1.50" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1208,7 +1210,7 @@ def test_v148_ten_legs(monkeypatch):
 def test_v149_dd_rule_and_demo_v147(monkeypatch):
     """v1.49(追補271): 実口座 = 合格の 10 本 × 2.23 + 落ち込みで半分。お試し口座 = v1.47 の額。"""
     src = open(L.__file__, encoding="utf-8").read()
-    assert "\nDD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5; DD_START = \"2026-12-10\"\n" in src and "\nDEMO_V147 = True; DEMO_STAKE_SCALE = 2.67" in src
+    assert "\nDD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5\nDD_START = \"2026-12-09T15:00:00\"" in src and "\nDEMO_V147 = True; DEMO_STAKE_SCALE = 2.67" in src
     monkeypatch.setattr(L, "DD_RULE", True); monkeypatch.setattr(L, "DEMO_V147", True); monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6", "EURGBP_N6L"))
     monkeypatch.setattr(L, "STAKE_SCALE", 2.23); monkeypatch.setattr(L, "MON_MULT", 0.28125); monkeypatch.setattr(L, "NK_MULT", 1.25); monkeypatch.setattr(L, "UJG_MULT", 1.25)
     monkeypatch.setattr(L, "GRP_MULT", {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5})
@@ -1223,7 +1225,7 @@ def test_v149_dd_rule_and_demo_v147(monkeypatch):
     with tempfile.TemporaryDirectory() as tmp:
         log = L.Log(os.path.join(tmp, "l.jsonl")); assert L.dd_mult(tmp) == 1.0
         def row(i, amt, win, exp, start="2026-12-10T00:00:00Z", contract="USDJPY|FE|23H|HIGHLOW|HIGH"): return {"trade_action_id": i, "status": "Closed", "amount": amt, "income": amt * 1.95 if win else 0.0, "start_time": start, "expiration_time": exp, "contract": contract}
-        st = L.dd_update(tmp, [row(1, 100000, True, "2026-12-10T21:00:00Z"), row(0, 500000, False, "2026-12-09T21:00:00Z", start="2026-12-09T15:00:00Z")], log)
+        st = L.dd_update(tmp, [row(1, 100000, True, "2026-12-10T21:00:00Z"), row(0, 500000, False, "2026-12-09T21:00:00Z", start="2026-12-09T14:59:59Z")], log)
         assert st["cum"] == 95000 and st["peak"] == 95000 and st["half"] is False          # 開始日より前の取引は数えない
         st = L.dd_update(tmp, [row(1, 100000, True, "2026-12-10T21:00:00Z"), row(2, 200000, False, "2026-12-11T21:00:00Z"), row(3, 80000, False, "2026-12-12T21:00:00Z")], log)
         assert st["cum"] == -185000 and st["half"] is True and L.dd_mult(tmp) == 0.5      # 落ち込み 28 万 > 27.2 万 → 半分(同じ取引は 2 度数えない)
@@ -1254,3 +1256,124 @@ def test_v149_dd_rule_applied_in_entries(monkeypatch):
             rec = json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-02"]["AUDJPY_02"]
             assert rec["stake"] == want and rec["dd_mult"] == (0.5 if (half and acc == "real") else 1.0)
             if acc == "real": assert L.dd_load(tmp)["mults"] == {"AUDJPY|FE|23H|HIGHLOW|HIGH@2026-12-01T21:00": 0.5 if half else 1.0}
+
+
+def test_v150_dd_start_jst_and_state_reset_and_balance_retry(monkeypatch):
+    """v1.50: 落ち込みの決まりは日本時間 12/10 00:00 以降の建てを数える(12/10 02:00 JST = UTC 12/9 17:00 も数える)。古い版の状態は作り直す。残高の読み取り失敗は読み直す。"""
+    monkeypatch.setattr(L, "DD_RULE", True)
+    row = lambda i, amt, win, start, exp: {"trade_action_id": i, "status": "Closed", "amount": amt, "income": amt * 1.95 if win else 0.0, "start_time": start, "expiration_time": exp, "contract": "USDJPY|FE|23H|HIGHLOW|HIGH"}
+    rows = [row(1, 34900, False, "2026-12-09T17:00:36.000Z", "2026-12-09T21:00:00.000Z"), row(2, 34900, False, "2026-12-09T20:00:05.000Z", "2026-12-09T21:00:00.000Z"), row(3, 24000, True, "2026-12-08T17:00:38.000Z", "2026-12-08T21:00:00.000Z")]
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl")); os.makedirs(os.path.join(tmp, "_diag"))
+        json.dump({"cum": 0.0, "peak": 0.0, "half": False, "mults": {"USDJPY|FE|23H|HIGHLOW|HIGH@2026-12-09T21:00": 1.0}, "seen": ["1", "2", "3"]}, open(L.dd_path(tmp), "w"))   # v1.49 が残した状態(版の印なし)
+        st = L.dd_update(tmp, rows, log)
+        assert st["ver"] == 2 and st["cum"] == -69800 and st["peak"] == 0 and st["half"] is False and st["mults"] and sorted(st["seen"]) == ["1", "2", "3"]   # 12/10 の 2 本を数え直す。12/8 の取引は数えない
+        assert L.dd_update(tmp, rows, log)["cum"] == -69800   # 2 度は数えない
+    calls = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": calls.append(1); return (200, {"status": "success", "data": {"balance": 450000}}) if len(calls) >= 2 else (0, None)
+        if path == "/trading/buy": return 200, {"status": "success", "data": {"trade": 4, "order_properties": {"strike": 105.5}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); monkeypatch.setattr(L, "DD_RULE", False)
+    async def fake_scan(wss, key, secs, done=None): return [upd("AUDJPY|FE|23H|HIGHLOW|HIGH", "2026-12-01T21:00:00.000Z")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan)
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), only_ids={"AUDJPY_02"}) == 0 and len(calls) == 2
+        assert json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-02"]["AUDJPY_02"]["stake"] > 0   # 読み直しで残高が取れ、発注まで進む
+
+
+def test_v150_net_diag(monkeypatch):
+    """v1.50(追補275): 通信の診断。名前が引けるか・直接の接続ができるかで「正常 / DNS の不調 / 回線が不通 / 業者の名前だけ引けない」を分ける。発注は待たせない。"""
+    import socket
+    class Conn:
+        def close(self): pass
+    def setup(names_ok, line_ok):
+        def gai(name, port, *a, **k):
+            if name in names_ok: return [(2, 1, 6, "", ("203.0.113.7", port))]
+            raise socket.gaierror(11001, "getaddrinfo failed")
+        def conn(addr, timeout=None):
+            if line_ok: return Conn()
+            raise TimeoutError("timed out")
+        monkeypatch.setattr(socket, "getaddrinfo", gai); monkeypatch.setattr(socket, "create_connection", conn)
+    host = "api.theoption.com"
+    setup({host, "www.google.com", "www.cloudflare.com"}, True); d = L.net_diag("real"); assert d["verdict"] == "正常" and d["dns"][host]["ip"] == "203.0.113.7" and "203.0.113.7:443" in d["tcp"]
+    setup(set(), True); d = L.net_diag("real"); assert d["verdict"] == "DNS の不調(回線は生きている)" and "error" in d["dns"][host] and "error" not in d["tcp"]["1.1.1.1:443"]
+    setup({"www.google.com"}, True); assert L.net_diag("real")["verdict"] == "業者の名前だけ引けない"
+    setup({host}, False); assert L.net_diag("real")["verdict"] == "回線が不通"
+    setup(set(), False); assert L.net_diag("real")["verdict"] == "回線が不通"
+    monkeypatch.setattr(L, "NET_DIAG", True); setup({"apidemo.theoption.com", "www.google.com", "www.cloudflare.com"}, True)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl")); th = L.start_net_diag("demo", log); th.join(5)
+        rows = [json.loads(x) for x in open(os.path.join(tmp, "l.jsonl"), encoding="utf-8")]; assert [r["kind"] for r in rows] == ["netdiag"] and rows[0]["frame"]["verdict"] == "正常" and "apidemo.theoption.com" in rows[0]["frame"]["dns"]
+    monkeypatch.setattr(L, "NET_DIAG", False); assert L.start_net_diag("demo", None) is None
+
+
+def test_v150_dns_fallback(monkeypatch):
+    """v1.50(追補276): 業者の名前が引けない時は、覚えた接続先 → 公開の DNS の順で代わりを使う。業者以外の名前はそのまま失敗させる。"""
+    import socket
+    monkeypatch.setattr(L, "DNS_FALLBACK", True); host = "api.theoption.com"; state = {"dns_ok": True}; calls = []
+    def gai(h, port, *a, **k):
+        calls.append(h)
+        if h.replace(".", "").isdigit(): return [(2, 1, 6, "", (h, port))]
+        if state["dns_ok"]: return [(2, 1, 6, "", ("203.0.113.7", port))]
+        raise socket.gaierror(11001, "getaddrinfo failed")
+    monkeypatch.setattr(socket, "getaddrinfo", gai); monkeypatch.setattr(socket, "_chien_orig_getaddrinfo", None, raising=False); L.DNS_EVENTS.clear()
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            assert L.install_dns_fallback(tmp) is True and L.install_dns_fallback(tmp) is False   # 2 度は包まない
+            assert socket.getaddrinfo(host, 443)[0][4][0] == "203.0.113.7" and L.dns_cache_load(tmp)[host]["ip"] == "203.0.113.7" and not L.DNS_EVENTS   # 引けた時は覚える
+            state["dns_ok"] = False
+            assert socket.getaddrinfo(host, 443)[0][4][0] == "203.0.113.7" and L.DNS_EVENTS[-1]["via"] == "cache"   # 引けない時は覚えた接続先
+            with pytest.raises(socket.gaierror): socket.getaddrinfo("example.com", 443)       # 業者以外はそのまま失敗
+            monkeypatch.setattr(L, "doh_lookup", lambda h, o=None: "198.51.100.9")
+            assert socket.getaddrinfo("gateway.theoption.com", 443)[0][4][0] == "198.51.100.9" and L.DNS_EVENTS[-1]["via"] == "doh" and L.dns_cache_load(tmp)["gateway.theoption.com"]["ip"] == "198.51.100.9"   # 覚えが無ければ公開の DNS
+            monkeypatch.setattr(L, "doh_lookup", lambda h, o=None: None)
+            with pytest.raises(socket.gaierror): socket.getaddrinfo("apidemo.theoption.com", 443)   # どちらも無ければ失敗のまま
+            assert L.DNS_EVENTS[-1]["via"] is None
+        finally: L.uninstall_dns_fallback(); L.DNS_EVENTS.clear()
+    assert set(L.DNS_HOSTS) == {"api.theoption.com", "apidemo.theoption.com", "gateway.theoption.com", "gatewaydemo.theoption.com"}
+
+def test_v150_balance_fallback(monkeypatch):
+    """v1.50(追補276): 残高が読めない時は、最後に読めた残高(買った分を引いたもの)が新しく、必要額の 1.2 倍以上なら発注に進む。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.bal_fallback(tmp, "real", 100000) is None                      # 記録が無ければ使わない
+        L.bal_note(tmp, "real", balance=464665); assert L.bal_fallback(tmp, "real", 219375) == 464665 and L.bal_fallback(tmp, "demo", 1000) is None
+        L.bal_note(tmp, "real", spent=250000); assert L.bal_fallback(tmp, "real", 100000) == 214665 and L.bal_fallback(tmp, "real", 219375) is None   # 買った分は引く。1.2 倍に足りなければ使わない
+        c = json.load(open(L.bal_path(tmp))); c["real"]["t"] = "2026-01-01T00:00:00Z"; json.dump(c, open(L.bal_path(tmp), "w")); assert L.bal_fallback(tmp, "real", 1000) is None   # 古い記録は使わない
+    calls = []; bought = []
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": calls.append(1); return (200, {"status": "success", "data": {"balance": 450000}}) if state["ok"] else (0, None)
+        if path == "/trading/buy": bought.append(body["amount"]); return 200, {"status": "success", "data": {"trade": 4, "order_properties": {"strike": 105.5}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    state = {"ok": True}; monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None)
+    async def fake_scan(wss, key, secs, done=None): return [upd("AUDJPY|FE|23H|HIGHLOW|HIGH", "2026-12-01T21:00:00.000Z"), upd("AUDJPY|FE|23H|HIGHLOW|HIGH", "2026-12-02T21:00:00.000Z")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl"))
+        assert L.run_entries("demo", DEMO, tmp, log, dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), only_ids={"AUDJPY_02"}) == 0 and len(bought) == 1
+        assert json.load(open(L.bal_path(tmp)))["demo"]["balance"] == 450000 - bought[0]     # 読めた残高を覚え、買った分を引く
+        state["ok"] = False
+        assert L.run_entries("demo", DEMO, tmp, log, dt.datetime(2026, 12, 3, 1, 58, tzinfo=L.JST), only_ids={"AUDJPY_02"}) == 0 and len(bought) == 2   # 残高が読めなくても、覚えた残高で発注まで進む
+        assert any(json.loads(x)["kind"] == "balance_fallback" for x in open(os.path.join(tmp, "l.jsonl"), encoding="utf-8"))
+        monkeypatch.setattr(L, "BAL_FALLBACK", False)
+        assert L.run_entries("demo", DEMO, tmp, log, dt.datetime(2026, 12, 4, 1, 58, tzinfo=L.JST), only_ids={"AUDJPY_02"}) == 1 and len(bought) == 2   # 切れば従来どおり発注しない
+
+def test_v150_envcheck(monkeypatch):
+    """v1.50(追補276): 環境の定時の測定。env_health.csv に 1 行足し、劣っている点を warn に書く。"""
+    ok = {"verdict": "正常", "dns_ms": 20, "tcp_ms": 15, "health_http": 200, "health_ms": 300, "clock_s": 0.2, "disk_gb": 80.0, "mem_pct": 55, "cpu_pct": 10, "ac_power": True, "battery_pct": 100, "wifi_pct": 80, "uptime_h": 30.0, "dns_fallback": False}
+    assert L.env_warnings(ok) == [] and L.env_warnings(dict(ok, wifi_pct=None, ac_power=None, clock_s=None)) == []
+    w = L.env_warnings(dict(ok, verdict="DNS の不調(回線は生きている)", dns_ms=4000, tcp_ms=900, health_ms=5000, clock_s=-3.5, disk_gb=1.0, mem_pct=95, cpu_pct=97, ac_power=False, battery_pct=40, wifi_pct=30, uptime_h=24 * 20, dns_fallback=True))
+    assert len(w) == 12 and w[0].startswith("通信: DNS") and any("時計のずれ" in x for x in w) and any("無線が弱い" in x for x in w) and any("電源が外れている" in x for x in w) and any("再起動から 20 日" in x for x in w)
+    assert L.env_warnings(dict(ok, health_http=None))[0].startswith("業者の応答なし")
+    monkeypatch.setattr(L, "net_diag", lambda acc: {"verdict": "正常", "dns": {"apidemo.theoption.com": {"ms": 12, "ip": "203.0.113.7"}, "www.google.com": {"ms": 5, "ip": "1.2.3.4"}, "www.cloudflare.com": {"ms": 5, "error": "x"}}, "tcp": {"1.1.1.1:443": {"ms": 18}, "8.8.8.8:53": {"ms": 25}, "203.0.113.7:443": {"ms": 140}}})
+    monkeypatch.setattr(L, "sys_state", lambda: {"uptime_h": 12.0, "disk_gb": 50.0, "mem_pct": 60, "cpu_pct": 5, "ac_power": True, "battery_pct": 100, "wifi_pct": 40})
+    now = dt.datetime.now(L.UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+    monkeypatch.setattr(L, "rest", lambda base, path, key, body=None, timeout=15: (200, {"status": "success", "data": {"isActive": True}, "timestamp": now}))
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_envcheck("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl"))) == 0
+        rows = list(__import__("csv").DictReader(open(os.path.join(tmp, "env_health.csv"), encoding="utf-8-sig")))
+        assert len(rows) == 1 and rows[0]["verdict"] == "正常" and rows[0]["dns_ms"] == "12" and rows[0]["tcp_ms"] == "18" and rows[0]["broker_tcp_ms"] == "140" and rows[0]["health_http"] == "200" and rows[0]["wifi_pct"] == "40"
+        assert rows[0]["warn"] == "無線が弱い(40%)" and abs(float(rows[0]["clock_s"])) < 2 and rows[0]["version"] == L.VERSION
+        assert L.main(["--envcheck", "--out", tmp]) == 0 and len(open(os.path.join(tmp, "env_health.csv"), encoding="utf-8-sig").read().splitlines()) == 3   # main からも呼べる(発注はしない)
+    assert L.ensure_env_task() is None   # Windows 以外・テストでは登録しない
+    assert isinstance(L.sys_state(), dict) and set(L.sys_state()) == {"uptime_h", "disk_gb", "mem_pct", "cpu_pct", "ac_power", "battery_pct", "wifi_pct"}
