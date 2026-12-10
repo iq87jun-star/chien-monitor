@@ -218,6 +218,171 @@ def start_net_diag(account, log):
             except Exception: pass
     th = threading.Thread(target=work, daemon=True); th.start(); return th
 
+# ---- v1.50 (追補276・ユーザー決定 2026-12-10「進めて」): 通信の不調の自動回避 ----
+# (1) 業者の名前が引けない時は、前に引けた接続先(_diag/dns_cache.json)を使う。無ければ公開の DNS(1.1.1.1 の HTTPS)で引き直す。
+#     つなぐ相手の確認(証明書の検証)は名前で行うので、覚えた接続先が古くても別の相手につながることは無い(つながらないだけ)。
+# (2) 残高が読めない時は、最後に読めた残高(買った分は引いてある)が新しく、必要額の BAL_FALLBACK_MARGIN 倍以上なら発注に進む。足りなければ業者が拒否する。
+DNS_FALLBACK = True; DNS_DOH_URL = "https://1.1.1.1/dns-query?name={}&type=A"; DNS_DOH_TIMEOUT = 3
+DNS_HOSTS = tuple(sorted({u.split("//", 1)[1].split("/", 1)[0] for pair in HOSTS.values() for u in pair}))
+DNS_EVENTS = []   # この起動で回避が働いた記録(main の最後に書き出す)
+BAL_FALLBACK = True; BAL_FALLBACK_MARGIN = 1.2; BAL_FALLBACK_MAX_HOURS = 12
+def dns_cache_path(out_dir): return os.path.join(out_dir, "_diag", "dns_cache.json")
+def dns_cache_load(out_dir):
+    try: c = json.load(open(dns_cache_path(out_dir), encoding="utf-8")); return c if isinstance(c, dict) else {}
+    except Exception: return {}
+def dns_cache_save(out_dir, host, ip):
+    try:
+        c = dns_cache_load(out_dir)
+        if (c.get(host) or {}).get("ip") == ip and str((c.get(host) or {}).get("t", ""))[:10] == dt.datetime.now(UTC).strftime("%Y-%m-%d"): return
+        c[host] = {"ip": ip, "t": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        os.makedirs(os.path.dirname(dns_cache_path(out_dir)), exist_ok=True); json.dump(c, open(dns_cache_path(out_dir), "w", encoding="utf-8"))
+    except Exception: pass
+def doh_lookup(host, orig_getaddrinfo=None):
+    """公開の DNS(HTTPS、IP で直接つなぐ)で A レコードを 1 つ引く。失敗は None。"""
+    try:
+        req = urllib.request.Request(DNS_DOH_URL.format(host), headers={"Accept": "application/dns-json"})
+        with urllib.request.urlopen(req, timeout=DNS_DOH_TIMEOUT) as r: j = json.loads(r.read().decode("utf-8", "replace"))
+        for a in j.get("Answer") or []:
+            if a.get("type") == 1 and str(a.get("data", "")).count(".") == 3: return a["data"]
+    except Exception: pass
+    return None
+def install_dns_fallback(out_dir):
+    """socket.getaddrinfo を包む。業者の名前(DNS_HOSTS)が引けた時は接続先を覚え、引けない時は覚えた接続先 → 公開の DNS の順で代わりを返す。"""
+    import socket
+    if not DNS_FALLBACK or getattr(socket, "_chien_orig_getaddrinfo", None): return False
+    orig = socket.getaddrinfo; socket._chien_orig_getaddrinfo = orig
+    def patched(host, port, *a, **k):
+        try:
+            res = orig(host, port, *a, **k)
+            if host in DNS_HOSTS and res: dns_cache_save(out_dir, host, res[0][4][0])
+            return res
+        except socket.gaierror as e:
+            if host not in DNS_HOSTS: raise
+            ip = (dns_cache_load(out_dir).get(host) or {}).get("ip"); via = "cache"
+            if not ip: ip = doh_lookup(host); via = "doh"
+            if not ip: DNS_EVENTS.append({"host": host, "via": None, "error": repr(e)[:80]}); raise
+            if via == "doh": dns_cache_save(out_dir, host, ip)
+            if len(DNS_EVENTS) < 50: DNS_EVENTS.append({"host": host, "via": via, "ip": ip, "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S")})
+            return orig(ip, port, *a, **k)
+    socket.getaddrinfo = patched; return True
+def uninstall_dns_fallback():
+    import socket
+    o = getattr(socket, "_chien_orig_getaddrinfo", None)
+    if o: socket.getaddrinfo = o; socket._chien_orig_getaddrinfo = None
+def bal_path(out_dir): return os.path.join(out_dir, "_diag", "last_balance.json")
+def bal_note(out_dir, account, balance=None, spent=0):
+    """残高が読めたら覚える(balance)。買えたらその分を引く(spent)。"""
+    try:
+        try: c = json.load(open(bal_path(out_dir), encoding="utf-8"))
+        except Exception: c = {}
+        if balance is not None: c[account] = {"balance": float(balance), "t": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        elif spent and account in c: c[account]["balance"] = float(c[account]["balance"]) - float(spent)
+        else: return
+        os.makedirs(os.path.dirname(bal_path(out_dir)), exist_ok=True); json.dump(c, open(bal_path(out_dir), "w", encoding="utf-8"))
+    except Exception: pass
+def bal_fallback(out_dir, account, need):
+    """残高が読めない時の代わりの値。新しく(BAL_FALLBACK_MAX_HOURS 以内)、必要額 × BAL_FALLBACK_MARGIN 以上なら返す。そうでなければ None。"""
+    if not BAL_FALLBACK: return None
+    try:
+        r = json.load(open(bal_path(out_dir), encoding="utf-8")).get(account) or {}
+        age = (dt.datetime.now(UTC) - dt.datetime.strptime(r["t"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)).total_seconds() / 3600
+        return float(r["balance"]) if (0 <= age <= BAL_FALLBACK_MAX_HOURS and float(r["balance"]) >= need * BAL_FALLBACK_MARGIN) else None
+    except Exception: return None
+
+# ---- v1.50 (追補276): 環境の定時の測定(30 分ごと。発注しない)----
+# 通信(名前を引く時間・直接の接続・業者の応答)、時計のずれ、PC の状態(起動からの時間・空き容量・メモリ・CPU・電源・無線の強さ)を測り、
+# out の env_health.csv に 1 行足す。劣っている点は warn の列に書く。Drive に同期され、Claude 側の定時の確認が読んで知らせる。
+ENV_LIMITS = {"dns_ms": 1000, "tcp_ms": 500, "health_ms": 3000, "clock_s": 2.0, "disk_gb": 2.0, "mem_pct": 90, "cpu_pct": 90, "wifi_pct": 50, "uptime_days": 14}
+ENV_HDR = ["t_jst", "version", "verdict", "dns_ms", "dns_other_ok", "tcp_ms", "broker_tcp_ms", "health_ms", "health_http", "clock_s", "uptime_h", "disk_gb", "mem_pct", "cpu_pct", "ac_power", "battery_pct", "wifi_pct", "dns_fallback", "warn"]
+def sys_state():
+    """PC の状態(Windows だけ。取れない項目は None)。"""
+    out = {"uptime_h": None, "disk_gb": None, "mem_pct": None, "cpu_pct": None, "ac_power": None, "battery_pct": None, "wifi_pct": None}
+    try:
+        import shutil; out["disk_gb"] = round(shutil.disk_usage(HERE).free / 1e9, 1)
+    except Exception: pass
+    if os.name != "nt": return out
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        try: k32.GetTickCount64.restype = ctypes.c_ulonglong; out["uptime_h"] = round(k32.GetTickCount64() / 3600000, 1)
+        except Exception: pass
+        try:
+            class MS(ctypes.Structure): _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD)] + [(n, ctypes.c_ulonglong) for n in ("a", "b", "c", "d", "e", "f", "g")]
+            m = MS(); m.dwLength = ctypes.sizeof(MS)
+            if k32.GlobalMemoryStatusEx(ctypes.byref(m)): out["mem_pct"] = int(m.dwMemoryLoad)
+        except Exception: pass
+        try:
+            class FT(ctypes.Structure): _fields_ = [("lo", wintypes.DWORD), ("hi", wintypes.DWORD)]
+            def snap():
+                i, k, u = FT(), FT(), FT(); k32.GetSystemTimes(ctypes.byref(i), ctypes.byref(k), ctypes.byref(u)); f = lambda x: (x.hi << 32) + x.lo; return f(i), f(k) + f(u)
+            i0, t0 = snap(); time.sleep(1.0); i1, t1 = snap()
+            if t1 > t0: out["cpu_pct"] = int(round(100 * (1 - (i1 - i0) / (t1 - t0))))
+        except Exception: pass
+        try:
+            class PS(ctypes.Structure): _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("pct", ctypes.c_ubyte), ("r", ctypes.c_ubyte), ("life", wintypes.DWORD), ("full", wintypes.DWORD)]
+            ps = PS()
+            if k32.GetSystemPowerStatus(ctypes.byref(ps)): out["ac_power"] = {0: False, 1: True}.get(ps.ac); out["battery_pct"] = None if ps.pct == 255 else int(ps.pct)
+        except Exception: pass
+    except Exception: pass
+    try:
+        import subprocess, re
+        r = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, timeout=6); txt = r.stdout.decode("cp932", "replace")
+        m = re.search(r"(?:Signal|シグナル)\s*:\s*(\d+)\s*%", txt)
+        if m: out["wifi_pct"] = int(m.group(1))
+    except Exception: pass
+    return out
+def env_warnings(row):
+    """測った値から、劣っている点の一覧を作る。"""
+    L_ = ENV_LIMITS; w = []; g = row.get
+    if g("verdict") and g("verdict") != "正常": w.append("通信: " + str(g("verdict")))
+    if g("dns_ms") is not None and g("dns_ms") > L_["dns_ms"]: w.append(f"名前を引くのが遅い({g('dns_ms')}ms)")
+    if g("tcp_ms") is not None and g("tcp_ms") > L_["tcp_ms"]: w.append(f"回線が遅い({g('tcp_ms')}ms)")
+    if g("health_http") != 200: w.append(f"業者の応答なし({g('health_http')})")
+    elif g("health_ms") is not None and g("health_ms") > L_["health_ms"]: w.append(f"業者の応答が遅い({g('health_ms')}ms)")
+    if g("clock_s") is not None and abs(g("clock_s")) > L_["clock_s"]: w.append(f"時計のずれ({g('clock_s')}秒)")
+    if g("disk_gb") is not None and g("disk_gb") < L_["disk_gb"]: w.append(f"空き容量が少ない({g('disk_gb')}GB)")
+    if g("mem_pct") is not None and g("mem_pct") > L_["mem_pct"]: w.append(f"メモリの使用が多い({g('mem_pct')}%)")
+    if g("cpu_pct") is not None and g("cpu_pct") > L_["cpu_pct"]: w.append(f"CPU の使用が多い({g('cpu_pct')}%)")
+    if g("ac_power") is False: w.append(f"電源が外れている(電池 {g('battery_pct')}%)")
+    if g("wifi_pct") is not None and g("wifi_pct") < L_["wifi_pct"]: w.append(f"無線が弱い({g('wifi_pct')}%)")
+    if g("uptime_h") is not None and g("uptime_h") > 24 * L_["uptime_days"]: w.append(f"再起動から {int(g('uptime_h') / 24)} 日")
+    if g("dns_fallback"): w.append("名前が引けず、覚えた接続先で回避")
+    return w
+def run_envcheck(account, key, out_dir, log):
+    base, _ = HOSTS[account]; host = base.split("//", 1)[1].split("/", 1)[0]; n0 = len(DNS_EVENTS)
+    d = net_diag(account); row = {"t_jst": dt.datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S"), "version": VERSION, "verdict": d["verdict"]}
+    row["dns_ms"] = d["dns"][host]["ms"]; row["dns_other_ok"] = any("ip" in d["dns"][n] for n in NET_DIAG_NAMES)
+    line = [v["ms"] for k_, v in d["tcp"].items() if "error" not in v and any(k_.startswith(ip + ":") for ip, _p in NET_DIAG_IPS)]; row["tcp_ms"] = min(line) if line else None
+    br = [v for k_, v in d["tcp"].items() if not any(k_.startswith(ip + ":") for ip, _p in NET_DIAG_IPS)]; row["broker_tcp_ms"] = br[0]["ms"] if br and "error" not in br[0] else None
+    t0 = time.time(); st, h = rest(base, "/trading/health", key, timeout=10) if key else (None, None); t1 = time.time()
+    row["health_ms"] = round((t1 - t0) * 1000); row["health_http"] = st; row["clock_s"] = None
+    try:
+        ts = dt.datetime.strptime(str((h or {}).get("timestamp"))[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=UTC)
+        row["clock_s"] = round((dt.datetime.fromtimestamp((t0 + t1) / 2, UTC) - ts).total_seconds(), 1)
+    except Exception: pass
+    row.update(sys_state()); row["dns_fallback"] = len(DNS_EVENTS) > n0; warn = env_warnings(row); row["warn"] = " / ".join(warn)
+    try: append_csv(os.path.join(out_dir, "env_health.csv"), ENV_HDR, [row.get(c, "") if row.get(c) is not None else "" for c in ENV_HDR])
+    except Exception as e: log.write("error", "envcheck csv " + repr(e)[:200])
+    log.write("envcheck", dict(row, diag=d)); log.say("環境の測定:", "異常なし" if not warn else row["warn"]); return 0
+def ensure_env_task():
+    """30 分ごとの測定のタスク(毎時 20 分・50 分)を、無ければ登録する(Windows だけ・1 日 1 回だけ確かめる)。発注の時刻(毎時 54〜58 分・28〜38 分)と重ならない。"""
+    if os.name != "nt" or not ENV_TASK: return None
+    mark = os.path.join(HERE, "envtask_checked.txt"); today = dt.datetime.now(JST).strftime("%Y-%m-%d")
+    try:
+        if open(mark, encoding="utf-8").read().strip() == today: return None
+    except Exception: pass
+    import subprocess
+    try:
+        runner = os.path.join(HERE, "to_run.ps1"); name = "chien_theoption_envcheck"
+        if subprocess.run(["schtasks", "/Query", "/TN", name], capture_output=True, timeout=20).returncode != 0:
+            tr = f'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{runner}" -Mode live_envcheck'
+            r = subprocess.run(["schtasks", "/Create", "/SC", "MINUTE", "/MO", "30", "/ST", "00:20", "/TN", name, "/TR", tr, "/F"], capture_output=True, text=True, timeout=30); made = r.returncode == 0
+        else: made = None
+        open(mark, "w", encoding="utf-8").write(today); return made
+    except Exception: return False
+ENV_TASK = True
+
 def err_codes(resp): return [e.get("errorCode") for e in (resp or {}).get("errors", []) if isinstance(e, dict)]
 
 # ---- v1.11 (追補59): SKEW 門の「記録のみ」----
@@ -981,6 +1146,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             log.say("この時間帯に実行する脚は無い")
             try:   # v1.22: 脚が無い起動でも残高だけ記録する(入金の反映を Drive の記録で確認できるように。発注はしない)
                 st, b = rest(base, "/wallet/balance", key); log.write("balance", {"http": st, "body": b, "note": "no_legs"}); log.say("balance:", deep_find(b, "balance"))
+                if deep_find(b, "balance") is not None: bal_note(out_dir, account, balance=deep_find(b, "balance"))
             except Exception as e: log.write("error", repr(e))
         return 0
     day = legs[0]["_day"]   # v1.2: 建てる日(深夜の脚は起動日の翌日)。state/CSV/契約照合はすべてこの日で扱う
@@ -1000,6 +1166,10 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         time.sleep(BALANCE_RETRY_SECS); st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b, "note": "retry"}); log.say("balance(読み直し):", bal)
         if bal is not None: break
     need = sum(base_stake(l) * (1.0 if l.get("me_post") else BOOST_MULT) * (max(RUNUP_MULT_UP, NK3_BOTH if NK_SPX_SIZING else 0) if RUNUP_SIZING and l.get("gotobi") else 1.0) * (FRI_MULT_DOWN if FRI_SIZING and l["id"] in FRI_PAIRS else 1.0) * (AJ_MULT_DOWN if AJ_SIZING and l["id"] == AJ_LEG else 1.0) * (UJ_MULT_YEN if UJ_SIZING and l["id"] in UJ_LEGS else 1.0) for l in legs)   # v1.39: USDJPY の ×1.25 も必要額に入れる。v1.40: 値決めの直後(1H・1.90 倍)は 1.5 倍の割り増しが起きないので等倍で見積もる
+    if bal is not None: bal_note(out_dir, account, balance=bal)
+    else:   # v1.50: 読めない時は、最後に読めた残高が新しく十分なら発注に進む(12/10 の仲値は残高の読み取り失敗だけで 5 本とも発注しなかった)
+        fb = bal_fallback(out_dir, account, need)
+        if fb is not None: bal = fb; log.say(f"残高が読めない → 最後に読めた残高 {fb:.0f} で進む"); log.write("balance_fallback", {"balance": fb, "need": need})
     if bal is None or float(bal) < need: log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need}); return 1
     today_total = sum(v.get("stake", 0) for v in done.values())
     me = [l for l in legs if l.get("month_end")]
@@ -1073,6 +1243,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             if account == "real" and DD_RULE:
                 try: dd_note_trade(out_dir, c["name"], c["expiration_time"], ddm.get(leg["id"], 1.0))
                 except Exception as e: log.write("error", "dd_note " + repr(e)[:200])
+            bal_note(out_dir, account, spent=stake)
             today_total += stake; log.say(leg["id"], "購入", stake, "円", "trade", d.get("trade"), "strike", op.get("strike"), "倍率", c["payout"])
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], stake, d.get("trade"), op.get("strike"), c["name"], ""])
         else:
@@ -1199,9 +1370,16 @@ def run_settle(account, key, out_dir, log):
     return 0
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true")
+    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true")
     ap.add_argument("--out", default=os.environ.get("THEOPTION_OUT") or os.path.join(HERE, "out")); a = ap.parse_args(argv)
     now = dt.datetime.now(JST); account, key = load_account(a.out); cfg = load_config()
+    if not a.plan:
+        try: install_dns_fallback(a.out)   # v1.50: 業者の名前が引けない時は覚えた接続先でつなぐ
+        except Exception as e: print("dns_fallback:", repr(e)[:200])
+    if a.envcheck:   # v1.50: 環境の定時の測定(発注しない)
+        log = Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl"))
+        try: return run_envcheck(account, key, a.out, log)
+        except Exception as e: log.write("error", "envcheck " + repr(e)[:200]); return 0
     if a.plan:
         day = now.date(); print(f"{day} ({'月火水木金土日'[day.weekday()]}) 口座={account} {'ゴトー日' if is_gotobi(day) else ''} お試しに残す脚={sorted(demo_leg_ids(cfg)) if account == 'real' else '(全脚お試し)'}")
         for leg in due_legs(day):
@@ -1238,6 +1416,11 @@ def main(argv=None):
         except Exception as e: print("shadow:", repr(e)[:200])
     for th in diag_threads:   # v1.50: 診断の記録が書き終わるのを少しだけ待つ(発注はすべて済んだ後)
         if th is not None: th.join(timeout=NET_DIAG_TIMEOUT * 4)
+    if DNS_EVENTS:   # v1.50: 名前が引けず回避が働いた記録
+        try: Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl")).write("dns_fallback", {"events": DNS_EVENTS[:20], "n": len(DNS_EVENTS)})
+        except Exception: pass
+    try: ensure_env_task()   # v1.50: 30 分ごとの測定のタスクを(無ければ)登録
+    except Exception as e: print("env_task:", repr(e)[:200])
     return rc
 
 if __name__ == "__main__": sys.exit(main())

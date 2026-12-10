@@ -15,7 +15,8 @@ function Log([string]$s) {
     }
   }
 }
-$updOk = $true   # v1.47: 1 本でも取得に失敗したら残りは試さない(通信が不調の時に 60 秒 × 6 本 = 最大 6 分待って発注が遅れていた。12/7 16:04・12/8 09:57 の起動)
+if ($Mode -eq "live_envcheck") { $skipUpd = $true } else { $skipUpd = $false }   # v1.50: 環境の測定(30 分ごと)は取り直しをしない(発注の起動と同じファイルを同時に書き換えないため)
+$updOk = -not $skipUpd   # v1.47: 1 本でも取得に失敗したら残りは試さない(通信が不調の時に 60 秒 × 6 本 = 最大 6 分待って発注が遅れていた。12/7 16:04・12/8 09:57 の起動)
 foreach ($f in 'to_probe.py','to_summarize.py','to_setup.ps1','to_run.ps1','to_tenbai.py','to_live.py') {   # v0.9: 転売記録 / v1.0: 本番メニュー自動発注 も更新   # v0.4: 自分自身も取り直す(PS は起動時に全体を読み込むので実行中の上書きは次回から効く)
   if (-not $updOk) { continue }
   try { Invoke-WebRequest ("$raw/$f" + "?t=" + (Get-Date).Ticks) -OutFile (Join-Path $here ($f + ".new")) -UseBasicParsing -TimeoutSec 8; Move-Item -Force (Join-Path $here ($f + ".new")) (Join-Path $here $f) }
@@ -29,10 +30,10 @@ if ($Mode -eq "mtlogsync") {   # v0.6: MT5共有FilesのEAログ(ChienMT_log_*.c
   exit 0
 }
 $env:THEOPTION_OUT = $cfg.out; $env:PYTHONUTF8 = "1"
-if ($Mode -eq "live" -or $Mode -eq "live_settle" -or $Mode -eq "live_plan" -or $Mode -eq "live_ratesnap") {   # v1.0: 本番メニュー(追補18)の自動発注。既定はお試し口座(to_config.json の live_real=true + THEOPTION_API_KEY_REAL で実口座)
+if ($Mode -eq "live" -or $Mode -eq "live_settle" -or $Mode -eq "live_plan" -or $Mode -eq "live_ratesnap" -or $Mode -eq "live_envcheck") {   # v1.0: 本番メニュー(追補18)の自動発注。既定はお試し口座(to_config.json の live_real=true + THEOPTION_API_KEY_REAL で実口座)
   if (-not $env:THEOPTION_API_KEY) { $env:THEOPTION_API_KEY = [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY", "User") }
   if (-not $env:THEOPTION_API_KEY_REAL) { $env:THEOPTION_API_KEY_REAL = [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User") }
-  $a4 = @(if ($Mode -eq "live_settle") { "--settle" } elseif ($Mode -eq "live_plan") { "--plan" } elseif ($Mode -eq "live_ratesnap") { "--ratesnap" } else { "--out" })
+  $a4 = @(if ($Mode -eq "live_settle") { "--settle" } elseif ($Mode -eq "live_plan") { "--plan" } elseif ($Mode -eq "live_ratesnap") { "--ratesnap" } elseif ($Mode -eq "live_envcheck") { "--envcheck" } else { "--out" })
   if ($Mode -eq "live") { & python (Join-Path $here "to_live.py") 2>&1 | ForEach-Object { Log "$_" } }
   else { & python (Join-Path $here "to_live.py") @a4 2>&1 | ForEach-Object { Log "$_" } }
   Log "$(Get-Date -Format s) mode=$Mode exit=$LASTEXITCODE"
