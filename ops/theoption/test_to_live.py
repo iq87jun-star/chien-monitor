@@ -768,7 +768,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.50" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.51" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -828,7 +828,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.50" and L.UJ_SIZING
+    assert L.VERSION == "1.51" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1377,3 +1377,97 @@ def test_v150_envcheck(monkeypatch):
         assert L.main(["--envcheck", "--out", tmp]) == 0 and len(open(os.path.join(tmp, "env_health.csv"), encoding="utf-8-sig").read().splitlines()) == 3   # main からも呼べる(発注はしない)
     assert L.ensure_env_task() is None   # Windows 以外・テストでは登録しない
     assert isinstance(L.sys_state(), dict) and set(L.sys_state()) == {"uptime_h", "disk_gb", "mem_pct", "cpu_pct", "ac_power", "battery_pct", "wifi_pct"}
+
+
+# ---- v1.51: 発注の前の点検・Discord の通知・本番と予備 ----
+class _Log:
+    def __init__(self): self.rows = []; self.said = []
+    def write(self, k, v): self.rows.append((k, v))
+    def say(self, *a): self.said.append(" ".join(map(str, a)))
+
+def test_v151_role_parse():
+    assert L.machine_role({}) == "primary"; assert L.machine_role({"role": "Standby"}) == "standby"; assert L.machine_role({"role": "xx"}) == "primary"
+
+def test_v151_discord_only_webhook_urls(monkeypatch, tmp_path):
+    sent = []
+    class R:
+        status = 204
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    monkeypatch.setattr(L.urllib.request, "urlopen", lambda req, timeout=0: sent.append(req.full_url) or R())
+    monkeypatch.setenv(L.DISCORD_ENV, "https://example.com/hook"); assert L.discord_notify("x") is False and not sent
+    monkeypatch.setenv(L.DISCORD_ENV, ""); assert L.discord_notify("x") is False
+    monkeypatch.setenv(L.DISCORD_ENV, "https://discord.com/api/webhooks/1/abc")
+    assert L.discord_notify("x", str(tmp_path), "k") is True and len(sent) == 1
+    assert L.discord_notify("x", str(tmp_path), "k") is False and len(sent) == 1   # 同じ種類は 60 分に 1 回
+    assert L.discord_notify("y", str(tmp_path), "k2") is True and len(sent) == 2
+
+def test_v151_discord_failure_is_quiet(monkeypatch):
+    def boom(*a, **k): raise OSError("down")
+    monkeypatch.setattr(L.urllib.request, "urlopen", boom); monkeypatch.setenv(L.DISCORD_ENV, "https://discord.com/api/webhooks/1/abc")
+    assert L.discord_notify("x") is False
+
+def test_v151_heartbeat_roundtrip(tmp_path):
+    L.write_heartbeat(str(tmp_path), "entries"); age, hb = L.heartbeat_age_min(str(tmp_path))
+    assert age is not None and age < 1 and hb["what"] == "entries"
+    assert L.heartbeat_age_min(str(tmp_path / "none")) == (None, None)
+
+def test_v151_preflight_legs_only_future_and_window():
+    now = dt.datetime(2026, 12, 15, 9, 45, tzinfo=L.JST)   # 15 日(ゴトー日)
+    ids = [l["id"] for l in L.preflight_legs(now, "real", {})]
+    assert ids and all(i in [x["id"] for x in L.legs_for_slot(now, window_min=20)] for i in ids)
+    late = dt.datetime(2026, 12, 15, 9, 56, tzinfo=L.JST)
+    assert all((L.jst(l["_day"], l["entry"]) - late).total_seconds() > 0 for l in L.preflight_legs(late, "real", {}))
+
+def _pf_env(monkeypatch, bal=10_000_000, health=200, net="正常", contracts=True, ac=True):
+    monkeypatch.setattr(L, "net_diag", lambda acc: {"verdict": net})
+    def rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/health": return (health, {"status": "ok", "timestamp": dt.datetime.now(L.UTC).strftime("%Y-%m-%dT%H:%M:%S")})
+        return (200, {"balance": bal})
+    monkeypatch.setattr(L, "rest", rest)
+    async def scan(wss, key, secs, done=None): return []
+    monkeypatch.setattr(L, "scan_contracts", scan); monkeypatch.setattr(L, "pick_contract", lambda f, l, d: {"id": 1} if contracts else None)
+    monkeypatch.setattr(L, "sys_state", lambda: {"ac_power": ac, "battery_pct": 80, "disk_gb": 50, "mem_pct": 40})
+    sent = []; monkeypatch.setattr(L, "discord_notify", lambda text, out_dir=None, kind=None: sent.append(text) or True)
+    return sent
+
+def test_v151_preflight_ok_is_quiet(monkeypatch, tmp_path):
+    sent = _pf_env(monkeypatch); now = dt.datetime(2026, 12, 15, 9, 45, tzinfo=L.JST)
+    assert L.run_preflight("real", "k", str(tmp_path), str(tmp_path), _Log(), now, {}) == [] and not sent
+    assert L.heartbeat_age_min(str(tmp_path))[0] is not None and (tmp_path / "preflight_log.csv").exists()
+
+def test_v151_preflight_detects_problems(monkeypatch, tmp_path):
+    sent = _pf_env(monkeypatch, bal=1000, net="DNS が遅い", contracts=False, ac=False); now = dt.datetime(2026, 12, 15, 23, 50, tzinfo=L.JST)
+    legs = L.preflight_legs(now, "real", {}); assert legs   # 00:00 USDJPY(火曜の朝 = 月曜 NY の下げ日だけ買う脚も、点検は前もって行う)
+    p = L.run_preflight("real", "k", str(tmp_path), str(tmp_path), _Log(), now, {})
+    assert any("通信" in x for x in p) and any("残高" in x for x in p) and any("電源" in x for x in p) and len(sent) == 1
+    if any(l.get("kind") == "23H" for l in legs): assert any("商品" in x for x in p)
+
+def test_v151_preflight_health_fail(monkeypatch, tmp_path):
+    sent = _pf_env(monkeypatch, health=503); now = dt.datetime(2026, 12, 15, 9, 45, tzinfo=L.JST)
+    p = L.run_preflight("real", "k", str(tmp_path), str(tmp_path), _Log(), now, {}); assert any("稼働確認" in x for x in p) and sent
+
+def test_v151_standby_watches_primary(monkeypatch, tmp_path):
+    sent = _pf_env(monkeypatch); now = dt.datetime(2026, 12, 15, 12, 0, tzinfo=L.JST)   # 発注の無い時刻
+    p = L.run_preflight("real", "k", str(tmp_path / "standby"), str(tmp_path), _Log(), now, {"role": "standby"})
+    assert any("生きている印" in x for x in p) and sent
+    L.write_heartbeat(str(tmp_path), "entries"); sent.clear()
+    assert L.run_preflight("real", "k", str(tmp_path / "standby"), str(tmp_path), _Log(), now, {"role": "standby"}) == [] and not sent
+    old = (dt.datetime.now(L.UTC) - dt.timedelta(minutes=90)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    L.json.dump({"host": "pc", "t": old, "version": "1.51", "what": "x"}, open(L.heartbeat_path(str(tmp_path)), "w"))
+    assert any("途絶え" in x for x in L.run_preflight("real", "k", str(tmp_path / "standby"), str(tmp_path), _Log(), now, {"role": "standby"}))
+
+def test_v151_standby_never_orders(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "load_config", lambda: {"role": "standby", "live_real": True})
+    monkeypatch.setenv("THEOPTION_API_KEY_REAL", "k")
+    called = []
+    monkeypatch.setattr(L, "run_entries", lambda *a, **k: called.append("e") or 0); monkeypatch.setattr(L, "run_settle", lambda *a, **k: called.append("s") or 0)
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", str(tmp_path)])
+    assert L.main() == 0 and not called and (tmp_path / "standby").is_dir()
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--settle", "--out", str(tmp_path)])
+    assert L.main() == 0 and not called
+
+def test_v151_notify_fail_primary_only(monkeypatch, tmp_path):
+    sent = []; monkeypatch.setattr(L, "discord_notify", lambda text, out_dir=None, kind=None: sent.append(text) or True)
+    monkeypatch.setattr(L, "load_config", lambda: {"role": "standby"}); L.notify_fail(str(tmp_path), "k", "x"); assert not sent
+    monkeypatch.setattr(L, "load_config", lambda: {}); L.notify_fail(str(tmp_path), "k", "x"); assert sent
