@@ -9,7 +9,7 @@ def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行�
     def boom(timeout=12): raise OSError("offline")
     monkeypatch.setattr(L, "fetch_skew_csv", boom)
     monkeypatch.setattr(L, "MON_MULT", 1.0); monkeypatch.setattr(L, "NK_MULT", 1.0); monkeypatch.setattr(L, "UJG_MULT", 1.0); monkeypatch.setattr(L, "GRP_MULT", {})
-    monkeypatch.setattr(L, "BALANCE_RETRY_SECS", 0)
+    monkeypatch.setattr(L, "BALANCE_RETRY_SECS", 0); monkeypatch.setattr(L, "NET_DIAG", False)   # v1.50: 通信の診断は専用のテストで
     monkeypatch.setattr(L, "DD_RULE", False); monkeypatch.setattr(L, "DEMO_V147", False)   # v1.49: 落ち込みの決まりと、お試し口座の v1.47 の額は専用のテストで
     monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ()); monkeypatch.setattr(L, "AJ_MULT_OTHER", 0.75); monkeypatch.setattr(L, "AJ_MULT_ERR", 1.0)   # v1.48: 既存のテストは v1.47 までの形(全脚が実口座、AUDJPY 02:00 は強弱だけ)で確かめる
     monkeypatch.setattr(L, "REJECT_PROBE", False)   # v1.43: 拒否の時のお試し口座での確認も、専用のテストだけで動かす
@@ -1279,3 +1279,29 @@ def test_v150_dd_start_jst_and_state_reset_and_balance_retry(monkeypatch):
     with tempfile.TemporaryDirectory() as tmp:
         assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 12, 2, 1, 58, tzinfo=L.JST), only_ids={"AUDJPY_02"}) == 0 and len(calls) == 2
         assert json.load(open(os.path.join(tmp, "_diag", "live_state.json"), encoding="utf-8"))["2026-12-02"]["AUDJPY_02"]["stake"] > 0   # 読み直しで残高が取れ、発注まで進む
+
+
+def test_v150_net_diag(monkeypatch):
+    """v1.50(追補275): 通信の診断。名前が引けるか・直接の接続ができるかで「正常 / DNS の不調 / 回線が不通 / 業者の名前だけ引けない」を分ける。発注は待たせない。"""
+    import socket
+    class Conn:
+        def close(self): pass
+    def setup(names_ok, line_ok):
+        def gai(name, port, *a, **k):
+            if name in names_ok: return [(2, 1, 6, "", ("203.0.113.7", port))]
+            raise socket.gaierror(11001, "getaddrinfo failed")
+        def conn(addr, timeout=None):
+            if line_ok: return Conn()
+            raise TimeoutError("timed out")
+        monkeypatch.setattr(socket, "getaddrinfo", gai); monkeypatch.setattr(socket, "create_connection", conn)
+    host = "api.theoption.com"
+    setup({host, "www.google.com", "www.cloudflare.com"}, True); d = L.net_diag("real"); assert d["verdict"] == "正常" and d["dns"][host]["ip"] == "203.0.113.7" and "203.0.113.7:443" in d["tcp"]
+    setup(set(), True); d = L.net_diag("real"); assert d["verdict"] == "DNS の不調(回線は生きている)" and "error" in d["dns"][host] and "error" not in d["tcp"]["1.1.1.1:443"]
+    setup({"www.google.com"}, True); assert L.net_diag("real")["verdict"] == "業者の名前だけ引けない"
+    setup({host}, False); assert L.net_diag("real")["verdict"] == "回線が不通"
+    setup(set(), False); assert L.net_diag("real")["verdict"] == "回線が不通"
+    monkeypatch.setattr(L, "NET_DIAG", True); setup({"apidemo.theoption.com", "www.google.com", "www.cloudflare.com"}, True)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = L.Log(os.path.join(tmp, "l.jsonl")); th = L.start_net_diag("demo", log); th.join(5)
+        rows = [json.loads(x) for x in open(os.path.join(tmp, "l.jsonl"), encoding="utf-8")]; assert [r["kind"] for r in rows] == ["netdiag"] and rows[0]["frame"]["verdict"] == "正常" and "apidemo.theoption.com" in rows[0]["frame"]["dns"]
+    monkeypatch.setattr(L, "NET_DIAG", False); assert L.start_net_diag("demo", None) is None

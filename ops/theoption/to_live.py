@@ -186,6 +186,38 @@ def wait_network(account, log):
     if n > 1 or not ok: log.write("netwait", {"host": host, "ok": ok, "tries": n, "secs": round(time.time() - t0, 1), "error": None if ok else err}); log.say("通信の待ち:", "つながった" if ok else "つながらない", f"({n} 回・{time.time() - t0:.0f} 秒)")
     return ok
 
+# ---- v1.50 (追補275・ユーザー決定 2026-12-10「進めて」): 通信の診断の記録 ----
+# 発注のたびに、裏で (1) 業者の名前を引く時間 (2) 別の有名なサイトの名前を引けるか (3) 名前を使わない直接の接続の時間 を測って netdiag の行に残す。
+# 12/7・12/8・12/10 に PC 側の通信の不調で発注できなかった。原因が DNS か回線かを切り分けるため。発注とは別の糸で動かし、発注を遅らせない。
+NET_DIAG = True; NET_DIAG_TIMEOUT = 4
+NET_DIAG_NAMES = ("www.google.com", "www.cloudflare.com"); NET_DIAG_IPS = (("1.1.1.1", 443), ("8.8.8.8", 53))
+def net_diag(account):
+    """通信の状態を測って dict で返す(失敗は error に入れ、例外は出さない)。"""
+    import socket
+    host = HOSTS[account][0].split("//", 1)[1].split("/", 1)[0]; out = {"t_jst": dt.datetime.now(JST).strftime("%H:%M:%S"), "dns": {}, "tcp": {}}
+    for name in (host,) + tuple(NET_DIAG_NAMES):
+        t0 = time.time()
+        try: ip = socket.getaddrinfo(name, 443)[0][4][0]; out["dns"][name] = {"ms": round((time.time() - t0) * 1000), "ip": ip}
+        except Exception as e: out["dns"][name] = {"ms": round((time.time() - t0) * 1000), "error": repr(e)[:80]}
+    targets = list(NET_DIAG_IPS) + ([(out["dns"][host]["ip"], 443)] if out["dns"][host].get("ip") else [])
+    for ip, port in targets:
+        t0 = time.time()
+        try: socket.create_connection((ip, port), timeout=NET_DIAG_TIMEOUT).close(); out["tcp"][f"{ip}:{port}"] = {"ms": round((time.time() - t0) * 1000)}
+        except Exception as e: out["tcp"][f"{ip}:{port}"] = {"ms": round((time.time() - t0) * 1000), "error": repr(e)[:80]}
+    dns_ok = "ip" in out["dns"][host]; other_dns = any("ip" in out["dns"][n] for n in NET_DIAG_NAMES); line_ok = any("error" not in out["tcp"][f"{ip}:{port}"] for ip, port in NET_DIAG_IPS)
+    out["verdict"] = "正常" if (dns_ok and line_ok) else "回線が不通" if not line_ok else "DNS の不調(回線は生きている)" if not other_dns else "業者の名前だけ引けない"
+    return out
+def start_net_diag(account, log):
+    """診断を裏の糸で始める。戻り値の糸は main の最後で少しだけ待つ。"""
+    if not NET_DIAG: return None
+    import threading
+    def work():
+        try: log.write("netdiag", net_diag(account))
+        except Exception as e:
+            try: log.write("error", "netdiag " + repr(e)[:200])
+            except Exception: pass
+    th = threading.Thread(target=work, daemon=True); th.start(); return th
+
 def err_codes(resp): return [e.get("errorCode") for e in (resp or {}).get("errors", []) if isinstance(e, dict)]
 
 # ---- v1.11 (追補59): SKEW 門の「記録のみ」----
@@ -1186,12 +1218,13 @@ def main(argv=None):
         groups = {}
         for leg in legs_for_slot(now): groups.setdefault(account_for_leg(leg, account, cfg), set()).add(leg["id"])
         if not groups: groups = {account: set()}   # 脚が無くても従来どおり「この時間帯に実行する脚は無い」を記録する
-    rc = 0; keep_awake()
+    rc = 0; keep_awake(); diag_threads = []
     for acc, ids in groups.items():
         k = key_for(acc); log = Log(os.path.join(a.out, f"live_{acc}_{now:%Y%m%d}.jsonl"))
         if not k: log.say(f"API キーが無い({acc})"); rc = max(rc, 2); continue
         if not key_matches_account(acc, k): log.say(f"キーが口座種別({acc})に合わない → 終了"); log.write("guard", {"account": acc, "iss": jwt_iss(k)}); rc = max(rc, 3); continue
         log.say(f"v{VERSION} 口座={acc}" + (f" 脚={sorted(ids)}" if ids else ""))
+        if not a.settle: diag_threads.append(start_net_diag(acc, log))   # v1.50: 通信の診断(裏で。発注は待たせない)
         if not a.settle:
             try: wait_network(acc, log)   # v1.44
             except Exception as e: log.write("error", "netwait " + repr(e)[:200])
@@ -1203,6 +1236,8 @@ def main(argv=None):
     if not a.settle and SHADOW_DEMO and cfg.get("shadow_demo") is not False and groups.get("real"):   # v1.23: 実口座の発注の後で、同じ商品をお試し口座でも買う(失敗は無視)
         try: run_shadow(a.out, Log(os.path.join(a.out, f"live_demo_{now:%Y%m%d}.jsonl")), now, groups["real"])
         except Exception as e: print("shadow:", repr(e)[:200])
+    for th in diag_threads:   # v1.50: 診断の記録が書き終わるのを少しだけ待つ(発注はすべて済んだ後)
+        if th is not None: th.join(timeout=NET_DIAG_TIMEOUT * 4)
     return rc
 
 if __name__ == "__main__": sys.exit(main())
