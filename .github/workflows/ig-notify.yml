@@ -1,0 +1,48 @@
+# IG 証券 2 時間物の合図を、回の開始の少し前に Discord へ知らせる(research/ig_binary/ig_notify.py)。
+#   発注はしない。IG のサイトには触れない。価格は Yahoo の 1 分足。
+#   07:00 の回(NY 17:00)は 06:50 JST、05:00 の回(NY 15:00)は 04:58 JST の価格で判定する。
+#   GitHub の定期実行は遅れることがあるので、早めに起動して判定の時刻までスクリプトの中で待つ。
+#   冬時間と夏時間の両方に合うよう 18〜21 時台(UTC)に起動し、回の開始の 60 分以内でなければ何もせず終わる。
+#
+# Secrets:   IG_DISCORD_WEBHOOK … 送り先(未設定なら送らない)
+# Variables: IG_NOTIFY_ROUNDS  … 知らせる回。既定は 07。05:00 の回も知らせるなら 07,05
+#
+# スクリプトと「大きく」の基準の履歴(*_1h_moves.csv)は、毎朝の紙上記録が更新する枝から読む。
+
+name: ig-notify
+
+on:
+  schedule:
+    - cron: "15 18-21 * * 1-4"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "送らずに文面だけ表示する"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ig-notify
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ccr-ae5996e7-aj01lc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: notify
+        working-directory: research/ig_binary
+        env:
+          IG_DISCORD_WEBHOOK: ${{ secrets.IG_DISCORD_WEBHOOK }}
+          ROUNDS: ${{ vars.IG_NOTIFY_ROUNDS || '07' }}
+          DRY: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '--dry-run' || '' }}
+        run: python -u ig_notify.py --round "$ROUNDS" $DRY
