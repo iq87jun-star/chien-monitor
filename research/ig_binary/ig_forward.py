@@ -1,6 +1,8 @@
 """IG 証券 2 時間物の 2 候補を、毎朝 Dukascopy の 1 分足(中値)で紙上記録する。発注はしない。
   R05: 冬 05:00 → 07:00 JST(NY 15:00 → 17:00)。直前 4 時間に下げた通貨だけ HIGH。USDJPY・AUDJPY・GBPJPY。
   R07: 冬 07:00 → 09:00 JST(NY 17:00 → 19:00)。直前 4 時間に USDJPY が上げた日だけ LOW。ゴトー日は印を付ける(見送り候補)。
+  R07G: 同じ回の GBPJPY。直前 1 時間(06:00 → 07:00)に上げ、その上げ幅が直前 60 回の中央値より大きい日だけ LOW。
+        上げ幅の履歴は gbpjpy_1h_moves.csv(NY の日付, 対数の値動きの絶対値)。prev4h の列には 06:00 の値を入れる。
 IG の回号は NY 時間で固定と仮定(IG の回答は米国の夏時間)。英国と米国の夏時間がずれる週は note に「ずれ週」。
 価格 = その時刻の直前 1 分足の終値の中値(bid と ask の平均)。1 通貨 1 日 2 ファイル(bid・ask)で済み、取ったものは cache/ に残す。同値は負け。
 使い方: python3 -I ig_forward.py [JST の日付 YYYY-MM-DD ...]   引数なし = 直近 7 日のうち未記録の火〜金を埋める。
@@ -9,7 +11,7 @@ IG の回号は NY 時間で固定と仮定(IG の回答は米国の夏時間)�
 import sys, os, csv, lzma, struct, time, calendar, urllib.request, datetime as dt
 from zoneinfo import ZoneInfo
 NY, JST, LON, UTC = ZoneInfo("America/New_York"), ZoneInfo("Asia/Tokyo"), ZoneInfo("Europe/London"), dt.timezone.utc
-HERE = os.path.dirname(os.path.abspath(__file__)); LOG = os.path.join(HERE, "forward_log.csv")
+HERE = os.path.dirname(os.path.abspath(__file__)); LOG = os.path.join(HERE, "forward_log.csv"); MOVES = os.path.join(HERE, "gbpjpy_1h_moves.csv")
 COLS = ["jst_date", "round", "pair", "start_jst", "end_jst", "prev4h", "start", "end", "signal", "side", "result", "pips", "gotobi", "note", "recorded_utc"]
 CACHE = os.path.join(HERE, "cache"); os.makedirs(CACHE, exist_ok=True)
 _cache = {}; _blocked = []
@@ -72,6 +74,34 @@ def gotobi(d):
 def dst_mismatch(t):
     return bool(t.astimezone(NY).dst()) != bool(t.astimezone(LON).dst())
 
+def moves():
+    return [(r[0], float(r[1])) for r in csv.reader(open(MOVES, encoding="utf-8")) if r and r[0][:1].isdigit()]
+
+def record_gbp(jd, nyd, now):
+    """R07G の行。価格が取れなければ na。"""
+    s = dt.datetime(nyd.year, nyd.month, nyd.day, 17, tzinfo=NY); e = s + dt.timedelta(hours=2)
+    r = dict(jst_date=str(jd), round="R07G", pair="GBPJPY", start_jst="07:00", end_jst="09:00", prev4h="", start="", end="",
+             gotobi="1" if gotobi(jd) else "0", recorded_utc=now, signal="na", side="", result="na", pips="", note="価格なし")
+    try:
+        q, a, b = price_at("GBPJPY", s - dt.timedelta(hours=1)), price_at("GBPJPY", s), price_at("GBPJPY", e)
+    except RuntimeError as ex:
+        print(ex); return r
+    if None in (q, a, b): return r
+    import math, statistics
+    mv = moves(); prev = [v for (d, v) in mv if d < str(nyd)][-60:]
+    if len(prev) < 60: r["note"] = "履歴不足"; return r
+    x = math.log(a / q); med = statistics.median(prev)
+    if str(nyd) not in {d for d, _ in mv}:
+        mv.append((str(nyd), abs(x))); mv.sort()
+        with open(MOVES, "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f); w.writerow(["ny_date", "abs_log_move_1h"]); w.writerows((d, "%.7f" % v) for d, v in mv)
+    sig = x > 0 and abs(x) > med
+    r.update(prev4h="%.3f" % q, start="%.3f" % a, end="%.3f" % b, signal="1" if sig else "0", side="LOW" if sig else "",
+             note=("ずれ週 " if dst_mismatch(s) else "") + "1時間 %+.1f pip(基準 %.1f)" % ((a - q) * 100, (math.exp(med) - 1) * a * 100))
+    if sig: r["result"] = "win" if b < a else "lose"; r["pips"] = "%.1f" % ((a - b) * 100)
+    else: r["result"] = "見送り"
+    return r
+
 def record(jd):
     """JST の日付 jd(火〜金)の 2 候補の行を返す。"""
     if jd.weekday() not in (1, 2, 3, 4): return []
@@ -104,6 +134,7 @@ def record(jd):
         rows.append(mk("R05", p, s05, s05 + dt.timedelta(hours=2), "HIGH", cond_up=False))
     s07 = dt.datetime(nyd.year, nyd.month, nyd.day, 17, tzinfo=NY)
     rows.append(mk("R07", "USDJPY", s07, s07 + dt.timedelta(hours=2), "LOW", cond_up=True))
+    rows.append(record_gbp(jd, nyd, now))
     return rows
 
 def main():
@@ -129,8 +160,8 @@ def main():
         print(r["jst_date"], r["round"], r["pair"], r["start_jst"] + "→" + r["end_jst"], "合図" if r["signal"] == "1" else "なし", r["side"], r["result"], r["pips"], "ゴトー日" if r["gotobi"] == "1" else "", r["note"])
     # 累計
     rows = list(csv.DictReader(open(LOG, encoding="utf-8"))) if os.path.exists(LOG) else []
-    for rnd, lab in (("R05", "05:00 の回 HIGH"), ("R07", "07:00 の回 USDJPY LOW(ゴトー日以外)")):
-        t = [r for r in rows if r["round"] == rnd and r["result"] in ("win", "lose") and not (rnd == "R07" and r["gotobi"] == "1")]
+    for rnd, lab in (("R05", "05:00 の回 HIGH"), ("R07", "07:00 の回 USDJPY LOW(ゴトー日以外)"), ("R07G", "07:00 の回 GBPJPY LOW(ゴトー日以外)")):
+        t = [r for r in rows if r["round"] == rnd and r["result"] in ("win", "lose") and not (rnd != "R05" and r["gotobi"] == "1")]
         w = sum(r["result"] == "win" for r in t)
         print("累計 %s: %d 勝 %d 敗%s" % (lab, w, len(t) - w, " (%.1f%%)" % (100 * w / len(t)) if t else ""))
     print("新しい行:", len(new))
