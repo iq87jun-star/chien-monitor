@@ -8,4 +8,5 @@ if ($Role -eq "primary") {
   $ans = Read-Host "確かめたら yes と入力"; if ($ans -ne "yes") { Write-Host "中止しました"; exit 1 }
 }
 $cfg["role"] = $Role; ($cfg | ConvertTo-Json -Depth 5) | Set-Content $p -Encoding UTF8
+$env:PYTHONUTF8 = "1"; & python (Join-Path $here "to_live.py") --claim   # v1.52: 本番にした時は、生きている印を自分の名前に書き換える(もう 1 台が本番のままなら警告が出る)
 Write-Host ("この PC の役割: " + $(if ($Role -eq "primary") { "本番(発注する)" } else { "予備(発注しない・点検と見張りだけ)" })) -ForegroundColor Green
