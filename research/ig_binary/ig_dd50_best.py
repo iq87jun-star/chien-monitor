@@ -30,10 +30,11 @@ def detail(R, w, s, title):
     print("    月 %+.1f 万円(年 %+.0f 万円)、落ち込み %.0f 万円、取引 %d 回(月 %.1f 回)、勝率 %.1f%%、赤字の月 %d/%d、最悪の月 %.1f 万円、最良の月 %+.1f 万円"
           % (m * s / 10, m * s * 1.2, dd * s / 10, n, n / len(mon), 100 * win / n, sum(v < 0 for v in mon.values()), len(mon), min(mon.values()), max(mon.values())))
     print("    年ごと(万円): " + " ".join("%d:%+.0f" % (y, yr[y]) for y in sorted(yr)))
-for Hh in (6.7, 10.0):
-    for k in (0, 2):
-        R = B.run(k, Hh); print("\n■ 値段の差の片側 %.1f pt、%s" % (Hh, "開始ちょうど" if k == 0 else "2 分後に入る"))
-        b = best(R); detail(R, b[0][1], b[0][2], "全期間で一番")
-        f = best(R, hi=CUT)[0]; m2, d2 = stat(series(R, f[1], lo=CUT))
-        print("  前半 5 年で一番の比: %s → 後半に当てると 月 %+.1f 万円・落ち込み %.0f 万円" % ("・".join("%s %.2f" % (NM[l], x * f[2]) for l, x in zip(LAB, f[1]) if x), m2 * f[2] / 10, d2 * f[2] / 10))
-        e = (0, 5, 5, 0); m, dd = stat(series(R, e)); detail(R, e, 500 / dd, "比較: GBPJPY と GBPUSD を同じ")
+if __name__ == "__main__":
+  for Hh in (6.7, 10.0):
+      for k in (0, 2):
+          R = B.run(k, Hh); print("\n■ 値段の差の片側 %.1f pt、%s" % (Hh, "開始ちょうど" if k == 0 else "2 分後に入る"))
+          b = best(R); detail(R, b[0][1], b[0][2], "全期間で一番")
+          f = best(R, hi=CUT)[0]; m2, d2 = stat(series(R, f[1], lo=CUT))
+          print("  前半 5 年で一番の比: %s → 後半に当てると 月 %+.1f 万円・落ち込み %.0f 万円" % ("・".join("%s %.2f" % (NM[l], x * f[2]) for l, x in zip(LAB, f[1]) if x), m2 * f[2] / 10, d2 * f[2] / 10))
+          e = (0, 5, 5, 0); m, dd = stat(series(R, e)); detail(R, e, 500 / dd, "比較: GBPJPY と GBPUSD を同じ")
