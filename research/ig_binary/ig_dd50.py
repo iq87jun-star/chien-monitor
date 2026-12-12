@@ -49,8 +49,9 @@ def rep(name, R, labs):
     lo = math.floor(lot * 10) / 10
     print("  %s: 1 ロットで 月 %+.1f 万円・最大の落ち込み %.0f 万円 → 50 万円に合わせると %.2f ロット(実際は %.1f)で 月 %+.1f 万円、赤字の月 %d/%d、最悪の月 %.1f 万円"
           % (name, m / 10, dd / 10, lot, lo, m * lot / 10, sum(v < 0 for v in mon.values()), len(mon), min(mon.values()) * lot / 10))
-for Hh in (6.7, 10.0):
-    for k in (0, 2):
-        R = run(k, Hh); print("値段の差の片側 %.1f pt、%s" % (Hh, "開始ちょうど" if k == 0 else "2 分後に入る"))
-        rep("07:00 の 3 つ", R, ("U7", "G7", "P7")); rep("07:00 の 3 つ + 05:00 USDJPY", R, ("U7", "G7", "P7", "U5"))
-        rep("GBPJPY + GBPUSD だけ", R, ("G7", "P7")); rep("05:00 USDJPY だけ", R, ("U5",))
+if __name__ == "__main__":
+  for Hh in (6.7, 10.0):
+      for k in (0, 2):
+          R = run(k, Hh); print("値段の差の片側 %.1f pt、%s" % (Hh, "開始ちょうど" if k == 0 else "2 分後に入る"))
+          rep("07:00 の 3 つ", R, ("U7", "G7", "P7")); rep("07:00 の 3 つ + 05:00 USDJPY", R, ("U7", "G7", "P7", "U5"))
+          rep("GBPJPY + GBPUSD だけ", R, ("G7", "P7")); rep("05:00 USDJPY だけ", R, ("U5",))
