@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.51"
+VERSION = "1.52"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -408,6 +408,17 @@ def heartbeat_age_min(base_out):
         h = json.load(open(heartbeat_path(base_out), encoding="utf-8"))
         return round((dt.datetime.now(UTC) - dt.datetime.strptime(h["t"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)).total_seconds() / 60, 1), h
     except Exception: return None, None
+# v1.52(追補285・ユーザー決定 2026-12-12「進めて」): 二重の発注の防止。本番の機械は動くたびに生きている印(記録先の _diag/heartbeat_primary.json、Drive で同期)に
+#   自分の名前を書く。発注の前に印を読み、別の機械が DUP_GUARD_MIN 分以内に本番として書いていたら、発注せずに Discord で知らせる(2 台とも本番になっている)。
+#   役割の切り替え(to_role_primary.bat)は --claim で印を自分の名前に書き換える。印が読めない(Drive が無い)機械では働かない。
+DUP_GUARD = True; DUP_GUARD_MIN = 45
+def other_primary_active(base_out):
+    """別の機械が最近、本番として動いていれば (その名前, 何分前)。そうでなければ None。"""
+    if not DUP_GUARD: return None
+    age, hb = heartbeat_age_min(base_out)
+    if age is None or not isinstance(hb, dict): return None
+    other = str(hb.get("host", ""))
+    return (other, age) if other and other != host_name() and age < DUP_GUARD_MIN else None
 def discord_notify(text, out_dir=None, kind=None):
     """Discord のウェブフックに送る。同じ kind は DISCORD_DEDUP_MIN 分に 1 回まで。設定が無い・送れない時は False(発注には影響させない)。"""
     url = os.environ.get(DISCORD_ENV, "").strip()
@@ -1494,12 +1505,17 @@ def run_settle(account, key, out_dir, log):
     return 0
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true"); ap.add_argument("--preflight", action="store_true"); ap.add_argument("--discord-test", action="store_true")
+    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true"); ap.add_argument("--preflight", action="store_true"); ap.add_argument("--discord-test", action="store_true"); ap.add_argument("--claim", action="store_true")
     ap.add_argument("--out", default=os.environ.get("THEOPTION_OUT") or os.path.join(HERE, "out")); a = ap.parse_args(argv)
     now = dt.datetime.now(JST); account, key = load_account(a.out); cfg = load_config()
     role = machine_role(cfg); base_out = a.out
     if role == "standby":   # v1.51: 予備の機械は記録を分ける(本番と同じファイルを書き換えない)
         a.out = os.path.join(base_out, "standby"); os.makedirs(a.out, exist_ok=True)
+    if a.claim:   # v1.52: 役割の切り替えの時に、生きている印を自分の名前に書き換える(to_role.ps1 から呼ぶ)
+        if role != "primary": print("standby: no claim"); return 0
+        o = other_primary_active(base_out)
+        if o: print(f"WARNING: another machine ({o[0]}) was running as PRIMARY {o[1]:.0f} min ago. Switch it to standby (to_role_standby.bat), or both will refuse to order.")
+        write_heartbeat(base_out, "claim"); print("primary claimed by", host_name()); return 0
     if a.discord_test:   # v1.51: Discord の設定の確認
         ok = discord_notify(f"✅ theoption の通知の設定ができました({'本番' if role == 'primary' else '予備'}・{host_name()}・v{VERSION})")
         print("Discord に送れました" if ok else "Discord に送れませんでした(ウェブフックの URL を確かめてください)"); return 0 if ok else 1
@@ -1540,6 +1556,13 @@ def main(argv=None):
         groups = {}
         for leg in legs_for_slot(now): groups.setdefault(account_for_leg(leg, account, cfg), set()).add(leg["id"])
         if not groups: groups = {account: set()}   # 脚が無くても従来どおり「この時間帯に実行する脚は無い」を記録する
+    if not a.settle:   # v1.52: 二重の発注の防止(別の機械が本番として動いていたら発注しない)
+        o = other_primary_active(base_out)
+        if o:
+            ids_all = sorted(i for v in groups.values() for i in (v or ()))
+            log = Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl")); log.say(f"別の機械({o[0]})が {o[1]:.0f} 分前に本番として動いている → 発注しない(二重の発注の防止)"); log.write("guard", {"dup_primary": o[0], "age_min": o[1], "legs": ids_all})
+            if ids_all: discord_notify(f"🚨 theoption({host_name()}): 本番の機械が 2 台あります(もう 1 台 = {o[0]}、{o[1]:.0f} 分前)。二重の発注を防ぐため {', '.join(ids_all)} を発注しませんでした。片方で to_role_standby.bat を実行してください。", a.out, "dup_primary")
+            return 4
     rc = 0; keep_awake(); diag_threads = []
     for acc, ids in groups.items():
         k = key_for(acc); log = Log(os.path.join(a.out, f"live_{acc}_{now:%Y%m%d}.jsonl"))

@@ -768,7 +768,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.51" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 2.23\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.52" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -828,7 +828,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.51" and L.UJ_SIZING
+    assert L.VERSION == "1.52" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1471,3 +1471,36 @@ def test_v151_notify_fail_primary_only(monkeypatch, tmp_path):
     sent = []; monkeypatch.setattr(L, "discord_notify", lambda text, out_dir=None, kind=None: sent.append(text) or True)
     monkeypatch.setattr(L, "load_config", lambda: {"role": "standby"}); L.notify_fail(str(tmp_path), "k", "x"); assert not sent
     monkeypatch.setattr(L, "load_config", lambda: {}); L.notify_fail(str(tmp_path), "k", "x"); assert sent
+
+
+# ---- v1.52: 二重の発注の防止 ----
+def _hb(tmp_path, host, mins):
+    t = (dt.datetime.now(L.UTC) - dt.timedelta(minutes=mins)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    L.os.makedirs(L.os.path.dirname(L.heartbeat_path(str(tmp_path))), exist_ok=True)
+    L.json.dump({"host": host, "t": t, "version": "1.52", "what": "x"}, open(L.heartbeat_path(str(tmp_path)), "w"))
+
+def test_v152_other_primary_active(tmp_path):
+    assert L.other_primary_active(str(tmp_path)) is None                      # 印が無い
+    _hb(tmp_path, L.host_name(), 1); assert L.other_primary_active(str(tmp_path)) is None   # 自分の印
+    _hb(tmp_path, "other-pc", 10); o = L.other_primary_active(str(tmp_path)); assert o and o[0] == "other-pc"
+    _hb(tmp_path, "other-pc", 60); assert L.other_primary_active(str(tmp_path)) is None     # 古い印(もう 1 台は止まっている)
+
+def test_v152_dup_guard_blocks_orders(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "load_config", lambda: {"live_real": True}); monkeypatch.setenv("THEOPTION_API_KEY_REAL", "k")
+    called = []; sent = []
+    monkeypatch.setattr(L, "run_entries", lambda *a, **k: called.append("e") or 0); monkeypatch.setattr(L, "run_settle", lambda *a, **k: called.append("s") or 0)
+    monkeypatch.setattr(L, "discord_notify", lambda text, out_dir=None, kind=None: sent.append(text) or True)
+    monkeypatch.setattr(L, "legs_for_slot", lambda now, **k: [dict(L.MENU[0], _day=now.date())])
+    monkeypatch.setattr(L, "key_matches_account", lambda acc, k: True); monkeypatch.setattr(L, "keep_awake", lambda: None); monkeypatch.setattr(L, "start_net_diag", lambda acc, log: None)
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", str(tmp_path)])
+    _hb(tmp_path, "other-pc", 5)
+    assert L.main() == 4 and not called and len(sent) == 1 and "2 台" in sent[0]
+    age, hb = L.heartbeat_age_min(str(tmp_path)); assert hb["host"] == "other-pc"          # 発注しなかった時は印を書き換えない
+    _hb(tmp_path, "other-pc", 90); L.main(); assert called == ["e"]                          # 古い印なら発注へ進む
+
+def test_v152_claim(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(L, "load_config", lambda: {}); monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--claim", "--out", str(tmp_path)])
+    _hb(tmp_path, "other-pc", 5); assert L.main() == 0
+    assert "WARNING" in capsys.readouterr().out and L.heartbeat_age_min(str(tmp_path))[1]["host"] == L.host_name()
+    monkeypatch.setattr(L, "load_config", lambda: {"role": "standby"}); _hb(tmp_path, "other-pc", 5); assert L.main() == 0
+    assert L.heartbeat_age_min(str(tmp_path))[1]["host"] == "other-pc"                       # 予備は印を書き換えない

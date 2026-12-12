@@ -71,19 +71,26 @@ Step "8. Register check tasks (run even when logged off / after reboot)"
 Write-Host "Enter this Windows login password (Administrator), so tasks run while logged off (hidden input)"
 $pw = Secret "Windows password"
 $ps = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $here 'to_run.ps1')`""
-$set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
+$set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
 $jobs = @(,@("chien_theoption_envcheck", "live_envcheck", $null))   # 先頭のカンマが無いと 1 段に平らにされ、タスク名が 1 文字になる(12/12 の初回で発生)
 foreach ($t in @("23:50","00:50","01:50","04:50","07:50","09:45")) { $jobs += ,@(("chien_theoption_preflight_" + $t.Replace(":","")), "live_preflight", $t) }
 foreach ($n in @("c","l")) { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue }   # 初回の不具合で出来た可能性のある名前を消す
 schtasks /Delete /TN chien_theoption_envcheck /F 2>$null | Out-Null   # ログオン中だけ動く形で登録されていたら作り直す
+# v1.52: 発注・取り込みのタスクも登録する(一覧は to_probe.py の EXTRA_TASKS と同じ)。予備の間は起動しても何もしない(to_live.py が役割を見て止まる)。
+#   本番に切り替える時は to_role_primary.bat だけでよい。行の形: 名前 曜日(- は毎日) 時刻 モード
+$rows = & python -c "import to_probe as P; D={'MON':'Monday','TUE':'Tuesday','WED':'Wednesday','THU':'Thursday','FRI':'Friday'}; [print(n, D.get(d,'-'), t, m) for n,d,t,m in P.EXTRA_TASKS if m.startswith('live')]"
+foreach ($r in $rows) { $f = "$r".Trim().Split(" "); if ($f.Count -eq 4) { $jobs += ,@($f[0], $f[3], $f[2], $f[1]) } }
+$okN = 0; $ngN = 0
 foreach ($j in $jobs) {
   $act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "$ps -Mode $($j[1])" -WorkingDirectory $here
-  if ($j[2]) { $trg = New-ScheduledTaskTrigger -Daily -At $j[2] } else { $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(20) -RepetitionInterval (New-TimeSpan -Minutes 30) }
-  try { Register-ScheduledTask -TaskName $j[0] -Action $act -Trigger $trg -Settings $set -User "$env:USERDOMAIN\$env:USERNAME" -Password $pw -Force | Out-Null; Write-Host "registered: $($j[0])" }
-  catch { Write-Host "FAILED: $($j[0]) $_" -ForegroundColor Red }
+  if (-not $j[2]) { $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(20) -RepetitionInterval (New-TimeSpan -Minutes 30) }
+  elseif ($j.Count -ge 4 -and $j[3] -ne "-") { $trg = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $j[3] -At $j[2] }
+  else { $trg = New-ScheduledTaskTrigger -Daily -At $j[2] }
+  try { Register-ScheduledTask -TaskName $j[0] -Action $act -Trigger $trg -Settings $set -User "$env:USERDOMAIN\$env:USERNAME" -Password $pw -Force -ErrorAction Stop | Out-Null; $okN++ }
+  catch { Write-Host "FAILED: $($j[0]) $_" -ForegroundColor Red; $ngN++ }
 }
 $pw = $null
-Write-Host "Order tasks (live etc.) are NOT registered (standby)."
+Write-Host "tasks registered: $okN  failed: $ngN  (order tasks do nothing while this machine is STANDBY)" -ForegroundColor $(if ($ngN) { "Yellow" } else { "Green" })
 
 Step "9. First check (no orders)"
 & python (Join-Path $here "to_live.py") --preflight
