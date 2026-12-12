@@ -72,11 +72,13 @@ Write-Host "Enter this Windows login password (Administrator), so tasks run whil
 $pw = Secret "Windows password"
 $ps = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $here 'to_run.ps1')`""
 $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
-$jobs = @(@("chien_theoption_envcheck", "live_envcheck", $null))
+$jobs = @(,@("chien_theoption_envcheck", "live_envcheck", $null))   # 先頭のカンマが無いと 1 段に平らにされ、タスク名が 1 文字になる(12/12 の初回で発生)
 foreach ($t in @("23:50","00:50","01:50","04:50","07:50","09:45")) { $jobs += ,@(("chien_theoption_preflight_" + $t.Replace(":","")), "live_preflight", $t) }
+foreach ($n in @("c","l")) { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue }   # 初回の不具合で出来た可能性のある名前を消す
+schtasks /Delete /TN chien_theoption_envcheck /F 2>$null | Out-Null   # ログオン中だけ動く形で登録されていたら作り直す
 foreach ($j in $jobs) {
   $act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "$ps -Mode $($j[1])" -WorkingDirectory $here
-  if ($j[2]) { $trg = New-ScheduledTaskTrigger -Daily -At $j[2] } else { $trg = New-ScheduledTaskTrigger -Once -At (Get-Date "00:20") -RepetitionInterval (New-TimeSpan -Minutes 30) }
+  if ($j[2]) { $trg = New-ScheduledTaskTrigger -Daily -At $j[2] } else { $trg = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(20) -RepetitionInterval (New-TimeSpan -Minutes 30) }
   try { Register-ScheduledTask -TaskName $j[0] -Action $act -Trigger $trg -Settings $set -User "$env:USERDOMAIN\$env:USERNAME" -Password $pw -Force | Out-Null; Write-Host "registered: $($j[0])" }
   catch { Write-Host "FAILED: $($j[0]) $_" -ForegroundColor Red }
 }
