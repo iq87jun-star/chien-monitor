@@ -14,7 +14,7 @@ tzutil /s "Tokyo Standard Time"; w32tm /resync 2>$null | Out-Null
 Write-Host ("Now: " + (Get-Date -Format "yyyy-MM-dd HH:mm:ss"))
 
 Step "2. Download latest program"
-foreach ($f in @('to_probe.py','to_summarize.py','to_setup.ps1','to_run.ps1','to_tenbai.py','to_live.py','to_setdiscord.bat','to_setdiscord.ps1','to_role.ps1','to_role_primary.bat','to_role_standby.bat','to_setkey_real.bat','to_setkey_real.ps1')) {
+foreach ($f in @('to_probe.py','to_summarize.py','to_setup.ps1','to_run.ps1','to_tenbai.py','to_live.py','to_setdiscord.bat','to_setdiscord.ps1','to_role.ps1','to_role_primary.bat','to_role_standby.bat','to_setkey_real.bat','to_setkey_real.ps1','to_sync.ps1')) {
   try { Invoke-WebRequest ("$raw/$f" + "?t=" + (Get-Date).Ticks) -OutFile (Join-Path $here $f) -UseBasicParsing -TimeoutSec 30 } catch { Write-Host "download failed: $f" -ForegroundColor Yellow }
 }
 $ver = (Select-String -Path (Join-Path $here "to_live.py") -Pattern '^VERSION = "([0-9.]+)"').Matches[0].Groups[1].Value
@@ -36,7 +36,30 @@ if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
 }
 $env:PYTHONUTF8 = "1"; & python --version; & python -m pip install --quiet --upgrade websockets; Write-Host "websockets OK"
 
-Step "5. theoption REAL API key (hidden input)"
+Step "5. Settings from your home PC (API key + Discord + Drive pass, in one copy)"
+# v1.54: 自宅の PC で to_drive_token.ps1 を実行すると、API キー・Discord の URL・Google ドライブの通行証をひとまとめにしてクリップボードに入れる。
+#   リモートデスクトップはクリップボードを共有するので、ここでは Enter を押すだけで受け取れる。受け取った後はクリップボードを空にする。
+$rc = Join-Path $here "rclone.exe"; $conf = Join-Path $here "rclone.conf"
+$haveKey = [bool][Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User")
+if (-not $haveKey -or -not (Test-Path $conf)) {
+  Write-Host "On your HOME PC: run the one line for the PC (to_drive_token.ps1), allow Google in the browser, and wait for 'copied'." -ForegroundColor Yellow
+  Read-Host "Then come back to this window and press Enter (or just press Enter to skip)"
+  $b = ""; try { $b = [string](Get-Clipboard -Raw) } catch { }
+  if (-not $b -or -not $b.Trim().StartsWith("CHIEN1:")) { $b = Secret "Nothing found in the clipboard. Paste the bundle here (or Enter to skip)" }
+  $b = "$b".Trim()
+  if ($b.StartsWith("CHIEN1:")) {
+    try {
+      $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b.Substring(7))) | ConvertFrom-Json
+      if ($j.key) { [Environment]::SetEnvironmentVariable("THEOPTION_API_KEY_REAL", [string]$j.key, "User"); Write-Host "API key: received" -ForegroundColor Green }
+      if ($j.discord -and ([string]$j.discord -match '^https://(ptb\.|canary\.)?discord(app)?\.com/api/webhooks/')) { [Environment]::SetEnvironmentVariable("THEOPTION_DISCORD_WEBHOOK", [string]$j.discord, "User"); Write-Host "Discord: received" -ForegroundColor Green }
+      if ($j.token -and ([string]$j.token).StartsWith("{")) { [IO.File]::WriteAllText($conf, "[gdrive]`r`ntype = drive`r`nscope = drive`r`ntoken = $([string]$j.token)`r`n", (New-Object Text.UTF8Encoding($false))); Write-Host "Drive pass: received" -ForegroundColor Green }
+    } catch { Write-Host "Could not read the bundle: $_" -ForegroundColor Red }
+    try { Set-Clipboard -Value " " } catch { }
+  } else { Write-Host "skipped (you can run this setup again later)" -ForegroundColor Yellow }
+  $b = $null; $j = $null
+}
+
+Step "5b. theoption REAL API key (only if still missing)"
 if (-not [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User")) {
   Write-Host "Paste the same REAL API key as your PC and press Enter (used only for read-only checks)"
   $k = Secret "API key (real)"; if ($k) { [Environment]::SetEnvironmentVariable("THEOPTION_API_KEY_REAL", $k, "User") }
@@ -52,22 +75,33 @@ if (-not [Environment]::GetEnvironmentVariable("THEOPTION_DISCORD_WEBHOOK", "Use
 $env:THEOPTION_DISCORD_WEBHOOK = [Environment]::GetEnvironmentVariable("THEOPTION_DISCORD_WEBHOOK", "User")
 if ($env:THEOPTION_DISCORD_WEBHOOK) { & python (Join-Path $here "to_live.py") --discord-test }
 
-Step "7. Google Drive (log folder, and to watch the primary PC)"
-function FindDrive { foreach ($d in (Get-PSDrive -PSProvider FileSystem)) { foreach ($n in @("マイドライブ","My Drive")) { $p = Join-Path $d.Root $n; if (Test-Path $p) { return (Join-Path $p "chien_ops\theoption") } } }; return $null }
-$out = FindDrive
-$useRclone = Test-Path (Join-Path $here "rclone.conf")   # v1.53: rclone で合わせる設定(to_cloud_drive.ps1)が済んでいれば、Google ドライブのアプリは使わない
-if ($useRclone) { $out = $null; Write-Host "rclone sync is configured -> log folder C:\chien\out (synced to Drive every 2 minutes)" -ForegroundColor Green }
-if (-not $out -and -not $useRclone) {
-  $g = Join-Path $env:TEMP "GoogleDriveSetup.exe"
-  try { Invoke-WebRequest "https://dl.google.com/drive-file-stream/GoogleDriveSetup.exe" -OutFile $g -UseBasicParsing; Start-Process -Wait -FilePath $g -ArgumentList "--silent","--desktop_shortcut" } catch { Write-Host "Google Drive install failed: $_" -ForegroundColor Yellow }
-  Start-Process "C:\Program Files\Google\Drive File Stream\launch.bat" -ErrorAction SilentlyContinue
-  Write-Host "When the Google Drive sign-in window appears, sign in with the SAME Google account as your PC." -ForegroundColor Yellow
-  Read-Host "After sign-in finishes and Google Drive appears in Explorer, press Enter"
-  for ($i = 0; $i -lt 12 -and -not $out; $i++) { $out = FindDrive; if (-not $out) { Start-Sleep 5 } }
-}
-if ($out) { $cfg.out = $out; Write-Host "Log folder: $out" -ForegroundColor Green } elseif ($useRclone) { } else { Write-Host "Google Drive not found -> logging to C:\chien\out (cannot watch the primary PC; run this setup again later to switch)" -ForegroundColor Yellow }
-New-Item -ItemType Directory -Force -Path $cfg.out | Out-Null
+Step "7. Google Drive sync (rclone, every 2 minutes)"
+# v1.54: このサーバーのブラウザーでは Google にログインできないので、Google ドライブのアプリは使わない。通行証(rclone.conf)があれば rclone で合わせる。
+$cfg.out = "C:\chien\out"; New-Item -ItemType Directory -Force -Path $cfg.out | Out-Null
 $cfg | ConvertTo-Json | Set-Content $cfgPath -Encoding UTF8
+if (Test-Path $conf) {
+  if (-not (Test-Path $rc)) {
+    $zip = Join-Path $env:TEMP "rclone.zip"; $dir = Join-Path $env:TEMP "rclone_x"
+    curl.exe -s -o $zip "https://downloads.rclone.org/rclone-current-windows-amd64.zip"
+    if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }; Expand-Archive $zip -DestinationPath $dir
+    Copy-Item (Get-ChildItem $dir -Recurse -Filter rclone.exe | Select-Object -First 1).FullName $rc
+  }
+  $ls = & $rc lsf "gdrive:chien_ops/theoption" --max-depth 1 --config $conf 2>&1
+  if ($LASTEXITCODE -ne 0) { Write-Host "Cannot read the Drive folder: $($ls | Select-Object -First 3)" -ForegroundColor Red }
+  else {
+    Write-Host ("Drive folder OK: " + @($ls).Count + " items") -ForegroundColor Green
+    $sact = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $here 'to_sync.ps1')`"" -WorkingDirectory $here
+    $strg = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 2)
+    $sset = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew
+    $sprn = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+    try { Register-ScheduledTask -TaskName "chien_theoption_sync" -Action $sact -Trigger $strg -Settings $sset -Principal $sprn -Force -ErrorAction Stop | Out-Null; Write-Host "registered: chien_theoption_sync" -ForegroundColor Green }
+    catch { Write-Host "FAILED: chien_theoption_sync $_" -ForegroundColor Red }
+    Write-Host "first sync (may take a minute)..."
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here "to_sync.ps1"); Write-Host ("sync exit code: " + $LASTEXITCODE + "  (0 = OK)")
+    $hb = Join-Path $cfg.out "_diag\heartbeat_primary.json"
+    if (Test-Path $hb) { Write-Host ("primary heartbeat: " + (Get-Content $hb -Raw)) -ForegroundColor Green } else { Write-Host "primary heartbeat not found yet" -ForegroundColor Yellow }
+  }
+} else { Write-Host "No Drive pass -> logging to C:\chien\out only (cannot watch the home PC). Run this setup again after the PC step." -ForegroundColor Yellow }
 
 Step "8. Register check tasks (run even when logged off / after reboot)"
 Write-Host "Enter this Windows login password (Administrator), so tasks run while logged off (hidden input)"

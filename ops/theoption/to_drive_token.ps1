@@ -1,10 +1,14 @@
-﻿# v1.53: (自宅の PC で 1 回だけ)クラウドのサーバーが Google ドライブの記録フォルダを読み書きするための「通行証」(rclone のトークン)を作る。取引はしない。
-# サーバーのブラウザーでは Google にログインできない(「安全でない可能性」で拒否される)ため、信頼されているこの PC のブラウザーでログインし、
-# できた通行証をファイル(rclone_token.txt)に保存する。そのファイルをサーバーの C:\chien\ops\theoption に写し、サーバーで to_cloud_drive.ps1 を実行する。
-# 注意: 通行証はこの Google アカウントのドライブ全体を読み書きできる。チャットやメールに貼らない。サーバーに写したら、この PC の rclone_token.txt は消す。
+﻿# v1.54: (自宅の PC で 1 回)クラウドのサーバーに渡す設定をひとまとめにして、クリップボードに入れる。取引はしない。
+# 中身: この PC に保存してある実口座の API キー・Discord のウェブフック(設定済みなら)・Google ドライブの通行証(rclone のトークン。この PC のブラウザーでログインして作る)。
+# サーバーのブラウザーでは Google にログインできない(「安全でない可能性」で拒否される)ため、信頼されているこの PC で作って渡す。
+# 使い方: 先にサーバー(リモートデスクトップ)でセットアップを始め、「press Enter」で止まったらこの PC でこれを実行 →「コピーしました」と出たらサーバーの画面で Enter。
+# 注意: 通行証はこの Google アカウントのドライブ全体を読み書きできる。チャットやメールに貼らない。ファイルには残さない(サーバーが受け取った後、クリップボードは空になる)。
 #       取り消したい時: Google アカウント → セキュリティ → サードパーティ製のアプリとサービス → rclone → アクセス権を削除。
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path; Set-Location $here
+$here = "C:\chien\ops\theoption"; if ($MyInvocation.MyCommand.Path) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }; Set-Location $here
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+$key = [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User"); $dc = [Environment]::GetEnvironmentVariable("THEOPTION_DISCORD_WEBHOOK", "User")
+Write-Host ("実口座の API キー: " + $(if ($key) { "あり" } else { "なし(この PC に未設定)" })) -ForegroundColor $(if ($key) { "Green" } else { "Yellow" })
+Write-Host ("Discord のウェブフック: " + $(if ($dc) { "あり" } else { "なし(あとで設定できる)" }))
 $rc = Join-Path $here "rclone.exe"
 if (-not (Test-Path $rc)) {
   Write-Host "rclone(同期の道具)を取得します..."
@@ -16,15 +20,13 @@ if (-not (Test-Path $rc)) {
 Write-Host "ブラウザーが開きます。記録に使っている Google アカウントを選び、「許可」を押してください。" -ForegroundColor Yellow
 Write-Host "(「Success!」と出たらブラウザーは閉じてかまいません。この画面はそのまま待つ)"
 $o = (& $rc authorize "drive" 2>&1 | Out-String)
-$m = [regex]::Match($o, '(?s)--->\s*(.+?)\s*<---')
-if (-not $m.Success) { Write-Host "通行証を読み取れませんでした。もう一度実行してください。" -ForegroundColor Red; exit 1 }
-$tok = $m.Groups[1].Value.Trim()
-if (-not $tok.StartsWith("{")) {   # 新しい版が別の形(base64)で出した場合は、中の token を取り出す
-  try { $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($tok)) | ConvertFrom-Json; if ($j.token) { $tok = [string]$j.token } } catch { }
+$tok = ""; $m = [regex]::Match($o, '(?s)--->\s*(.+?)\s*<---')
+if ($m.Success) {
+  $tok = $m.Groups[1].Value.Trim()
+  if (-not $tok.StartsWith("{")) { try { $j = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($tok)) | ConvertFrom-Json; if ($j.token) { $tok = [string]$j.token } } catch { } }
 }
-if (-not $tok.StartsWith("{")) { Write-Host "通行証の形が想定と違います。この画面は送らずに、「形が違う」とだけ伝えてください。" -ForegroundColor Red; exit 1 }
-$f = Join-Path $here "rclone_token.txt"; [IO.File]::WriteAllText($f, $tok, (New-Object Text.UTF8Encoding($false)))
-Write-Host "`n通行証を保存しました: $f" -ForegroundColor Green
-Write-Host "次: このファイルをコピーして、サーバー(リモートデスクトップ)の C:\chien\ops\theoption に貼り付ける。"
-Write-Host "    貼り付けたら、この PC の rclone_token.txt は削除する。中身はチャットに貼らない。"
-Start-Process explorer.exe "/select,`"$f`""
+if (-not $tok.StartsWith("{")) { Write-Host "Google ドライブの通行証を作れませんでした(API キーだけ渡します)。画面は送らずに、「通行証が作れない」とだけ伝えてください。" -ForegroundColor Red; $tok = "" }
+$bundle = "CHIEN1:" + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((@{ key = "$key"; discord = "$dc"; token = "$tok" } | ConvertTo-Json -Compress)))
+Set-Clipboard -Value $bundle; $bundle = $null; $tok = $null; $key = $null
+Write-Host "`nコピーしました。サーバー(リモートデスクトップ)の画面に戻って Enter を押してください。" -ForegroundColor Green
+Write-Host "(ほかのものをコピーする前に行う。中身はチャットやメモに貼らない)"
