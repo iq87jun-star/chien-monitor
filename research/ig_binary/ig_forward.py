@@ -3,6 +3,7 @@
   R07: 冬 07:00 → 09:00 JST(NY 17:00 → 19:00)。直前 4 時間に USDJPY が上げた日だけ LOW。ゴトー日は印を付ける(見送り候補)。
   R07G: 同じ回の GBPJPY。直前 1 時間(06:00 → 07:00)に上げ、その上げ幅が直前 60 回の中央値より大きい日だけ LOW。
         上げ幅の履歴は gbpjpy_1h_moves.csv(NY の日付, 対数の値動きの絶対値)。prev4h の列には 06:00 の値を入れる。
+  R07W: 木曜(JST)だけ。同じ回の USDJPY・GBPJPY・AUDJPY を合図なしで LOW(プロップの水曜ロールの形、金利差の門 2.0pp)。
   R07U: 同じ回の GBPUSD。直前 1 時間に下げ、その下げ幅が直前 60 回の中央値より大きい日だけ HIGH(同値は HIGH の勝ち)。履歴は gbpusd_1h_moves.csv。
 IG の回号は NY 時間で固定と仮定(IG の回答は米国の夏時間)。英国と米国の夏時間がずれる週は note に「ずれ週」。
 価格 = その時刻の直前 1 分足の終値の中値(bid と ask の平均)。1 通貨 1 日 2 ファイル(bid・ask)で済み、取ったものは cache/ に残す。同値は負け。
@@ -106,6 +107,9 @@ def record_big(jd, nyd, now, rnd, pair, side):
     else: r["result"] = "見送り"
     return r
 
+# R07W の対象(政策金利の差が 2.0pp 以上の通貨。2026-11 時点: USDJPY 2.75・GBPJPY 2.75・AUDJPY 3.60。EURJPY 1.25 は対象外)。金利が変わったら見直す
+ROLL_OPEN = ("USDJPY", "GBPJPY", "AUDJPY")
+
 def record(jd):
     """JST の日付 jd(火〜金)の 2 候補の行を返す。"""
     if jd.weekday() not in (1, 2, 3, 4): return []
@@ -122,7 +126,7 @@ def record(jd):
                  gotobi="1" if (rnd == "R07" and gotobi(jd)) else "0", recorded_utc=now)
         if None in (q, a, b):
             r.update(signal="na", side="", result="na", pips="", note=(note + " 価格なし").strip()); return r
-        sig = (a > q) if cond_up else (a < q)
+        sig = True if cond_up is None else ((a > q) if cond_up else (a < q))
         r["signal"] = "1" if sig else "0"
         r["side"] = side_if if sig else ""
         if sig:
@@ -140,6 +144,8 @@ def record(jd):
     rows.append(mk("R07", "USDJPY", s07, s07 + dt.timedelta(hours=2), "LOW", cond_up=True))
     rows.append(record_big(jd, nyd, now, "R07G", "GBPJPY", "LOW"))
     rows.append(record_big(jd, nyd, now, "R07U", "GBPUSD", "HIGH"))
+    if jd.weekday() == 3:   # R07W: NY 水曜の日替わり(スワップ 3 日分)の後。金利差 2.0pp 以上の円の通貨を、合図なしで LOW
+        for p in ROLL_OPEN: rows.append(mk("R07W", p, s07, s07 + dt.timedelta(hours=2), "LOW", cond_up=None))
     return rows
 
 def main():
@@ -165,7 +171,7 @@ def main():
         print(r["jst_date"], r["round"], r["pair"], r["start_jst"] + "→" + r["end_jst"], "合図" if r["signal"] == "1" else "なし", r["side"], r["result"], r["pips"], "ゴトー日" if r["gotobi"] == "1" else "", r["note"])
     # 累計
     rows = list(csv.DictReader(open(LOG, encoding="utf-8"))) if os.path.exists(LOG) else []
-    for rnd, lab in (("R05", "05:00 の回 HIGH"), ("R07", "07:00 の回 USDJPY LOW(ゴトー日以外)"), ("R07G", "07:00 の回 GBPJPY LOW(ゴトー日以外)"), ("R07U", "07:00 の回 GBPUSD HIGH")):
+    for rnd, lab in (("R05", "05:00 の回 HIGH"), ("R07", "07:00 の回 USDJPY LOW(ゴトー日以外)"), ("R07G", "07:00 の回 GBPJPY LOW(ゴトー日以外)"), ("R07U", "07:00 の回 GBPUSD HIGH"), ("R07W", "木曜 07:00 の回 ロール LOW")):
         t = [r for r in rows if r["round"] == rnd and r["result"] in ("win", "lose") and not (rnd in ("R07", "R07G") and r["gotobi"] == "1")]
         w = sum(r["result"] == "win" for r in t)
         print("累計 %s: %d 勝 %d 敗%s" % (lab, w, len(t) - w, " (%.1f%%)" % (100 * w / len(t)) if t else ""))
