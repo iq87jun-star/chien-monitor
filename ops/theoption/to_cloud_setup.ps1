@@ -55,7 +55,9 @@ if ($env:THEOPTION_DISCORD_WEBHOOK) { & python (Join-Path $here "to_live.py") --
 Step "7. Google Drive (log folder, and to watch the primary PC)"
 function FindDrive { foreach ($d in (Get-PSDrive -PSProvider FileSystem)) { foreach ($n in @("マイドライブ","My Drive")) { $p = Join-Path $d.Root $n; if (Test-Path $p) { return (Join-Path $p "chien_ops\theoption") } } }; return $null }
 $out = FindDrive
-if (-not $out) {
+$useRclone = Test-Path (Join-Path $here "rclone.conf")   # v1.53: rclone で合わせる設定(to_cloud_drive.ps1)が済んでいれば、Google ドライブのアプリは使わない
+if ($useRclone) { $out = $null; Write-Host "rclone sync is configured -> log folder C:\chien\out (synced to Drive every 2 minutes)" -ForegroundColor Green }
+if (-not $out -and -not $useRclone) {
   $g = Join-Path $env:TEMP "GoogleDriveSetup.exe"
   try { Invoke-WebRequest "https://dl.google.com/drive-file-stream/GoogleDriveSetup.exe" -OutFile $g -UseBasicParsing; Start-Process -Wait -FilePath $g -ArgumentList "--silent","--desktop_shortcut" } catch { Write-Host "Google Drive install failed: $_" -ForegroundColor Yellow }
   Start-Process "C:\Program Files\Google\Drive File Stream\launch.bat" -ErrorAction SilentlyContinue
@@ -63,7 +65,7 @@ if (-not $out) {
   Read-Host "After sign-in finishes and Google Drive appears in Explorer, press Enter"
   for ($i = 0; $i -lt 12 -and -not $out; $i++) { $out = FindDrive; if (-not $out) { Start-Sleep 5 } }
 }
-if ($out) { $cfg.out = $out; Write-Host "Log folder: $out" -ForegroundColor Green } else { Write-Host "Google Drive not found -> logging to C:\chien\out (cannot watch the primary PC; run this setup again later to switch)" -ForegroundColor Yellow }
+if ($out) { $cfg.out = $out; Write-Host "Log folder: $out" -ForegroundColor Green } elseif ($useRclone) { } else { Write-Host "Google Drive not found -> logging to C:\chien\out (cannot watch the primary PC; run this setup again later to switch)" -ForegroundColor Yellow }
 New-Item -ItemType Directory -Force -Path $cfg.out | Out-Null
 $cfg | ConvertTo-Json | Set-Content $cfgPath -Encoding UTF8
 
