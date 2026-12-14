@@ -55,7 +55,9 @@ def rep(name, legs, names, w, t0):
              sum(v < 0 for v in mon.values()), len(mon), min(mon.values()), sum(v < 0 for v in yr.values()), len(yr)))
     print("     年ごと(万円): " + " ".join("%d:%+.0f" % (y, v) for y, v in sorted(yr.items())))
 RL = ["ロール USDJPY", "ロール GBPJPY", "ロール AUDJPY"]
-for Hh, k, shift in ((6.7, 0, 0), (6.7, 2, 0), (6.7, 2, 3), (6.7, 5, 0), (10.0, 2, 0), (10.0, 2, 3), (10.0, 5, 3)):
+SC = ((6.7, 0, 0), (6.7, 2, 0), (6.7, 2, 3), (6.7, 5, 0), (10.0, 2, 0), (10.0, 2, 3), (10.0, 5, 3))
+if len(sys.argv) > 2: SC = tuple((float(sys.argv[2]), k, sh) for k, sh in ((0, 0), (2, 0), (5, 0), (2, 3), (5, 3)))   # 第 2 引数 = 差の片側
+for Hh, k, shift in SC:
     L = build(k, Hh, shift)
     for t0, lab in ((dt.date(2012, 1, 1), "15 年"), (dt.date(2022, 1, 1), "2022 年〜")):
         print("\n■ 差 %.1f pt・%d 分後・IG の織り込み %d pip・%s" % (Hh, k, shift, lab))
