@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.52"
+VERSION = "1.53"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -1043,6 +1043,9 @@ DEMO_LEGS = [_dl("EURJPY_02D", "EURJPY", "HIGH", "02:00", "06:00", False, [1,2,3
              _dl("USDCHF_05D", "USDCHF", "HIGH", "05:00", "06:00", False, [1,2,3,4], "23H", cond4h=True), _dl("AUDJPY_NKD", "AUDJPY", "LOW", "09:55", "10:05", False, [0,1,2,3,4], "15M", gotobi=True)]
 DEMO_LEGS += [_dl(f"{p}_NPD", p, "HIGH", "09:40", "09:55", False, [0,1,2,3,4], "15M", gotobi=True) for p in ("USDJPY", "EURJPY", "GBPJPY")]
 DEMO_LEGS += [_dl(f"{p}_W7D", p, "HIGH", "07:00", "06:00", True, [2], "23H") for p in ("USDJPY", "EURJPY", "GBPJPY", "AUDJPY", "CHFJPY", "CADJPY")]
+# v1.53(追補299 Q154・ユーザー決定 2026-12-15「木曜08:00の記録を進めて」): 木曜 08:00 → 08:15 の 15M LOW(冬だけ・お試し口座だけ・各 1,000 円)。
+#   NY 水曜 17:00 の日替わりの後の値下がりが、業者の開始値と判定値で実際に取れるかを記録で確かめる。EURJPY は金利差 2pp 未満の対照。実口座の発注は変えない。
+DEMO_LEGS += [dict(_dl(f"{p}_R8D", p, "LOW", "08:00", "08:15", False, [3], "15M"), months=[11, 12, 1, 2, 3]) for p in ("USDJPY", "GBPJPY", "EURJPY")]
 SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
 def demo_legs_for_slot(now_jst, window_min=5):
     out = []
