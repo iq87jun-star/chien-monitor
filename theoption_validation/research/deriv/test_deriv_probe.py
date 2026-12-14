@@ -6,7 +6,7 @@ def test_next_eod_and_due():
     assert D.next_eod(n) == dt.datetime(2026, 12, 15, 21, 0, tzinfo=D.UTC)
     assert D.next_eod(dt.datetime(2026, 12, 15, 20, 50, tzinfo=D.UTC)).day == 16          # 満期まで 15 分を切ったら翌日
     assert D.next_eod(dt.datetime(2026, 12, 15, 23, 0, tzinfo=D.UTC)) == dt.datetime(2026, 12, 16, 21, 0, tzinfo=D.UTC)
-    assert [s[0] for s in D.due_specs(n)] == ["night02"] and D.due_specs(dt.datetime(2026, 12, 15, 12, 0, tzinfo=D.UTC)) == []
+    assert [s[0] for s in D.due_specs(n)] == ["night02", "night02_fix"] and D.due_specs(dt.datetime(2026, 12, 15, 12, 0, tzinfo=D.UTC)) == []
     assert [s[0] for s in D.due_specs(dt.datetime(2026, 12, 15, 0, 54, tzinfo=D.UTC))] == ["nakane"] and len(D.due_specs(n, all_=True)) == len(D.SPECS)
 
 def test_body_and_row():
@@ -21,3 +21,6 @@ def b_exp(n): return int(dt.datetime(2026, 12, 15, 21, 0, tzinfo=D.UTC).timestam
 
 def test_ref_minutes():
     assert D.ref_minutes(("eod",)) == 240 and D.ref_minutes(("min", 15)) == 25 and D.ref_minutes(("min", 60)) is None and len(D.COLS) == 15
+def test_fix_ref():
+    assert D.ref_minutes(("min", 60, 240)) == 240 and D.ref_minutes(("min", 15)) == 25 and D.ref_minutes(("min", 60)) is None
+    assert D.body_for("frxUSDJPY", "CALL", ("min", 360, 240), dt.datetime(2026, 12, 15, 15, 0, tzinfo=D.UTC))["duration"] == 360

@@ -15,6 +15,8 @@ URL = "wss://api.derivws.com/trading/v1/options/ws/public"; STAKE = 10; UTC = dt
 JPY5 = ("frxUSDJPY", "frxEURJPY", "frxGBPJPY")   # CHFJPY・CADJPY は Deriv に無い(12/14 の確認で InvalidInputAsset)
 # (名前, 起動の時刻 UTC 時:分, 通貨, 形)。形 = ("eod",) 次の 21:00 UTC(= 06:00 JST)満期 / ("min", 分)
 SPECS = [("uj00", (15, 0), ("frxUSDJPY",), ("eod",)), ("night02", (17, 0), ("frxUSDJPY", "frxAUDJPY"), ("eod",)), ("uj05", (20, 0), ("frxUSDJPY",), ("eod",)),
+         # 追記295: 期間固定の形(1h/4h は直前の値動きで倍率が傾かない)が脚の時刻でも同じ倍率かを確かめる。3 つ目 = 条件判定用の前の値(分前)
+         ("uj00_fix", (15, 0), ("frxUSDJPY",), ("min", 360, 240)), ("night02_fix", (17, 0), ("frxUSDJPY", "frxAUDJPY"), ("min", 240, 240)), ("uj05_fix", (20, 0), ("frxUSDJPY",), ("min", 60, 240)),
          ("ea08", (23, 0), ("frxEURAUD",), ("eod",)), ("nakane", (0, 55), JPY5, ("min", 15)),
          ("fix_pre_s", (14, 0), ("frxEURUSD", "frxGBPUSD", "frxAUDUSD", "frxUSDCHF"), ("min", 60)), ("fix_pre_w", (15, 0), ("frxEURUSD", "frxGBPUSD", "frxAUDUSD", "frxUSDCHF"), ("min", 60)),
          ("fix_post_w", (16, 0), ("frxEURUSD", "frxGBPUSD", "frxAUDUSD", "frxUSDCHF", "frxUSDJPY"), ("min", 60))]
@@ -37,7 +39,7 @@ def body_for(sym, ct, form, now):
     else: b["duration"] = form[1]; b["duration_unit"] = "m"
     return b
 
-def ref_minutes(form): return 240 if form[0] == "eod" else (25 if form[1] == 15 else None)
+def ref_minutes(form): return 240 if form[0] == "eod" else (form[2] if len(form) > 2 else (25 if form[1] == 15 else None))
 
 def row_for(now, spec, sym, ct, resp):
     p = (resp or {}).get("proposal"); err = (resp or {}).get("error")
