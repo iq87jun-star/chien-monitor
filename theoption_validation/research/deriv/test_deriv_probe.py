@@ -18,3 +18,6 @@ def test_body_and_row():
     assert "nope" in D.row_for(n, "x", "s", "CALL", {"error": {"message": "nope"}})[-1] and D.row_for(n, "x", "s", "CALL", None)[-1] == "no response"
 
 def b_exp(n): return int(dt.datetime(2026, 12, 15, 21, 0, tzinfo=D.UTC).timestamp())
+
+def test_ref_minutes():
+    assert D.ref_minutes(("eod",)) == 240 and D.ref_minutes(("min", 15)) == 25 and D.ref_minutes(("min", 60)) is None and len(D.COLS) == 15

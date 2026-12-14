@@ -18,7 +18,7 @@ SPECS = [("uj00", (15, 0), ("frxUSDJPY",), ("eod",)), ("night02", (17, 0), ("frx
          ("ea08", (23, 0), ("frxEURAUD",), ("eod",)), ("nakane", (0, 55), JPY5, ("min", 15)),
          ("fix_pre_s", (14, 0), ("frxEURUSD", "frxGBPUSD", "frxAUDUSD", "frxUSDCHF"), ("min", 60)), ("fix_pre_w", (15, 0), ("frxEURUSD", "frxGBPUSD", "frxAUDUSD", "frxUSDCHF"), ("min", 60)),
          ("fix_post_w", (16, 0), ("frxEURUSD", "frxGBPUSD", "frxAUDUSD", "frxUSDCHF", "frxUSDJPY"), ("min", 60))]
-COLS = ["t_utc", "spec", "symbol", "contract_type", "expiry_utc", "minutes_to_expiry", "stake", "payout", "ratio", "spot", "max_payout", "min_stake", "error"]
+COLS = ["t_utc", "spec", "symbol", "contract_type", "expiry_utc", "minutes_to_expiry", "stake", "payout", "ratio", "spot", "max_payout", "min_stake", "error", "ref_min_ago", "ref_spot"]   # ref = 条件の判定に使う前の値(夜の脚は 4 時間前、仲値は 25 分前 = 09:30 JST)
 
 def next_eod(now):
     e = now.replace(hour=21, minute=0, second=0, microsecond=0)
@@ -37,6 +37,8 @@ def body_for(sym, ct, form, now):
     else: b["duration"] = form[1]; b["duration_unit"] = "m"
     return b
 
+def ref_minutes(form): return 240 if form[0] == "eod" else (25 if form[1] == 15 else None)
+
 def row_for(now, spec, sym, ct, resp):
     p = (resp or {}).get("proposal"); err = (resp or {}).get("error")
     if not p: return [now.strftime("%Y-%m-%d %H:%M:%S"), spec, sym, ct, "", "", STAKE, "", "", "", "", "", (json.dumps(err, ensure_ascii=False)[:160] if err else "no response")]
@@ -52,13 +54,19 @@ async def collect(specs, now):
     async with websockets.connect(URL, ssl=ctx, open_timeout=20) as ws:
         for spec, syms, form in specs:
             for sym in syms:
+                rm = ref_minutes(form); ref = ""
+                if rm:   # 条件(直前に下げたか・上げたか)を後で判定できるよう、前の値も読む(ticks_history。制限の別枠)
+                    try:
+                        await ws.send(json.dumps({"ticks_history": sym, "end": str(int(now.timestamp()) - rm * 60), "count": 1, "style": "ticks"}))
+                        h = json.loads(await asyncio.wait_for(ws.recv(), 15)); ref = ((h.get("history") or {}).get("prices") or [""])[0]
+                    except Exception: ref = ""
                 for ct in ("CALL", "PUT"):
                     n += 1
                     if n > 30: break
                     try:
                         await ws.send(json.dumps(dict(body_for(sym, ct, form, now), req_id=n))); resp = json.loads(await asyncio.wait_for(ws.recv(), 15))
                     except Exception as e: resp = {"error": {"message": repr(e)[:120]}}
-                    rows.append(row_for(dt.datetime.now(UTC), spec, sym, ct, resp))
+                    rows.append(row_for(dt.datetime.now(UTC), spec, sym, ct, resp) + [rm or "", ref])
     return rows
 
 def out_path():
@@ -71,7 +79,7 @@ def main(argv=None):
     specs = due_specs(now, all_="--all" in argv)
     if not specs: return 0
     try: rows = asyncio.run(collect(specs, now))
-    except Exception as e: rows = [[now.strftime("%Y-%m-%d %H:%M:%S"), "connect", "", "", "", "", STAKE, "", "", "", "", "", repr(e)[:160]]]
+    except Exception as e: rows = [[now.strftime("%Y-%m-%d %H:%M:%S"), "connect", "", "", "", "", STAKE, "", "", "", "", "", repr(e)[:160], "", ""]]
     p = out_path(); new = not os.path.exists(p)
     with open(p, "a", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
