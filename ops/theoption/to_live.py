@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.53"
+VERSION = "1.54"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -126,7 +126,9 @@ MIN_PAYOUT = {"1H": 1.85, "15M": 1.85, "23H": 1.90}; BOOST_PAYOUT = 2.0; BOOST_M
 # v1.49 (追補271・ユーザー決定 2026-12-09「候補の形で進めて。1.47 はデモで採用してください」):
 #   実口座 = 合格の 10 本 × 全体 2.23(v1.48 の 1.36 倍)+ 落ち込みで半分にする決まり(下の DD_RULE)。15 年の計算: 月 約 32 万円・落ち込み 1 位 53 万 / 2 位 50 万円・最悪の月 約 −37 万円。
 #   お試し口座 = v1.47 の形(13 本・全体 2.67、決まりなし)を実額で動かす(DEMO_V147)。実口座と同じ商品を v1.47 の額で買い、月曜 3 本・EURGBP・AUDJPY 02:00 の下げていない日も v1.47 の額で買う。
-STAKE_SCALE = 2.23
+# v1.54(追補306・ユーザー決定 2026-12-15「30万版に出来ますか」「進めて」): 30 万円版。全体 2.23 → 1.34(0.6 倍)。脚・条件・強弱は変えない。
+#   残高 約 32 万円に対して 50 万円版の落ち込みの見積もり(約 53 万円)が大きすぎるため。落ち込みの決まりの線も 0.6 倍(下の DD_HALF_AT)。お試し口座(v1.47 の額)は変えない。
+STAKE_SCALE = 1.34
 DEMO_V147 = True; DEMO_STAKE_SCALE = 2.67   # お試し口座に回した脚(DEMO_LEGS_FORCED)と、実口座の写し(shadow)の額の基準
 # v1.40(追補217 Q105・ユーザー決定 2026-12-06「②で進めて」): 月曜 0.75 → 0.5625、USDJPY 3 本 ×1.25、全体 2.02 → 2.14、月末の値決め直後の 5 本を追加。
 #   10 年の計算: 月 37.6 → 43.9 万円、最大の落ち込み 51.7 万円のまま、最悪月 −15.7 → −8.8 万円。1 日の上限は 400,000 → 600,000(月末の夜 + 深夜の脚 + 月曜が重なる日)。
@@ -1186,15 +1188,20 @@ DEMO_LEGS_DEFAULT = []   # v1.13 (追補65・ユーザー「試運転後は本�
 # 実口座の「等倍に直した損益」の累計が最高値から DD_HALF_AT 円を超えて下がったら、実口座の全部の脚を DD_MULT 倍にする。落ち込みが DD_RESTORE_AT 円以内に戻ったら元に戻す。
 # 15 年(合格の 10 本): 境目を 10〜35 万円(等倍 1.0 のとき)のどこに置いても、月平均 ÷ 最大の落ち込みが 3 期間とも改善。止める(0 倍)より半分のほうが安定。27.2 万 = 20 万 × 1.36。
 # 損益は --settle が取り込む実口座の取引履歴から数える(半分で買った取引は等倍に直す)。DD_START より前に建てた取引は数えない。状態は _diag/dd_rule.json。
-DD_RULE = True; DD_HALF_AT = 272000; DD_RESTORE_AT = 136000; DD_MULT = 0.5
+DD_RULE = True; DD_HALF_AT = 163200; DD_RESTORE_AT = 81600; DD_MULT = 0.5
 DD_START = "2026-12-09T15:00:00"   # v1.50: 日本時間 12/10 00:00(UTC)。v1.49 は UTC の日付で比べていて、12/10 の 02:00・05:00 JST 建て(UTC では 12/9)を数えなかった
-DD_STATE_VER = 2                    # 状態の版。違えば累計と「数えた取引」を作り直す(掛けた倍率の記録は残す。取引履歴は直近 3 日ぶんを読み直す)
+DD_STATE_VER = 3                    # 状態の版。違えば累計と「数えた取引」を作り直す(掛けた倍率の記録は残す。取引履歴は直近 3 日ぶんを読み直す)
+DD_V2_SCALE_FROM = 2.23; DD_V2_SCALE_TO = 1.34   # v1.54: 状態の版 2(50 万円版)→ 3(30 万円版)の換算
 BALANCE_RETRIES = 2; BALANCE_RETRY_SECS = 4
 def dd_path(out_dir): return os.path.join(out_dir, "_diag", "dd_rule.json")
 def dd_load(out_dir):
     try: st = json.load(open(dd_path(out_dir), encoding="utf-8"))
     except Exception: st = {}
     st = st if isinstance(st, dict) else {}
+    if st.get("ver") == 2:   # v1.54: 50 万円版(2.23)の累計を 30 万円版(1.34)の大きさに直して引き継ぐ。まだ判定されていない 2.23 の取引も、取り込む時に同じ割合で直す
+        k = DD_V2_SCALE_TO / DD_V2_SCALE_FROM
+        st = dict(st, ver=DD_STATE_VER, cum=float(st.get("cum") or 0) * k, peak=float(st.get("peak") or 0) * k, mults={a: float(b or 1.0) / k for a, b in (st.get("mults") or {}).items()})
+        dd = st["peak"] - st["cum"]; st["half"] = True if dd > DD_HALF_AT else False if dd <= DD_RESTORE_AT else bool(st.get("half"))
     if st.get("ver") != DD_STATE_VER: st = {"mults": st.get("mults") or {}}
     return dict({"ver": DD_STATE_VER, "cum": 0.0, "peak": 0.0, "half": False, "mults": {}, "seen": []}, **st)
 def dd_save(out_dir, st):
