@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.56"
+VERSION = "1.57"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -405,7 +405,7 @@ def write_heartbeat(base_out, what, claim_t=None):
         if claim_t is None: claim_t = str(load_config().get("claim_t", ""))
         if claimed_by_other(base_out, claim_t): return   # v1.55: 別の機械が後から本番を宣言していたら、その印を消さない
         os.makedirs(os.path.dirname(heartbeat_path(base_out)), exist_ok=True)
-        json.dump({"host": host_name(), "t": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "version": VERSION, "what": what, "claim_t": claim_t}, open(heartbeat_path(base_out), "w", encoding="utf-8"), ensure_ascii=False)
+        json.dump({"host": host_name(), "t": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "version": VERSION, "what": what, "claim_t": claim_t, "demo": bool(key_for("demo"))}, open(heartbeat_path(base_out), "w", encoding="utf-8"), ensure_ascii=False)
     except Exception: pass
 # v1.55(追補312・ユーザー決定 2026-12-16「Aです」): 本番の切り替えを 1 か所の操作にする。to_role_primary.bat(--claim)は宣言の時刻(claim_t)を
 #   to_config.json と生きている印に書く。印は記録用のリポジトリで両方の機械に届く(to_sync は宣言の新しい印を優先)。本番の機械は動くたびに印を読み、
@@ -414,6 +414,12 @@ def save_config(cfg):
     p = os.path.join(HERE, "to_config.json"); tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f: json.dump(cfg, f, ensure_ascii=False, indent=2)
     os.replace(tmp, p)
+def standby_demo_ok(cfg, base_out):
+    """予備の機械がお試し口座の脚を動かしてよいか(v1.57)。本番がお試しを動かしている(印に demo = true)なら動かさない。"""
+    if not cfg.get("demo_on_standby") or not key_for("demo"): return False
+    try: hb = json.load(open(heartbeat_path(base_out), encoding="utf-8"))
+    except Exception: hb = {}
+    return not (isinstance(hb, dict) and hb.get("demo") is True)
 def claimed_by_other(base_out, my_claim_t):
     """別の機械が自分より新しく本番を宣言していれば、その印(dict)。そうでなければ None。"""
     try: hb = json.load(open(heartbeat_path(base_out), encoding="utf-8"))
@@ -1534,7 +1540,7 @@ def run_settle(account, key, out_dir, log):
     return 0
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true"); ap.add_argument("--preflight", action="store_true"); ap.add_argument("--discord-test", action="store_true"); ap.add_argument("--claim", action="store_true")
+    ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true"); ap.add_argument("--preflight", action="store_true"); ap.add_argument("--discord-test", action="store_true"); ap.add_argument("--claim", action="store_true"); ap.add_argument("--demo-here", choices=["on", "off"])
     ap.add_argument("--out", default=os.environ.get("THEOPTION_OUT") or os.path.join(HERE, "out")); a = ap.parse_args(argv)
     now = dt.datetime.now(JST); account, key = load_account(a.out); cfg = load_config()
     role = machine_role(cfg); base_out = a.out
@@ -1550,6 +1556,8 @@ def main(argv=None):
             discord_notify(f"🔁 theoption: {msg}", base_out, "role_switch")
     if role == "standby":   # v1.51: 予備の機械は記録を分ける(本番と同じファイルを書き換えない)
         a.out = os.path.join(base_out, "standby"); os.makedirs(a.out, exist_ok=True)
+    if a.demo_here:   # v1.57: お試し口座の脚を予備の機械で動かす / やめる(to_config.json の demo_on_standby)
+        save_config(dict(cfg, demo_on_standby=(a.demo_here == "on"))); print(f"demo_on_standby = {a.demo_here == 'on'} (role = {role}, demo key = {'set' if key_for('demo') else 'NOT SET'})"); return 0
     if a.claim:   # v1.52: 役割の切り替えの時に、生きている印を自分の名前に書き換える(to_role.ps1 から呼ぶ)
         if role != "primary": print("standby: no claim"); return 0
         o = other_primary_active(base_out)
@@ -1577,7 +1585,11 @@ def main(argv=None):
         try: ensure_tasks_v151()
         except Exception as e: print("tasks:", repr(e)[:200])
         return 0
-    if role == "standby" and not a.plan:   # v1.51: 予備の機械は発注も取り込みもしない(切り替えは to_role_primary.bat)
+    # v1.57(ユーザー決定 2026-12-16「お試しは実pcでも良いですよ」): 本番の機械にお試し用のキーが無い間、予備の機械がお試し口座の脚だけを動かす。
+    #   to_config.json の demo_on_standby が true・自分にお試し用のキーがある・本番の印に demo = true が無い(本番がお試しを動かしていない)時だけ。
+    #   実口座には触らない(口座の組を demo だけにする)。実口座の写し(shadow)と「見送った脚の写し」は本番の記録が要るので動かない。記録は standby/ に分かれる。
+    demo_only = bool(role == "standby" and not a.plan and standby_demo_ok(cfg, base_out))
+    if role == "standby" and not a.plan and not demo_only:   # v1.51: 予備の機械は発注も取り込みもしない(切り替えは to_role_primary.bat)
         Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl")).say("予備の機械なので発注・取り込みはしない(本番に切り替えるには to_role_primary.bat)")
         try: ensure_tasks_v151()
         except Exception: pass
@@ -1593,12 +1605,13 @@ def main(argv=None):
         if not k: log.say("API キーが無い → レート記録なし"); return 2
         return run_ratesnap(acc, k, a.out, log, now)
     # v1.6: 口座ごとに分けて実行。--settle は鍵のある口座をすべて、発注はこの時間帯の脚を口座別に
-    if a.settle: groups = {acc: None for acc in (("real", "demo") if account == "real" else ("demo",))}
+    if a.settle: groups = {"demo": None} if demo_only else {acc: None for acc in (("real", "demo") if account == "real" else ("demo",))}
     else:
         groups = {}
         for leg in legs_for_slot(now): groups.setdefault(account_for_leg(leg, account, cfg), set()).add(leg["id"])
+        if demo_only: groups = {"demo": groups.get("demo", set())}   # 実口座の脚は捨てる(口座の振り分けは本番と同じ計算のまま)
         if not groups: groups = {account: set()}   # 脚が無くても従来どおり「この時間帯に実行する脚は無い」を記録する
-    if not a.settle:   # v1.52: 二重の発注の防止(別の機械が本番として動いていたら発注しない)
+    if not a.settle and not demo_only:   # v1.52: 二重の発注の防止(別の機械が本番として動いていたら発注しない)
         o = other_primary_active(base_out)
         if o:
             ids_all = sorted(i for v in groups.values() for i in (v or ()))
@@ -1629,7 +1642,7 @@ def main(argv=None):
     if DNS_EVENTS:   # v1.50: 名前が引けず回避が働いた記録
         try: Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl")).write("dns_fallback", {"events": DNS_EVENTS[:20], "n": len(DNS_EVENTS)})
         except Exception: pass
-    write_heartbeat(base_out, "settle" if a.settle else "entries")   # v1.51: 本番の生きている印
+    if not demo_only: write_heartbeat(base_out, "settle" if a.settle else "entries")   # v1.51: 本番の生きている印(v1.57: 予備がお試しだけ動かした時は書かない)
     try: ensure_tasks_v151()   # v1.50・v1.51: 30 分ごとの測定と発注の前の点検のタスクを(無ければ)登録
     except Exception as e: print("tasks:", repr(e)[:200])
     return rc
