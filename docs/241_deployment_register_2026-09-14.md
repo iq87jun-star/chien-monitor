@@ -1108,3 +1108,4 @@ MC(docs/349 §6c): 1-Step 81 / 19%・+2σ 2027-05-19、宝くじ 48 / 52%・2027
 - 1 段目(この記録): マニフェストに compile_check_v12(apply false・prepare_profile false・端末 521100397)を足した。push は 12/16 20:2x JST(水曜 11:2x UTC)で禁止時間帯の外。
 - 2 段目(この後): status.json でコンパイル ok を確かめ、建玉が無いことを確かめてから、11988011 の ensure を v1.23 に替え、v1.22 を remove に足し、compile_check_v12 を消す。portfolio_current.json の Instant も替える。次の月曜(12/21)の前に終える。
 - 戻すとき(「戻して」): ensure を v1.22 に戻し、v1.23 を remove に足す。v1.22 の有効期限は 12/31 なので、戻すなら期限だけ延ばした版が要る。
+- 訂正(同日): 上の「push は 12/16 20:2x JST」は書いた時点の見込みで、実際の push は 20:14 JST(11:14 UTC・コミット 89b5fe3)。禁止時間帯の外であることは変わらない。
