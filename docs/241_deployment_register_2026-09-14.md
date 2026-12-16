@@ -1130,3 +1130,5 @@ MC(docs/349 §6c): 1-Step 81 / 19%・+2σ 2027-05-19、宝くじ 48 / 52%・2027
 - v1.25 のコンパイル確認の push: 12/17 02:07 JST(水曜 17:07 UTC・コミット ced2715)。12/17 02:18 JST(17:18 UTC)の status.json で compile_check_v14 = `ok: true`(0 errors, 0 warnings)・11988011 の建玉 0・装着は v1.24 の 1 本。
 - 適用する版への付け替え(12/17 02:2x JST・水曜 17:2x UTC・禁止時間帯 19:00〜24:00 UTC の外): マニフェストの 11988011 の ensure を v1.25 に替え、v1.24 を remove に足し、compile_check_v14 を消した。portfolio_current.json の Instant に注記。次の毎時の回(18:00 UTC)で付け替わる。
 - 戻すとき(「戻して」): ensure を v1.23(休む規則なし・GBPJPY だけ × 4)に戻し、v1.25 を remove に足す。元の 4 銘柄の形に戻すなら v1.22 の期限を延ばした版が要る。
+- 付け替えの push: 12/17 02:23 JST(水曜 17:23 UTC・コミット 5f2db16)。
+- 結果(12/17 03:2x JST 追記): 03:18 JST(18:18 UTC)の status.json で 11988011 の attached_eas = v1.25(RecentFit_G_MonGBPJPYx3.22+Pause_v1.25)の 1 本だけ・ok true・建玉 0・apply のエラーなし。EA の初期化は 03:02 JST。ログ: 「休む規則 R4 enable=true 適用=true」「サーバー時刻 − UTC = +2 時間・反対の季節は動く」「GBPJPY 対象の月曜=2026.12.21 週数=52 合計=+0.00810 → 建てる(適用する)」。付け替え完了。次の判定は 12/22(火)の夜以降(12/28 の月曜が対象)。
