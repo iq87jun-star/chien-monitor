@@ -145,13 +145,7 @@
   },
   "531466484": {
    "apply": true,
-   "ensure": [
-    {
-     "ea": "【FTMO100k_1Step_口座531466484】決済専用_金の買い_v1.00.mq5",
-     "symbol": "XAUUSD",
-     "period": "H1"
-    }
-   ],
+   "ensure": [],
    "remove": [
     "EA6_Sess8_8.0倍",
     "【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100_2.5倍_v1.03",
@@ -161,9 +155,10 @@
     "【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100+Mon3_3.0倍_v1.07",
     "【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100+Mon3_3.0倍_v1.08",
     "【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100+Mon3_3.0倍_v1.09",
-    "【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100+Mon3_3.0倍+NightIdx0.97_v1.10"
+    "【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100+Mon3_3.0倍+NightIdx0.97_v1.10",
+    "【FTMO100k_1Step_口座531466484】決済専用_金の買い_v1.00"
    ],
-   "note": "2026-12-16 09:45 JST ユーザー「切替」(docs/241 §1ck): EA9 を外した後に残った金の買い(Magic 944703)を 1 回だけ決済する決済専用 EA v1.00 を付ける。新しい建ては行わない。決済を記録で確かめたら外す。コンパイルに失敗した場合は装着されない(skip ensure)ので、コンパイル確認の項目は分けない。 / 2026-12-16 07:30 JST ユーザー「ルビー以下は切捨てましょう」→ 確認の問いに「ルビーは残し、3 口座だけ止める」(docs/241 §1cj): EA を外して取引を止める(ensure を空にし、いまの版を remove へ)。口座は残るので、ensure を戻せば再開できる。 外した版: 【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100+Mon3_3.0倍+NightIdx0.97_v1.10。 / 2026-11-19 09:35 JST ユーザー「切替」(2026-11-18・docs/241 §1bn): v1.09 → v1.10 = 荒れた週の月曜の夜の指数 5 本(合計 0.97・VIX > 30 は 2 倍・Magic 基準 +7)を追加。金の保有・月曜枠は不変。コンパイル確認済み。 / 2026-11-13 ユーザー「切替」(docs/241 §1at・docs/429 Q188): v1.08 → v1.09 = SKEW 門を移植・有効(円クロスの Mon のみ・指数 Mon は対象外・取得不可なら従来どおり建てる)。要: 端末の WebRequest 許可 URL に https://cdn-api.cboe.com。他は不変。| 2026-11-12 ユーザー「切替」(docs/241 §1ap・docs/424): v1.07 → v1.08 = 月曜レグの 1 日リスク上限 2.5%(建玉中の SL リスク + 当日の確定損。InpMonDayRiskCapPct)+ ガード発動時の滑りログ。他のロジック・入力・Magic 不変(Hold XAU の建玉は引き継ぐ)。| 2026-11-10 旧版除去の再実行(remove 末尾の .mq5 が ex5 パスに一致せず旧版が残り二重装着・docs/241 §1an)。2026-11-09 切替(docs/241 §1am・docs/412・docs/415 第 1 弾): v1.06 → v1.07 = 日銀火曜の前日 20 UTC 手仕舞い(InpBojTuesdays・2027 年まで該当なしのため空=無効)+ 再起動後の二重建て防止(同銘柄 50 分以内の建玉があれば建てない)。ロジック・倍率・Magic 不変。| 2026-11-03 ユーザー「切替」(docs/241 §1ak・docs/393 Q105): v+0.01 = InpLockArmPct を InpLockClosePct と同値(Arm=Close・滞留の解消)。取引ロジック・倍率・ガード・Magic 不変。",
+   "note": "2026-12-16 13:45 JST(docs/241 §1ck): 決済専用 EA で金の買いの決済を確認(13:18 JST の記録で建玉 0・残高 93,733.68 → 94,159.42 ドル = +425.74)。決済専用 EA を外して EA なしに戻す。 / 2026-12-16 09:45 JST ユーザー「切替」(docs/241 §1ck): EA9 を外した後に残った金の買い(Magic 944703)を 1 回だけ決済する決済専用 EA v1.00 を付ける。新しい建ては行わない。決済を記録で確かめたら外す。コンパイルに失敗した場合は装着されない(skip ensure)ので、コンパイル確認の項目は分けない。 / 2026-12-16 07:30 JST ユーザー「ルビー以下は切捨てましょう」→ 確認の問いに「ルビーは残し、3 口座だけ止める」(docs/241 §1cj): EA を外して取引を止める(ensure を空にし、いまの版を remove へ)。口座は残るので、ensure を戻せば再開できる。 外した版: 【FTMO100k_1Step_口座531466484】EA9_A案_HoldXAU+MonGBPJPY+MonNAS100+Mon3_3.0倍+NightIdx0.97_v1.10。 / 2026-11-19 09:35 JST ユーザー「切替」(2026-11-18・docs/241 §1bn): v1.09 → v1.10 = 荒れた週の月曜の夜の指数 5 本(合計 0.97・VIX > 30 は 2 倍・Magic 基準 +7)を追加。金の保有・月曜枠は不変。コンパイル確認済み。 / 2026-11-13 ユーザー「切替」(docs/241 §1at・docs/429 Q188): v1.08 → v1.09 = SKEW 門を移植・有効(円クロスの Mon のみ・指数 Mon は対象外・取得不可なら従来どおり建てる)。要: 端末の WebRequest 許可 URL に https://cdn-api.cboe.com。他は不変。| 2026-11-12 ユーザー「切替」(docs/241 §1ap・docs/424): v1.07 → v1.08 = 月曜レグの 1 日リスク上限 2.5%(建玉中の SL リスク + 当日の確定損。InpMonDayRiskCapPct)+ ガード発動時の滑りログ。他のロジック・入力・Magic 不変(Hold XAU の建玉は引き継ぐ)。| 2026-11-10 旧版除去の再実行(remove 末尾の .mq5 が ex5 パスに一致せず旧版が残り二重装着・docs/241 §1an)。2026-11-09 切替(docs/241 §1am・docs/412・docs/415 第 1 弾): v1.06 → v1.07 = 日銀火曜の前日 20 UTC 手仕舞い(InpBojTuesdays・2027 年まで該当なしのため空=無効)+ 再起動後の二重建て防止(同銘柄 50 分以内の建玉があれば建てない)。ロジック・倍率・Magic 不変。| 2026-11-03 ユーザー「切替」(docs/241 §1ak・docs/393 Q105): v+0.01 = InpLockArmPct を InpLockClosePct と同値(Arm=Close・滞留の解消)。取引ロジック・倍率・ガード・Magic 不変。",
    "terminal": "FTMO",
    "prepare_profile": true
   },
