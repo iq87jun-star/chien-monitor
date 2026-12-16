@@ -1109,3 +1109,4 @@ MC(docs/349 §6c): 1-Step 81 / 19%・+2σ 2027-05-19、宝くじ 48 / 52%・2027
 - 2 段目(この後): status.json でコンパイル ok を確かめ、建玉が無いことを確かめてから、11988011 の ensure を v1.23 に替え、v1.22 を remove に足し、compile_check_v12 を消す。portfolio_current.json の Instant も替える。次の月曜(12/21)の前に終える。
 - 戻すとき(「戻して」): ensure を v1.22 に戻し、v1.23 を remove に足す。v1.22 の有効期限は 12/31 なので、戻すなら期限だけ延ばした版が要る。
 - 訂正(同日): 上の「push は 12/16 20:2x JST」は書いた時点の見込みで、実際の push は 20:14 JST(11:14 UTC・コミット 89b5fe3)。禁止時間帯の外であることは変わらない。
+- 2 段目(12/16 20:5x JST・水曜 11:5x UTC・禁止時間帯の外): 12/16 20:19 JST(11:19 UTC)の status.json(521100397 の端末の deploy)で compile_check_v12(Instant v1.23)= `ok: true`(0 errors, 0 warnings)。同じ status で 11988011 の建玉 0・装着は v1.22 の 1 本。マニフェストの 11988011 の ensure を v1.23 に替え、v1.22 を remove に足し、compile_check_v12 を消した。portfolio_current.json の Instant に注記(portfolio_sim の spec の値は替えていない)。次の毎時の回で付け替わり、その次の回の attached_eas に v1.23 だけが出ることを確かめる。最初の取引は 12/21(月)。
