@@ -12,7 +12,7 @@ from analyze import (
     load_summary,
     recovery,
 )
-from fetch import fetch_all, normalize_activity, normalize_day
+from fetch import fetch_all, normalize_activity, normalize_day, normalize_lactate, normalize_races
 
 TODAY = date(2026, 12, 9)
 
@@ -176,6 +176,7 @@ class FetchTest(unittest.TestCase):
                 raise RuntimeError("boom")
 
             get_sleep_data = get_training_readiness = get_hrv_data
+            get_race_predictions = get_lactate_threshold = get_hrv_data
 
         import fetch
 
@@ -184,6 +185,39 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(len(acts), 1)
         self.assertEqual(days[day(0)], {"rhr": 50})
         self.assertEqual(len(days), fetch.DAILY_DAYS)
+class FitnessTest(unittest.TestCase):
+    def test_normalize_races_and_lactate(self):
+        self.assertEqual(
+            normalize_races([
+                {"calendarDate": day(0), "time5K": 1320, "time10K": 2760, "timeHalfMarathon": 6200, "timeMarathon": 13100},
+                {"calendarDate": day(1)},
+            ]),
+            {day(0): {"race_5k": 1320, "race_10k": 2760, "race_half": 6200, "race_full": 13100}},
+        )
+        self.assertEqual(normalize_races(None), {})
+        lt = {"speed_and_heart_rate": {"speed": 0.3333, "heartRate": 165}, "power": {}}
+        self.assertEqual(normalize_lactate(lt), {"lt_hr": 165, "lt_pace": 300})
+        self.assertEqual(normalize_lactate({"speed_and_heart_rate": {"speed": 3.3333}})["lt_pace"], 300)
+        self.assertEqual(normalize_lactate(None), {})
+
+    def test_report_shows_predictions_trend_and_zones(self):
+        d = days_with({"race_5k": 1320, "race_full": 12600, "lt_hr": 165, "lt_pace": 300})
+        d[day(30)] = {"race_full": 12900}
+        r = analyze(steady(), d, TODAY)
+        self.assertEqual(r["fitness"]["races"]["race_full"]["diff"], -300)
+        self.assertEqual(r["fitness"]["zones"]["easy_hr"], 140)
+        text = format_report(r)
+        self.assertIn("フル 3:30:00", text)
+        self.assertIn("5km 22:00", text)
+        self.assertIn("4週前より -5:00 📈", text)
+        self.assertIn("5:00/km前後", text)
+        self.assertIn("心拍 157〜165", text)
+        self.assertIn("6:00/km〜6:45/km", text)
+
+    def test_no_fitness_data(self):
+        self.assertNotIn("走力", format_report(analyze([], {}, TODAY)).replace("VO2max", ""))
+
+
 
 
 if __name__ == "__main__":

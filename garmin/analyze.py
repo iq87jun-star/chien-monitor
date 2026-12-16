@@ -8,7 +8,9 @@
                 "anaerobic_te": float | None, "zones": [秒×5] | None, "vo2max": float | None}]
   days: {"YYYY-MM-DD": {"hrv": int, "hrv_status": str, "hrv_low": int, "hrv_high": int,
                         "rhr": int, "sleep_score": int, "sleep_hours": float,
-                        "readiness": int, "body_battery": int}}  (どの項目も欠けてよい)
+                        "readiness": int, "body_battery": int,
+                        "race_5k" / "race_10k" / "race_half" / "race_full": 予想タイム(秒),
+                        "lt_hr": 乳酸閾値の心拍, "lt_pace": 乳酸閾値のペース(秒/km)}}  (どの項目も欠けてよい)
 
 考え方:
   - 負荷: Garmin のトレーニング負荷(EPOC)。無い活動は心拍ゾーンの時間 × ゾーン番号(Edwards の TRIMP)で代わりにする
@@ -200,6 +202,37 @@ def recommend(load: dict, dist: dict | None, rec: dict, hard_recent: int) -> dic
     return {"title": today[0], "detail": today[1], "advice": advice}
 
 
+RACE_LABELS = {"race_5k": "5km", "race_10k": "10km", "race_half": "ハーフ", "race_full": "フル"}
+
+
+def _latest(days: dict, today: date, key: str, max_back: int = 14, min_back: int = 0):
+    for i in range(min_back, max_back + 1):
+        v = days.get((today - timedelta(days=i)).isoformat(), {}).get(key)
+        if v:
+            return v
+    return None
+
+
+def fitness(days: dict, today: date) -> dict:
+    """レース予想タイム(今と 4週前)と乳酸閾値、そこから出す練習の心拍・ペースの目安"""
+    races = {}
+    for k in RACE_LABELS:
+        now = _latest(days, today, k)
+        if now:
+            before = _latest(days, today, k, max_back=35, min_back=28)
+            races[k] = {"now": now, "diff": now - before if before else None}
+    lt_hr, lt_pace = _latest(days, today, "lt_hr", 365), _latest(days, today, "lt_pace", 365)
+    zones = {}
+    if lt_hr:
+        # 乳酸閾値心拍を基準にした目安(Friel のランニングのゾーンを簡略化)
+        zones["easy_hr"] = round(lt_hr * 0.85)  # 楽な日はこれ以下
+        zones["tempo_hr"] = (round(lt_hr * 0.95), lt_hr)  # テンポ走・閾値走
+    if lt_pace:
+        zones["tempo_pace"] = lt_pace  # 閾値走はこのペース前後で 20〜40分
+        zones["easy_pace"] = (round(lt_pace * 1.20), round(lt_pace * 1.35))  # ジョグの目安
+    return {"races": races, "lt_hr": lt_hr, "lt_pace": lt_pace, "zones": zones}
+
+
 def analyze(activities: list[dict], days: dict, today: date) -> dict:
     load = load_summary(activities, today)
     dist = intensity_distribution(activities, today)
@@ -220,11 +253,28 @@ def analyze(activities: list[dict], days: dict, today: date) -> dict:
         "vo2max": vo2,
         "yesterday": [a for a in activities if (today - _d(a["date"])).days == 1],
         "plan": recommend(load, dist, rec, hard),
+        "fitness": fitness(days, today),
     }
 
 
 def _f(v, fmt="{:.0f}", none="-"):
     return none if v is None else fmt.format(v)
+
+
+def hms(sec) -> str:
+    sec = round(sec)
+    h, m, s = sec // 3600, sec % 3600 // 60, sec % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def pace(sec) -> str:
+    return f"{round(sec) // 60}:{round(sec) % 60:02d}/km"
+
+
+def _diff(sec) -> str:
+    if not sec:
+        return ""
+    return f"(4週前より {'-' if sec < 0 else '+'}{hms(abs(sec))}{' 📈' if sec < 0 else ''})"
 
 
 def format_report(r: dict) -> str:
@@ -256,8 +306,39 @@ def format_report(r: dict) -> str:
         lines.append(
             f"- 28日の強度配分: 低 {d['low']:.0%} / 中 {d['mid']:.0%} / 高 {d['high']:.0%}(計 {d['hours']:.1f}時間)"
         )
+    f = r.get("fitness") or {}
+    run = []
     if r["vo2max"]:
-        lines.append(f"- VO2max {r['vo2max']:.0f}")
+        run.append(f"- VO2max {r['vo2max']:.0f}")
+    if f.get("races"):
+        run.append(
+            "- 予想タイム: "
+            + " / ".join(f"{RACE_LABELS[k]} {hms(v['now'])}" for k, v in f["races"].items())
+        )
+        full = f["races"].get("race_full") or f["races"].get("race_half")
+        if full and full["diff"]:
+            run.append(f"  {'フル' if 'race_full' in f['races'] else 'ハーフ'}{_diff(full['diff'])}")
+    if f.get("lt_hr") or f.get("lt_pace"):
+        run.append(
+            f"- 乳酸閾値: 心拍 {_f(f.get('lt_hr'))} / ペース {pace(f['lt_pace']) if f.get('lt_pace') else '-'}"
+        )
+        z = f["zones"]
+        if z.get("tempo_hr") or z.get("tempo_pace"):
+            parts = []
+            if z.get("tempo_pace"):
+                parts.append(f"{pace(z['tempo_pace'])}前後")
+            if z.get("tempo_hr"):
+                parts.append(f"心拍 {z['tempo_hr'][0]}〜{z['tempo_hr'][1]}")
+            run.append(f"  テンポ走は {'・'.join(parts)} で20〜40分")
+        if z.get("easy_hr") or z.get("easy_pace"):
+            parts = []
+            if z.get("easy_pace"):
+                parts.append(f"{pace(z['easy_pace'][0])}〜{pace(z['easy_pace'][1])}")
+            if z.get("easy_hr"):
+                parts.append(f"心拍 {z['easy_hr']} 以下")
+            run.append(f"  楽な日は {'・'.join(parts)}")
+    if run:
+        lines += ["", "**走力**"] + run
     if r["yesterday"]:
         lines += ["", "**昨日の練習**"]
         for a in r["yesterday"]:
