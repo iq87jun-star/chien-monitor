@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.55"
+VERSION = "1.56"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -1063,6 +1063,10 @@ DEMO_LEGS += [_dl(f"{p}_W7D", p, "HIGH", "07:00", "06:00", True, [2], "23H") for
 # v1.53(追補299 Q154・ユーザー決定 2026-12-15「木曜08:00の記録を進めて」): 木曜 08:00 → 08:15 の 15M LOW(冬だけ・お試し口座だけ・各 1,000 円)。
 #   NY 水曜 17:00 の日替わりの後の値下がりが、業者の開始値と判定値で実際に取れるかを記録で確かめる。EURJPY は金利差 2pp 未満の対照。実口座の発注は変えない。
 DEMO_LEGS += [dict(_dl(f"{p}_R8D", p, "LOW", "08:00", "08:15", False, [3], "15M"), months=[11, 12, 1, 2, 3]) for p in ("USDJPY", "GBPJPY", "EURJPY")]
+# v1.56(追補314 Q157・ユーザー決定 2026-12-16「進めて」): 月曜 16:00 → 火曜 06:00 の EURJPY HIGH(23H・お試し口座だけ・1,000 円)。
+#   プロップ側で値幅が小さく却下された形(東京の時間を過ぎてから上がる)。15 年の買値で 57.6%。この時刻に 23H が買えるか・倍率が 1.95 かを記録で確かめる。
+#   USDJPY・GBPJPY は不合格だったが対照として同じ形で記録する。実口座の発注は変えない。起動は既存の月曜 15:58 のタスク。
+DEMO_LEGS += [_dl(f"{p}_M16D", p, "HIGH", "16:00", "06:00", True, [0], "23H", skip_jp_holiday=True) for p in ("EURJPY", "USDJPY", "GBPJPY")]   # 日本の祝日の月曜は見送り(追補315 Q160: 48.5% 対 59.0%)
 SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
 def demo_legs_for_slot(now_jst, window_min=5):
     out = []

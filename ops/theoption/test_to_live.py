@@ -768,7 +768,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.55" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.56" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -828,7 +828,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.55" and L.UJ_SIZING
+    assert L.VERSION == "1.56" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -916,6 +916,7 @@ def test_v142_demo_extra_legs(monkeypatch):
     assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["USDCHF_05D"]
     assert ids(dt.datetime(2026, 12, 10, 9, 38, tzinfo=J)) == ["EURJPY_NPD", "GBPJPY_NPD", "USDJPY_NPD"] and ids(dt.datetime(2026, 12, 10, 9, 54, tzinfo=J)) == ["AUDJPY_NKD"]
     assert ids(dt.datetime(2026, 12, 17, 7, 58, tzinfo=J)) == ["EURJPY_R8D", "GBPJPY_R8D", "USDJPY_R8D"] and ids(dt.datetime(2026, 12, 16, 7, 58, tzinfo=J)) == [] and ids(dt.datetime(2026, 6, 18, 7, 58, tzinfo=J)) == []   # v1.53: 冬の木曜 08:00 だけ
+    assert ids(dt.datetime(2026, 12, 21, 15, 58, tzinfo=J)) == ["EURJPY_M16D", "GBPJPY_M16D", "USDJPY_M16D"] and ids(dt.datetime(2026, 12, 22, 15, 58, tzinfo=J)) == [] and ids(dt.datetime(2027, 1, 11, 15, 58, tzinfo=J)) == []   # v1.56: 月曜 16:00 だけ、日本の祝日(成人の日)は見送り
     assert ids(dt.datetime(2026, 12, 9, 9, 54, tzinfo=J)) == [] and len(ids(dt.datetime(2026, 12, 9, 6, 58, tzinfo=J))) == 6 and ids(dt.datetime(2026, 12, 7, 6, 58, tzinfo=J)) == []   # ゴトー日でない日・水曜だけ
     monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); calls = []
     def fake_rest(base, path, key, body=None, timeout=15):
