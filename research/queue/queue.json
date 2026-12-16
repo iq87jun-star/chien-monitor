@@ -5738,6 +5738,22 @@
    ],
    "note": "模型 = Q326 と同じ。銘柄ごと = GBPJPY・AUDJPY・US30・JP225 をそれぞれ単独で同じ上限。照合 = 週の平均 0.091%。判定なし。",
    "result": "照合 0.091% 再現。2021-08 以降の月の平均 GBPJPY +0.245・AUDJPY +0.203・US30 +0.005・JP225 +0.029%。実口座 AUDJPY −224 ドル(勝率 40%)が試算より悪い。判定なし。"
+  },
+  {
+   "id": "Q328",
+   "slug": "instant_gbpjpy_only_mult",
+   "status": "queued",
+   "cells": 6,
+   "order": 162,
+   "registered": "2026-12-16",
+   "title": "Instant(本口座)を GBPJPY だけにした場合に出せる倍率(セル 6)",
+   "program": "ユーザー「GBPJPY だけにした場合、どのくらいの倍率を出せますか」= 登録して実行(2026-12-16)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "模型 = Q326 と同じ + 22,000 までの道のり(20,000 本・10 年)。型 = GBPJPY だけ × F 1.0/1.5/2.0/2.5/3.0/4.0。基準 = いまの 4 銘柄 × 1.0。判定 = 2 期間とも止まる ≤ 基準 + 1 の最大 F、その F で 2 年以内 ≥ 基準なら改善。照合 = Q325 の診断の F=1.0。"
   }
  ],
  "runs": [
