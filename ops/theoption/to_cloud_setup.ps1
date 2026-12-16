@@ -65,6 +65,14 @@ if (-not [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User")
 } else { Write-Host "already set" }
 $env:THEOPTION_API_KEY_REAL = [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User")
 
+Step "5c. theoption DEMO API key (only if still missing; needed when this machine becomes PRIMARY)"
+# 追補312: 本番に切り替えるとお試し口座の脚(実口座の写し・候補・木曜 08:00 の記録)もこの機械が発注するので、お試し用のキーも要る。
+if (-not [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY", "User")) {
+  Write-Host "Paste the DEMO API key (same as your PC's THEOPTION_API_KEY) and press Enter (or just Enter to skip)"
+  $k = Secret "API key (demo)"; if ($k) { [Environment]::SetEnvironmentVariable("THEOPTION_API_KEY", $k, "User"); Write-Host "Demo key: saved" -ForegroundColor Green }
+} else { Write-Host "already set" }
+$env:THEOPTION_API_KEY = [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY", "User")
+
 Step "6. Discord webhook (hidden input)"
 if (-not [Environment]::GetEnvironmentVariable("THEOPTION_DISCORD_WEBHOOK", "User")) {
   Write-Host "Paste the Discord webhook URL and press Enter (or just Enter to skip; set later with to_setdiscord.bat)"
