@@ -5796,18 +5796,20 @@
   {
    "id": "Q331",
    "slug": "fx_hist15_public_data",
-   "status": "queued",
+   "status": "done",
    "cells": 0,
    "order": 165,
    "registered": "2026-12-16",
    "title": "公開の無料データで円クロスの試算を 15 年(2011〜)に延ばす(診断・セル 0)",
    "program": "ユーザー「成績は 15 年に出来ますか」→「登録 2で」(2026-12-16)",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "docs": [
-    "docs/244_morning_research_queue.md"
+    "docs/244_morning_research_queue.md",
+    "docs/572_q331_fx_hist15_public_data.md"
    ],
-   "note": "データ = FXCM の公開 H1(2012〜)→ HistData の M1(2010 以前〜・EST→UTC)の順に試す。Dukascopy は使わない。照合 = 重なる期間で月曜 24h の値幅のずれ中央 ≤ 0.5 pips・相関 ≥ 0.98。(a) 4 銘柄の月次 3 期間 (b) Instant v1.23 の道のり (c) FTMO 2 口座の ③ 期間。見直しの目安 = (b) の ③ で止まる > 50% なら元に戻す案を出す。実行はユーザーの「実行」の後。"
+   "note": "データ = FXCM の公開 H1(2012〜)→ HistData の M1(2010 以前〜・EST→UTC)の順に試す。Dukascopy は使わない。照合 = 重なる期間で月曜 24h の値幅のずれ中央 ≤ 0.5 pips・相関 ≥ 0.98。(a) 4 銘柄の月次 3 期間 (b) Instant v1.23 の道のり (c) FTMO 2 口座の ③ 期間。見直しの目安 = (b) の ③ で止まる > 50% なら元に戻す案を出す。実行はユーザーの「実行」の後。",
+   "result": "データ照合 4 銘柄とも OK(HistData は夏時間ありの現地時刻 → 変換を修正)。2011-01〜2016-10 は月曜の円クロスが 4 銘柄ともマイナス。Instant v1.23 は ③ で止まる 92.2% → 目安に当たり元の形に戻す案を出す(元の形の円クロス部分も 97.5%)。FTMO 2 口座は ③ で合格 12〜24%・失格 27〜60%(簡易)。"
   }
  ],
  "runs": [
