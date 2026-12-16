@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.2"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.3"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = True; ROLL_DELAY_MIN = 5
 NIGHT = [dict(id="UJ02", sym="frxUSDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"), dict(id="AJ02", sym="frxAUDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"),
          dict(id="UJ05", sym="frxUSDJPY", ct="CALL", hm=(5, 0), dur=60, cond="down4h")]
@@ -18,6 +18,11 @@ def us_dst(d):
     """米国の夏時間の日か(3 月の第 2 日曜 〜 11 月の第 1 日曜の前日。17:00 の判定にはこれで足りる)。"""
     def nth_sun(y, m, n): f = dt.date(y, m, 1); return f + dt.timedelta(days=(6 - f.weekday()) % 7 + 7 * (n - 1))
     return nth_sun(d.year, 3, 2) <= d < nth_sun(d.year, 11, 1)
+
+# v0.3(追補315 Q161): 日銀の会合のある週は木曜ロールを見送る(44.7% 対 64.9%、n38)。日付は会合の結果の発表日。一覧が切れたら足す(切れた後は見送らない)。
+BOJ_DAYS = ("2026-12-18", "2027-01-22", "2027-03-18", "2027-04-28", "2027-06-11", "2027-07-22", "2027-09-22", "2027-10-29", "2027-12-17")
+def boj_week(day):
+    m = day - dt.timedelta(days=day.weekday()); return any((m + dt.timedelta(days=i)).isoformat() in BOJ_DAYS for i in range(5))
 
 def roll_time(day_jst):
     """その JST の日に来る「NY 水曜 17:00 + ROLL_DELAY_MIN 分」(JST)。無ければ None。"""
@@ -33,7 +38,7 @@ def legs_on(day):
     if day.weekday() in (1, 2, 3, 4):
         for l in NIGHT: out.append(dict(l, t=dt.datetime(day.year, day.month, day.day, *l["hm"], tzinfo=JST)))
     rt = roll_time(day)
-    if ROLL_ON and rt: out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
+    if ROLL_ON and rt and not boj_week(day): out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
     return sorted(out, key=lambda l: l["t"])
 
 def due(now):

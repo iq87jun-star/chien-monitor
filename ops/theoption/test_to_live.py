@@ -916,7 +916,7 @@ def test_v142_demo_extra_legs(monkeypatch):
     assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["USDCHF_05D"]
     assert ids(dt.datetime(2026, 12, 10, 9, 38, tzinfo=J)) == ["EURJPY_NPD", "GBPJPY_NPD", "USDJPY_NPD"] and ids(dt.datetime(2026, 12, 10, 9, 54, tzinfo=J)) == ["AUDJPY_NKD"]
     assert ids(dt.datetime(2026, 12, 17, 7, 58, tzinfo=J)) == ["EURJPY_R8D", "GBPJPY_R8D", "USDJPY_R8D"] and ids(dt.datetime(2026, 12, 16, 7, 58, tzinfo=J)) == [] and ids(dt.datetime(2026, 6, 18, 7, 58, tzinfo=J)) == []   # v1.53: 冬の木曜 08:00 だけ
-    assert ids(dt.datetime(2026, 12, 21, 15, 58, tzinfo=J)) == ["EURJPY_M16D", "GBPJPY_M16D", "USDJPY_M16D"] and ids(dt.datetime(2026, 12, 22, 15, 58, tzinfo=J)) == []   # v1.56: 月曜 16:00 だけ
+    assert ids(dt.datetime(2026, 12, 21, 15, 58, tzinfo=J)) == ["EURJPY_M16D", "GBPJPY_M16D", "USDJPY_M16D"] and ids(dt.datetime(2026, 12, 22, 15, 58, tzinfo=J)) == [] and ids(dt.datetime(2027, 1, 11, 15, 58, tzinfo=J)) == []   # v1.56: 月曜 16:00 だけ、日本の祝日(成人の日)は見送り
     assert ids(dt.datetime(2026, 12, 9, 9, 54, tzinfo=J)) == [] and len(ids(dt.datetime(2026, 12, 9, 6, 58, tzinfo=J))) == 6 and ids(dt.datetime(2026, 12, 7, 6, 58, tzinfo=J)) == []   # ゴトー日でない日・水曜だけ
     monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); calls = []
     def fake_rest(base, path, key, body=None, timeout=15):

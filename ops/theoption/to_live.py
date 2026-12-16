@@ -1066,7 +1066,7 @@ DEMO_LEGS += [dict(_dl(f"{p}_R8D", p, "LOW", "08:00", "08:15", False, [3], "15M"
 # v1.56(追補314 Q157・ユーザー決定 2026-12-16「進めて」): 月曜 16:00 → 火曜 06:00 の EURJPY HIGH(23H・お試し口座だけ・1,000 円)。
 #   プロップ側で値幅が小さく却下された形(東京の時間を過ぎてから上がる)。15 年の買値で 57.6%。この時刻に 23H が買えるか・倍率が 1.95 かを記録で確かめる。
 #   USDJPY・GBPJPY は不合格だったが対照として同じ形で記録する。実口座の発注は変えない。起動は既存の月曜 15:58 のタスク。
-DEMO_LEGS += [_dl(f"{p}_M16D", p, "HIGH", "16:00", "06:00", True, [0], "23H") for p in ("EURJPY", "USDJPY", "GBPJPY")]
+DEMO_LEGS += [_dl(f"{p}_M16D", p, "HIGH", "16:00", "06:00", True, [0], "23H", skip_jp_holiday=True) for p in ("EURJPY", "USDJPY", "GBPJPY")]   # 日本の祝日の月曜は見送り(追補315 Q160: 48.5% 対 59.0%)
 SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
 def demo_legs_for_slot(now_jst, window_min=5):
     out = []
