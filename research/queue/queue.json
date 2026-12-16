@@ -5724,18 +5724,20 @@
   {
    "id": "Q327",
    "slug": "instant_monthly_by_symbol",
-   "status": "queued",
+   "status": "done",
    "cells": 0,
    "order": 161,
    "registered": "2026-12-16",
    "title": "Instant(本口座)の試算を銘柄ごとに月次で並べる(診断・セル 0)",
    "program": "ユーザー「各銘柄を分けてみるとどうですか」= 登録して実行(2026-12-16)",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "docs": [
-    "docs/244_morning_research_queue.md"
+    "docs/244_morning_research_queue.md",
+    "docs/568_q327_instant_monthly_by_symbol.md"
    ],
-   "note": "模型 = Q326 と同じ。銘柄ごと = GBPJPY・AUDJPY・US30・JP225 をそれぞれ単独で同じ上限。照合 = 週の平均 0.091%。判定なし。"
+   "note": "模型 = Q326 と同じ。銘柄ごと = GBPJPY・AUDJPY・US30・JP225 をそれぞれ単独で同じ上限。照合 = 週の平均 0.091%。判定なし。",
+   "result": "照合 0.091% 再現。2021-08 以降の月の平均 GBPJPY +0.245・AUDJPY +0.203・US30 +0.005・JP225 +0.029%。実口座 AUDJPY −224 ドル(勝率 40%)が試算より悪い。判定なし。"
   }
  ],
  "runs": [
