@@ -768,7 +768,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.56" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.57" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -828,7 +828,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.56" and L.UJ_SIZING
+    assert L.VERSION == "1.57" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1557,3 +1557,37 @@ def test_v155_write_heartbeat_keeps_newer_claim(monkeypatch, tmp_path):
     L.write_heartbeat(str(tmp_path), "envcheck"); assert L.heartbeat_age_min(str(tmp_path))[1]["host"] == "cloud"
     monkeypatch.setattr(L, "load_config", lambda: {"claim_t": "2026-12-17T13:00:00Z"})
     L.write_heartbeat(str(tmp_path), "envcheck"); assert L.heartbeat_age_min(str(tmp_path))[1]["host"] == L.host_name()
+
+
+# ---- v1.57: 予備の機械でお試し口座の脚だけを動かす ----
+def test_v157_demo_on_standby(monkeypatch, tmp_path):
+    cfg = {"role": "standby", "live_real": True, "demo_on_standby": True}
+    monkeypatch.setattr(L, "load_config", lambda: dict(cfg)); monkeypatch.setenv("THEOPTION_API_KEY_REAL", "k"); monkeypatch.setenv("THEOPTION_API_KEY", "d")
+    monkeypatch.setattr(L, "key_matches_account", lambda acc, k: True); monkeypatch.setattr(L, "keep_awake", lambda: None)
+    monkeypatch.setattr(L, "start_net_diag", lambda acc, log: None); monkeypatch.setattr(L, "wait_network", lambda acc, log: True)
+    calls = []
+    monkeypatch.setattr(L, "run_entries", lambda acc, k, out, log, now, only_ids=None: calls.append(("e", acc, k, sorted(only_ids), os.path.basename(out))) or 0)
+    monkeypatch.setattr(L, "run_settle", lambda acc, k, out, log: calls.append(("s", acc, k, os.path.basename(out))) or 0)
+    monkeypatch.setattr(L, "run_demo_extra", lambda out, log, now: calls.append(("x", os.path.basename(out)))); monkeypatch.setattr(L, "run_shadow", lambda *a, **k: calls.append(("shadow",)))
+    real_leg = dict(id="USDJPY_00", pair="USDJPY"); demo_leg = dict(id="EURJPY_N6", pair="EURJPY")
+    monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ("EURJPY_N6",)); monkeypatch.setattr(L, "DEMO_EXTRA", True); monkeypatch.setattr(L, "SHADOW_DEMO", True)
+    monkeypatch.setattr(L, "legs_for_slot", lambda now: [real_leg, demo_leg])
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", str(tmp_path)])
+    assert L.main() == 0 and calls == [("e", "demo", "d", ["EURJPY_N6"], "standby"), ("x", "standby")]   # 実口座の脚は捨てる・写しは動かない・記録は standby/
+    assert not os.path.exists(L.heartbeat_path(str(tmp_path)))   # 予備は本番の生きている印を書かない
+    calls.clear(); monkeypatch.setattr(L, "legs_for_slot", lambda now: [real_leg])
+    assert L.main() == 0 and calls == [("e", "demo", "d", [], "standby"), ("x", "standby")]                 # 実口座の脚だけの時刻でも実口座には触らない
+    calls.clear(); monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--settle", "--out", str(tmp_path)])
+    assert L.main() == 0 and calls == [("s", "demo", "d", "standby")]
+    # 本番がお試しを動かしている(印に demo = true)なら、予備は動かさない
+    os.makedirs(tmp_path / "_diag", exist_ok=True); L.json.dump({"host": "cloud", "t": "2026-12-16T00:00:00Z", "demo": True}, open(L.heartbeat_path(str(tmp_path)), "w"))
+    calls.clear(); monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", str(tmp_path)]); assert L.main() == 0 and not calls
+    os.remove(L.heartbeat_path(str(tmp_path)))
+    # 設定が無い・お試し用のキーが無い時は今までどおり何もしない
+    cfg["demo_on_standby"] = False; assert L.main() == 0 and not calls
+    cfg["demo_on_standby"] = True; monkeypatch.delenv("THEOPTION_API_KEY"); assert L.main() == 0 and not calls
+
+def test_v157_demo_here_flag(monkeypatch, tmp_path):
+    saved = []; monkeypatch.setattr(L, "load_config", lambda: {"role": "standby"}); monkeypatch.setattr(L, "save_config", lambda c: saved.append(c))
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--demo-here", "on", "--out", str(tmp_path)]); assert L.main() == 0 and saved[-1] == {"role": "standby", "demo_on_standby": True}
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--demo-here", "off", "--out", str(tmp_path)]); assert L.main() == 0 and saved[-1]["demo_on_standby"] is False
