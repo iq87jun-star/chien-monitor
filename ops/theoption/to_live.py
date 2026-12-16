@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.54"
+VERSION = "1.55"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -400,11 +400,26 @@ def host_name():
     try: return socket.gethostname()[:40]
     except Exception: return "?"
 def heartbeat_path(base_out): return os.path.join(base_out, "_diag", "heartbeat_primary.json")
-def write_heartbeat(base_out, what):
+def write_heartbeat(base_out, what, claim_t=None):
     try:
+        if claim_t is None: claim_t = str(load_config().get("claim_t", ""))
+        if claimed_by_other(base_out, claim_t): return   # v1.55: 別の機械が後から本番を宣言していたら、その印を消さない
         os.makedirs(os.path.dirname(heartbeat_path(base_out)), exist_ok=True)
-        json.dump({"host": host_name(), "t": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "version": VERSION, "what": what}, open(heartbeat_path(base_out), "w", encoding="utf-8"), ensure_ascii=False)
+        json.dump({"host": host_name(), "t": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "version": VERSION, "what": what, "claim_t": claim_t}, open(heartbeat_path(base_out), "w", encoding="utf-8"), ensure_ascii=False)
     except Exception: pass
+# v1.55(追補312・ユーザー決定 2026-12-16「Aです」): 本番の切り替えを 1 か所の操作にする。to_role_primary.bat(--claim)は宣言の時刻(claim_t)を
+#   to_config.json と生きている印に書く。印は記録用のリポジトリで両方の機械に届く(to_sync は宣言の新しい印を優先)。本番の機械は動くたびに印を読み、
+#   別の機械の宣言が自分の宣言より新しければ、自分で予備に下がる(to_config.json の role = standby)。戻す時はもう 1 台で to_role_primary.bat。
+def save_config(cfg):
+    p = os.path.join(HERE, "to_config.json"); tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f: json.dump(cfg, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, p)
+def claimed_by_other(base_out, my_claim_t):
+    """別の機械が自分より新しく本番を宣言していれば、その印(dict)。そうでなければ None。"""
+    try: hb = json.load(open(heartbeat_path(base_out), encoding="utf-8"))
+    except Exception: return None
+    if not isinstance(hb, dict) or not hb.get("host") or hb.get("host") == host_name(): return None
+    return hb if str(hb.get("claim_t", "")) > str(my_claim_t or "") else None
 def heartbeat_age_min(base_out):
     try:
         h = json.load(open(heartbeat_path(base_out), encoding="utf-8"))
@@ -1519,13 +1534,26 @@ def main(argv=None):
     ap.add_argument("--out", default=os.environ.get("THEOPTION_OUT") or os.path.join(HERE, "out")); a = ap.parse_args(argv)
     now = dt.datetime.now(JST); account, key = load_account(a.out); cfg = load_config()
     role = machine_role(cfg); base_out = a.out
+    if role == "primary" and not a.claim and not a.plan:   # v1.55: 別の機械が後から本番を宣言していたら、自分で予備に下がる
+        o = claimed_by_other(base_out, cfg.get("claim_t", ""))
+        if o:
+            cfg = dict(cfg, role="standby"); role = "standby"
+            try: save_config(cfg)
+            except Exception as e: print("save_config:", repr(e)[:200])
+            msg = f"本番は {o.get('host')} に切り替わった({o.get('claim_t')} に宣言)→ この機械({host_name()})は予備に下がる"
+            print(msg); os.makedirs(os.path.join(base_out, "standby"), exist_ok=True)
+            Log(os.path.join(base_out, "standby", f"live_{account}_{now:%Y%m%d}.jsonl")).write("role", {"demoted_to": "standby", "by": o.get("host"), "claim_t": o.get("claim_t")})
+            discord_notify(f"🔁 theoption: {msg}", base_out, "role_switch")
     if role == "standby":   # v1.51: 予備の機械は記録を分ける(本番と同じファイルを書き換えない)
         a.out = os.path.join(base_out, "standby"); os.makedirs(a.out, exist_ok=True)
     if a.claim:   # v1.52: 役割の切り替えの時に、生きている印を自分の名前に書き換える(to_role.ps1 から呼ぶ)
         if role != "primary": print("standby: no claim"); return 0
         o = other_primary_active(base_out)
         if o: print(f"WARNING: another machine ({o[0]}) was running as PRIMARY {o[1]:.0f} min ago. Switch it to standby (to_role_standby.bat), or both will refuse to order.")
-        write_heartbeat(base_out, "claim"); print("primary claimed by", host_name()); return 0
+        claim_t = dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")   # v1.55: 宣言の時刻を残す(もう 1 台はこれを見て予備に下がる)
+        try: save_config(dict(cfg, role="primary", claim_t=claim_t))
+        except Exception as e: print("save_config:", repr(e)[:200])
+        write_heartbeat(base_out, "claim", claim_t); print("primary claimed by", host_name(), claim_t); return 0
     if a.discord_test:   # v1.51: Discord の設定の確認
         ok = discord_notify(f"✅ theoption の通知の設定ができました({'本番' if role == 'primary' else '予備'}・{host_name()}・v{VERSION})")
         print("Discord に送れました" if ok else "Discord に送れませんでした(ウェブフックの URL を確かめてください)"); return 0 if ok else 1

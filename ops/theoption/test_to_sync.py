@@ -76,3 +76,13 @@ def test_caps_and_main_without_env(tmp_path, monkeypatch):
     assert run(a, f, "primary", tmp_path / "sa")["up"] == 5                                 # 残りは次の回に送る
     monkeypatch.delenv("CHIEN_RECORDS_REPO", raising=False); monkeypatch.delenv("CHIEN_RECORDS_TOKEN", raising=False); assert S.main() == 0
     assert S.role_of({"role": "Standby"}) == "standby" and S.role_of({}) == "primary"
+
+def test_heartbeat_newer_claim_wins(tmp_path):
+    """v1.55: 本番の宣言の新しい印が、時刻の新しい印より優先される(切り替えがもう 1 台に必ず届く)。"""
+    a, f = tmp_path / "a", Fake(); a.mkdir(); sa = tmp_path / "sa"
+    w(a, S.HB, '{"host": "pc", "t": "2026-12-17T12:30:00Z", "claim_t": ""}'); f.files[S.HB] = b'{"host": "cloud", "t": "2026-12-17T12:00:00Z", "claim_t": "2026-12-17T12:00:00Z"}'
+    assert run(a, f, "primary", sa)["down"] == 1 and '"cloud"' in r(a, S.HB)               # 古い本番は相手の宣言を受け取る(上書きしない)
+    b, sb = tmp_path / "b", tmp_path / "sb"; b.mkdir(); w(b, S.HB, '{"host": "cloud", "t": "2026-12-17T12:05:00Z", "claim_t": "2026-12-17T12:00:00Z"}')
+    f.files[S.HB] = b'{"host": "pc", "t": "2026-12-17T12:30:00Z", "claim_t": ""}'
+    assert run(b, f, "primary", sb)["up"] == 1 and b'"cloud"' in f.files[S.HB]              # 宣言した側は自分の印を送る
+    assert S.decide(S.HB, "x", "y", None, "standby", "2", "1", "2026", "") is None            # 予備は送らない

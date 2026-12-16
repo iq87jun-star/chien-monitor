@@ -768,7 +768,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.54" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.55" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -828,7 +828,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.54" and L.UJ_SIZING
+    assert L.VERSION == "1.55" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1528,3 +1528,31 @@ def test_v154_scale_and_dd_migration(tmp_path, monkeypatch):
     assert abs(st2["cum"] - (-180000 * k - 33400 * k - 16800)) < 1 and st2["half"] is False and L.dd_load(out)["ver"] == 3
     st2 = L.dd_update(out, [{"trade_action_id": 11, "status": "Closed", "start_time": "2026-12-16T15:00:05", "amount": 20000, "income": 0, "contract": "X", "expiration_time": "2026-12-16T21:00:00.000Z"}], Lg())
     assert st2["half"] is True and L.dd_mult(out) == 0.5   # 163,200 を超えたら半分
+
+
+# ---- v1.55: 本番の切り替えを 1 か所の操作に(新しい宣言が勝つ) ----
+def test_v155_claim_and_demote(monkeypatch, tmp_path):
+    saved = []; cfg = {"live_real": True, "role": "primary"}
+    monkeypatch.setattr(L, "load_config", lambda: dict(cfg)); monkeypatch.setattr(L, "save_config", lambda c: saved.append(dict(c)))
+    monkeypatch.setattr(L, "discord_notify", lambda *a, **k: True)
+    # 宣言: 時刻を設定と印に残す
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--claim", "--out", str(tmp_path)]); assert L.main() == 0
+    hb = L.heartbeat_age_min(str(tmp_path))[1]; assert hb["host"] == L.host_name() and hb["claim_t"] and saved[-1]["claim_t"] == hb["claim_t"]
+    # もう 1 台が後から宣言した印が届いた → この機械は予備に下がり、発注しない
+    later = (dt.datetime.now(L.UTC) + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    L.json.dump({"host": "cloud", "t": later, "version": "1.55", "what": "claim", "claim_t": later}, open(L.heartbeat_path(str(tmp_path)), "w"))
+    cfg["claim_t"] = hb["claim_t"]; called = []
+    monkeypatch.setattr(L, "run_entries", lambda *a, **k: called.append("e") or 0); monkeypatch.setattr(L, "legs_for_slot", lambda now, **k: [dict(L.MENU[0], _day=now.date())])
+    monkeypatch.setenv("THEOPTION_API_KEY_REAL", "k"); monkeypatch.setattr(L, "key_matches_account", lambda acc, k: True)
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", str(tmp_path)]); assert L.main() == 0
+    assert not called and saved[-1]["role"] == "standby" and L.heartbeat_age_min(str(tmp_path))[1]["host"] == "cloud"   # 相手の印は消さない
+    # 宣言の無い古い印(v1.54 までの機械)では下がらない(従来の二重の発注の防止で止まる)
+    assert L.claimed_by_other(str(tmp_path), "9999") is None and L.claimed_by_other(str(tmp_path), "") is not None
+
+def test_v155_write_heartbeat_keeps_newer_claim(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "load_config", lambda: {"claim_t": ""})
+    L.os.makedirs(L.os.path.dirname(L.heartbeat_path(str(tmp_path))), exist_ok=True)
+    L.json.dump({"host": "cloud", "t": "2026-12-17T12:00:00Z", "claim_t": "2026-12-17T12:00:00Z"}, open(L.heartbeat_path(str(tmp_path)), "w"))
+    L.write_heartbeat(str(tmp_path), "envcheck"); assert L.heartbeat_age_min(str(tmp_path))[1]["host"] == "cloud"
+    monkeypatch.setattr(L, "load_config", lambda: {"claim_t": "2026-12-17T13:00:00Z"})
+    L.write_heartbeat(str(tmp_path), "envcheck"); assert L.heartbeat_age_min(str(tmp_path))[1]["host"] == L.host_name()

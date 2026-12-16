@@ -57,14 +57,19 @@ def remote_tree(repo, token, api=api):
 def hb_time(data):
     try: return str(json.loads(data.decode("utf-8-sig")).get("t", ""))
     except Exception: return ""
+def hb_claim(data):   # v1.55: 本番の宣言の時刻(新しい宣言の印を優先して両方の機械に届ける)
+    try: return str(json.loads(data.decode("utf-8-sig")).get("claim_t", "") or "")
+    except Exception: return ""
 
-def decide(rel, L, R, S, role, lt="", rt=""):
+def decide(rel, L, R, S, role, lt="", rt="", lc="", rc=""):
     """L = 手元の sha、R = リポジトリの sha、S = 前回合わせた時の sha。戻り値は "up" / "down" / None。"""
     mine = rel.startswith("standby/") if role == "standby" else not rel.startswith("standby/")
     if L == R: return None
     if L is None: return "down"
     if R is None: return "up" if mine else None
-    if rel == HB: return "down" if rt > lt else ("up" if mine and lt > rt else None)
+    if rel == HB:
+        if rc != lc: return "down" if rc > lc else ("up" if mine else None)   # v1.55: 新しい本番の宣言が勝つ
+        return "down" if rt > lt else ("up" if mine and lt > rt else None)
     if L == S: return "down"
     return "up" if mine else "down"
 
@@ -92,10 +97,10 @@ def sync(out_dir, repo, token, role, state_path, now=None, api=api, deadline_s=D
         if rel in local:
             try: data = open(local[rel], "rb").read(); L = blob_sha(data)
             except OSError: continue
-        R = tree.get(rel, (None, 0))[0]; lt = rt = ""; rdata = None
+        R = tree.get(rel, (None, 0))[0]; lt = rt = lc = rc = ""; rdata = None
         if rel == HB and L and R and L != R:
-            rdata = get_blob(R); lt = hb_time(data); rt = hb_time(rdata or b"")
-        act = decide(rel, L, R, state.get(rel), role, lt, rt)
+            rdata = get_blob(R); lt = hb_time(data); rt = hb_time(rdata or b""); lc = hb_claim(data); rc = hb_claim(rdata or b"")
+        act = decide(rel, L, R, state.get(rel), role, lt, rt, lc, rc)
         if act is None:
             if L is not None and L == R: state[rel] = L
             continue

@@ -65,6 +65,14 @@ if (-not [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User")
 } else { Write-Host "already set" }
 $env:THEOPTION_API_KEY_REAL = [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY_REAL", "User")
 
+Step "5c. theoption DEMO API key (only if still missing; needed when this machine becomes PRIMARY)"
+# 追補312: 本番に切り替えるとお試し口座の脚(実口座の写し・候補・木曜 08:00 の記録)もこの機械が発注するので、お試し用のキーも要る。
+if (-not [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY", "User")) {
+  Write-Host "Paste the DEMO API key (same as your PC's THEOPTION_API_KEY) and press Enter (or just Enter to skip)"
+  $k = Secret "API key (demo)"; if ($k) { [Environment]::SetEnvironmentVariable("THEOPTION_API_KEY", $k, "User"); Write-Host "Demo key: saved" -ForegroundColor Green }
+} else { Write-Host "already set" }
+$env:THEOPTION_API_KEY = [Environment]::GetEnvironmentVariable("THEOPTION_API_KEY", "User")
+
 Step "6. Discord webhook (hidden input)"
 if (-not [Environment]::GetEnvironmentVariable("THEOPTION_DISCORD_WEBHOOK", "User")) {
   Write-Host "Paste the Discord webhook URL and press Enter (or just Enter to skip; set later with to_setdiscord.bat)"
@@ -78,6 +86,20 @@ Step "7. Records sync (private GitHub repository)"
 # 追補288: このサーバーでは Google にログインできないので、記録は記録専用の非公開 GitHub リポジトリと合わせる(to_sync.py)。本番の PC の記録を受け取り、予備の記録(standby)を送る。
 $cfg.out = "C:\chien\out"; New-Item -ItemType Directory -Force -Path $cfg.out | Out-Null
 $cfg | ConvertTo-Json | Set-Content $cfgPath -Encoding UTF8
+# v1.54b: PC からつながずに(スマホだけで)進める場合は、ここで鍵を直接入れられる(隠し入力)。非公開のリポジトリであることを確かめてから保存する
+if (-not [Environment]::GetEnvironmentVariable("CHIEN_RECORDS_TOKEN", "User")) {
+  Write-Host "Paste the GitHub records key (starts with github_pat_) and press Enter (or just Enter to skip)"
+  $t = Secret "Records key"
+  if ($t) {
+    $rr = "iq87jun-star/chien-records"
+    try {
+      $r = Invoke-RestMethod ("https://api.github.com/repos/" + $rr) -Headers @{ Authorization = "Bearer $t"; "User-Agent" = "chien-setup"; Accept = "application/vnd.github+json" } -TimeoutSec 30
+      if ($r.private) { [Environment]::SetEnvironmentVariable("CHIEN_RECORDS_REPO", $rr, "User"); [Environment]::SetEnvironmentVariable("CHIEN_RECORDS_TOKEN", $t, "User"); Write-Host "Records key: saved ($rr, private)" -ForegroundColor Green }
+      else { Write-Host "The repository is PUBLIC - not saved. Make it private first." -ForegroundColor Red }
+    } catch { Write-Host "Could not read $rr with this key - not saved: $($_.Exception.Message)" -ForegroundColor Red }
+  }
+  $t = $null
+}
 $env:CHIEN_RECORDS_REPO = [Environment]::GetEnvironmentVariable("CHIEN_RECORDS_REPO", "User"); $env:CHIEN_RECORDS_TOKEN = [Environment]::GetEnvironmentVariable("CHIEN_RECORDS_TOKEN", "User")
 if ($env:CHIEN_RECORDS_REPO -and $env:CHIEN_RECORDS_TOKEN) {
   $env:THEOPTION_OUT = $cfg.out; Write-Host "first sync (may take a few minutes)..."
