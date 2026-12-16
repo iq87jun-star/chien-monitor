@@ -1092,3 +1092,10 @@ MC(docs/349 §6c): 1-Step 81 / 19%・+2σ 2027-05-19、宝くじ 48 / 52%・2027
 - research/config/portfolio_current.json の 3 口座に `_stopped_note` を足した(帳簿の計算では実際には建てない点に注意)。
 - 確認: 次の毎時の記録(status.json)で 3 口座の `attached_eas` が空になり、`apply.actions` に remove が出ること。
 - 訂正(同日): 最初のコミット 772beaa で、台帳の追記先を誤って空のファイル `docs/241_vps_ops_and_first_week_plan.md` を作ってしまった。次のコミットでそのファイルを消し、この節を正しい台帳に書いた。
+
+### 1ck.【2026-12-16 ユーザー「切替」】1-Step の残った金の買いを決済専用 EA で自動決済する
+- 経緯: §1cj で 1-Step の EA9 を外した後、金の買い 0.09 ロット(Hold XAUUSD・Magic 944703・3,629.1 で建て)が残った。ユーザー「自動で行えますか」→ 決済専用 EA の案 →「切替」。
+- 追加: `mql5/【FTMO100k_1Step_口座531466484】決済専用_金の買い_v1.00.mq5`。口座番号が 531466484 のときだけ動き、銘柄 XAUUSD かつ Magic 944703 の建玉を決済する(15 秒ごとに再試行・すべり許容 500 ポイント)。対象が無くなったら完了の行を出して何もしない。新しい建ては一切しない。記録の印は `[INIT CloseOnly v1.00]`・`[HOLD CLOSE]`(記録プログラムが拾う印)。
+- マニフェスト: 531466484 の `ensure` にこの EA(XAUUSD・H1)を入れた。通常は「コンパイル確認の項目 → 切替」の 2 段だが、今回は付ける前の EA が無く、コンパイルに失敗しても装着されない(skip ensure)だけなので 1 段で入れた。
+- 時間帯: push は 12/16 09:4x JST(水曜 00:4x UTC)。禁止時間帯の外。
+- 確認: 次の毎時の回の status.json で `apply.actions` に attach、その後の記録で 1-Step の open_positions が 0 になり、positions.csv に決済が出ること。確かめたら `ensure` を空に戻し、この EA を `remove` に足す。
