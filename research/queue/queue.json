@@ -5706,18 +5706,20 @@
   {
    "id": "Q326",
    "slug": "instant_monthly_by_leg",
-   "status": "queued",
+   "status": "done",
    "cells": 0,
    "order": 160,
    "registered": "2026-12-16",
    "title": "Instant(本口座)の試算を足ごとに月次で並べる(診断・セル 0)",
    "program": "ユーザー「過去の試算も月次で並べてください」= 登録して実行(2026-12-16)",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "docs": [
-    "docs/244_morning_research_queue.md"
+    "docs/244_morning_research_queue.md",
+    "docs/567_q326_instant_monthly_by_leg.md"
    ],
-   "note": "模型 = Q234/Q246b の本口座(V1・E1・上限 2.4%)満額。足ごと = 円クロス / 指数 / 合計。照合 = 週の平均 0.091%。判定なし。"
+   "note": "模型 = Q234/Q246b の本口座(V1・E1・上限 2.4%)満額。足ごと = 円クロス / 指数 / 合計。照合 = 週の平均 0.091%。判定なし。",
+   "result": "照合 0.091% 再現。2021-08 以降の月の平均 +0.435%(円クロス +0.444・指数 +0.034)・勝ち月 65%・最悪月 −1.66%。実口座の月の平均 +0.23% は試算より低い。判定なし。"
   }
  ],
  "runs": [
