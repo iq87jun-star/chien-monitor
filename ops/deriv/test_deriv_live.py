@@ -1,0 +1,59 @@
+import asyncio, datetime as dt, json, os
+import deriv_live as D
+
+def test_schedule():
+    J = D.JST
+    thu = dt.date(2026, 12, 17); ids = [(l["id"], l["t"].strftime("%H:%M")) for l in D.legs_on(thu)]
+    assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("UJ05", "05:00"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
+    assert [l["id"] for l in D.legs_on(dt.date(2026, 12, 14))] == [] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 19))] == []   # 月曜・土曜は無し
+    assert D.roll_time(dt.date(2026, 7, 16)).strftime("%H:%M") == "06:05" and D.roll_time(dt.date(2026, 12, 16)) is None           # 夏は 06:05
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 17, 1, 58, tzinfo=J))] == ["UJ02", "AJ02"] and D.due(dt.datetime(2026, 12, 17, 3, 0, tzinfo=J)) == []
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 17, 7, 3, tzinfo=J))] == ["ROLL"]
+
+def test_demo_only():
+    accs = [{"account_id": "R1", "account_type": "real", "status": "active"}, {"account_id": "D1", "account_type": "demo", "status": "active"}]
+    assert D.pick_demo(accs)["account_id"] == "D1" and D.pick_demo(accs[:1]) is None
+    calls = []
+    def rest(m, p, pat, app, body=None, timeout=20):
+        calls.append((m, p))
+        return (200, {"data": accs}) if m == "GET" else (200, {"data": {"url": "wss://x/trading/v1/options/ws/real?otp=1"}})
+    url, acc, err = D.ws_url("t", "1", rest); assert url is None and err and calls[1][1].endswith("/D1/otp")          # 本口座の接続先は使わない
+    url, acc, err = D.ws_url("t", "1", lambda m, p, pat, app, body=None, timeout=20: (200, {"data": accs[:1]})); assert url is None and "デモ口座" in err
+
+class WS:
+    def __init__(self, spot, ref, ratio=1.819, buy_ok=True): self.spot, self.ref, self.ratio, self.buy_ok, self.sent, self.q = spot, ref, ratio, buy_ok, [], []
+    async def send(self, s):
+        b = json.loads(s); self.sent.append(b)
+        if "ticks_history" in b: self.q.append({"candles": [{"epoch": b["start"] + 60, "open": self.ref, "close": self.ref}]})
+        elif "proposal" in b: self.q.append({"proposal": {"id": "p1", "ask_price": b["amount"], "payout": round(b["amount"] * self.ratio, 2), "spot": self.spot}})
+        elif "buy" in b: self.q.append({"buy": {"contract_id": 77, "payout": 90.95}} if self.buy_ok else {"error": {"message": "no"}})
+        elif "proposal_open_contract" in b: self.q.append({"proposal_open_contract": {"status": "won", "profit": "40.95"}})
+        elif "balance" in b: self.q.append({"balance": {"balance": 10040.95}})
+    async def recv(self): return json.dumps(self.q.pop(0))
+
+def _leg(i=0): l = D.NIGHT[i]; return dict(l, t=dt.datetime(2026, 12, 17, *l["hm"], tzinfo=D.JST))
+def _run(ws, leg, out):
+    async def nosleep(s): pass
+    return asyncio.run(D.buy_leg(ws, leg, str(out), D.Log(str(out)), now_fn=lambda: leg["t"].astimezone(D.UTC), sleep=nosleep))
+
+def test_buy_and_skips(tmp_path):
+    r = _run(WS(161.80, 161.95), _leg(), tmp_path); assert r["status"] == "open" and r["contract_id"] == 77 and r["ratio"] == 1.819      # 下げた日 → 買う
+    r = _run(WS(161.80, 161.95), _leg(), tmp_path); assert r["status"] == "見送り" and "lock" in r["note"]                               # 同じ日に 2 回買わない
+    r = _run(WS(162.00, 161.95), _leg(2), tmp_path); assert r["status"] == "見送り" and "下げていない" in r["note"]                      # 上げた日は見送り
+    r = _run(WS(161.80, 161.95, ratio=1.70), _leg(1), tmp_path); assert r["status"] == "見送り" and "倍率" in r["note"]                  # 倍率が低い
+    r = _run(WS(161.80, 161.95, buy_ok=False), _leg(1), tmp_path); assert r["status"] == "拒否"
+    roll = dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=dt.datetime(2026, 12, 17, 7, 5, tzinfo=D.JST)); ws = WS(161.80, 0)
+    r = _run(ws, roll, tmp_path); assert r["status"] == "open" and not any("ticks_history" in b for b in ws.sent) and ws.sent[0]["contract_type"] == "PUT"
+
+def test_settle_and_rows(tmp_path):
+    out = str(tmp_path); D.write_rows(out, [{"date": "2026-12-17", "leg": "UJ02", "status": "open", "contract_id": "77"}, {"date": "2026-12-17", "leg": "UJ05", "status": "見送り"}])
+    class CM:
+        def __init__(self, *a, **k): self.ws = WS(1, 1)
+        async def __aenter__(self): return self.ws
+        async def __aexit__(self, *a): return False
+    assert asyncio.run(D.run_settle("wss://x", out, D.Log(out), connect=CM)) == 0
+    rows = D.read_rows(out); assert rows[0]["status"] == "won" and rows[0]["profit"] == "40.95" and rows[1]["status"] == "見送り"
+
+def test_main_without_keys(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("DERIV_PAT", raising=False); monkeypatch.delenv("DERIV_APP_ID", raising=False)
+    assert D.main(["--run", "--out", str(tmp_path)]) == 2 and D.main(["--plan"]) == 0

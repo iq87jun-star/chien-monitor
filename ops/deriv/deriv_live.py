@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Deriv のデモ口座で、theoption の深夜の脚と木曜ロールを自動で買う(v0.1、追補313。ユーザー決定 2026-12-16「15万で行こうと思います」「進めて」= まずデモで試す)。
+- デモ口座だけ。口座の一覧から account_type が "demo" のものだけを使う(本口座への切り替えは版を上げて行う。設定では変えられない)。
+- 脚(JST): USDJPY 02:00 上(4 時間)・AUDJPY 02:00 上(4 時間)・USDJPY 05:00 上(1 時間)= 火〜金、直前 4 時間に下げた日だけ。
+           木曜ロール = NY 水曜 17:00 の 5 分後に USDJPY 下(1 時間)。金利差が 2pp 以上の間だけ(ROLL_ON)。
+- 倍率が MIN_RATIO 未満なら見送る。1 脚 1 日 1 回(lock)。記録は <out>/deriv/deriv_trades.csv と deriv_<日付>.jsonl。
+- 鍵: ユーザー環境変数 DERIV_PAT(個人アクセストークン、scope = trade)と DERIV_APP_ID。チャットやリポジトリには置かない。
+使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
+"""
+import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
+from zoneinfo import ZoneInfo
+VERSION = "0.1"; REST = "https://api.derivws.com"; JST = ZoneInfo("Asia/Tokyo"); NY = ZoneInfo("America/New_York"); UTC = dt.timezone.utc
+STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = True; ROLL_DELAY_MIN = 5
+NIGHT = [dict(id="UJ02", sym="frxUSDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"), dict(id="AJ02", sym="frxAUDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"),
+         dict(id="UJ05", sym="frxUSDJPY", ct="CALL", hm=(5, 0), dur=60, cond="down4h")]
+COLS = ["date", "leg", "symbol", "contract_type", "duration_min", "t_buy_utc", "stake", "payout", "ratio", "spot", "ref_spot", "contract_id", "status", "profit", "note"]
+
+def roll_time(day_jst):
+    """その JST の日に来る「NY 水曜 17:00 + ROLL_DELAY_MIN 分」(JST)。無ければ None。"""
+    for back in (0, 1):
+        nyd = day_jst - dt.timedelta(days=back)
+        if nyd.weekday() != 2: continue
+        t = dt.datetime(nyd.year, nyd.month, nyd.day, 17, ROLL_DELAY_MIN, tzinfo=NY).astimezone(JST)
+        if t.date() == day_jst: return t
+    return None
+
+def legs_on(day):
+    out = []
+    if day.weekday() in (1, 2, 3, 4):
+        for l in NIGHT: out.append(dict(l, t=dt.datetime(day.year, day.month, day.day, *l["hm"], tzinfo=JST)))
+    rt = roll_time(day)
+    if ROLL_ON and rt: out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
+    return sorted(out, key=lambda l: l["t"])
+
+def due(now):
+    return [l for d in (now.date(), now.date() + dt.timedelta(days=1)) for l in legs_on(d) if -WINDOW_AFTER_S <= (l["t"] - now).total_seconds() <= WINDOW_BEFORE_S]
+
+def rest(method, path, pat, app_id, body=None, timeout=20):
+    req = urllib.request.Request(REST + path, method=method, data=(json.dumps(body).encode() if body is not None else None),
+                                 headers={"Authorization": "Bearer " + pat, "Deriv-App-ID": str(app_id), "Content-Type": "application/json", "User-Agent": "chien-deriv/" + VERSION})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r: return r.status, json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try: return e.code, json.loads(e.read().decode() or "{}")
+        except Exception: return e.code, {}
+    except Exception as e: return None, {"error": repr(e)[:160]}
+
+def pick_demo(accounts):
+    """デモ口座だけを選ぶ。本口座は選ばない。"""
+    for a in accounts or []:
+        if str(a.get("account_type", "")).lower() == "demo" and str(a.get("status", "active")).lower() in ("active", "enabled", ""): return a
+    return None
+
+def ws_url(pat, app_id, rest=rest):
+    st, j = rest("GET", "/trading/v1/options/accounts", pat, app_id)
+    acc = pick_demo((j or {}).get("data") if isinstance(j, dict) else None)
+    if not acc: return None, None, f"デモ口座が見つからない(HTTP {st})"
+    st, j = rest("POST", f"/trading/v1/options/accounts/{acc['account_id']}/otp", pat, app_id, {})
+    url = ((j or {}).get("data") or {}).get("url") if isinstance(j, dict) else None
+    if not url or "/ws/demo" not in url: return None, acc, f"デモ用の接続先が取れない(HTTP {st})"   # 本口座の接続先なら使わない
+    return url, acc, None
+
+class Log:
+    def __init__(self, out): self.out = out; os.makedirs(out, exist_ok=True)
+    def write(self, kind, frame):
+        with open(os.path.join(self.out, f"deriv_{dt.datetime.now(JST):%Y%m%d}.jsonl"), "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t_utc": dt.datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "kind": kind, "frame": frame}, ensure_ascii=False) + "\n")
+        print(kind, json.dumps(frame, ensure_ascii=False)[:300])
+
+def read_rows(out):
+    p = os.path.join(out, "deriv_trades.csv")
+    return list(csv.DictReader(open(p, encoding="utf-8-sig"))) if os.path.exists(p) else []
+def write_rows(out, rows):
+    p = os.path.join(out, "deriv_trades.csv"); tmp = p + ".tmp"
+    with open(tmp, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=COLS); w.writeheader(); [w.writerow({k: r.get(k, "") for k in COLS}) for r in rows]
+    os.replace(tmp, p)
+def lock(out, day, leg):
+    d = os.path.join(out, "locks"); os.makedirs(d, exist_ok=True)
+    try: os.close(os.open(os.path.join(d, f"{day}_{leg}.lock"), os.O_CREAT | os.O_EXCL | os.O_WRONLY)); return True
+    except FileExistsError: return False
+
+async def call(ws, body, timeout=20):
+    await ws.send(json.dumps(body)); return json.loads(await asyncio.wait_for(ws.recv(), timeout))
+async def candle_open(ws, sym, t):
+    e = int(t.timestamp()); e -= e % 60
+    h = await call(ws, {"ticks_history": sym, "start": e - 60, "end": e + 120, "style": "candles", "granularity": 60}); c = h.get("candles") or []
+    for x in c:
+        if x["epoch"] == e: return float(x["open"])
+    return float(c[-1]["close"]) if c else None
+
+async def buy_leg(ws, leg, out, log, now_fn=lambda: dt.datetime.now(UTC), sleep=asyncio.sleep):
+    day = str(leg["t"].date()); row = {"date": day, "leg": leg["id"], "symbol": leg["sym"], "contract_type": leg["ct"], "duration_min": leg["dur"], "stake": STAKE}
+    wait = (leg["t"].astimezone(UTC) - now_fn()).total_seconds()
+    if wait > 0: await sleep(wait + 1.0)
+    if leg.get("cond") == "down4h":
+        ref = await candle_open(ws, leg["sym"], leg["t"].astimezone(UTC) - dt.timedelta(hours=4)); row["ref_spot"] = ref
+    par = {"amount": STAKE, "basis": "stake", "contract_type": leg["ct"], "currency": "USD", "underlying_symbol": leg["sym"], "duration": leg["dur"], "duration_unit": "m"}
+    p = await call(ws, dict(par, proposal=1)); pr = p.get("proposal")
+    if not pr: row.update(status="見送り", note="提示なし: " + json.dumps(p.get("error") or {}, ensure_ascii=False)[:120]); log.write("skip", row); return row
+    ask = float(pr.get("ask_price") or STAKE); pay = float(pr.get("payout") or 0); ratio = round(pay / ask, 4) if ask else 0; row.update(payout=pay, ratio=ratio, spot=pr.get("spot"))
+    if leg.get("cond") == "down4h" and not (row.get("ref_spot") and pr.get("spot") and float(pr["spot"]) < float(row["ref_spot"])):
+        row.update(status="見送り", note="直前 4 時間に下げていない(または取得失敗)"); log.write("skip", row); return row
+    if ratio < MIN_RATIO or pay > MAX_PAYOUT + 0.01: row.update(status="見送り", note=f"倍率 {ratio}(下限 {MIN_RATIO})/ 払い戻し {pay}"); log.write("skip", row); return row
+    if not lock(out, day, leg["id"]): row.update(status="見送り", note="今日は発注済み(lock)"); log.write("skip", row); return row
+    b = await call(ws, {"buy": str(pr["id"]), "price": ask}); bb = b.get("buy")
+    if not bb: row.update(status="拒否", note=json.dumps(b.get("error") or {}, ensure_ascii=False)[:160]); log.write("reject", row); return row
+    row.update(t_buy_utc=now_fn().strftime("%Y-%m-%d %H:%M:%S"), contract_id=bb.get("contract_id"), payout=bb.get("payout", pay), status="open", note=""); log.write("buy", row); return row
+
+async def run_entries(url, legs, out, log, connect=None):
+    import websockets
+    ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None); rows = read_rows(out)
+    async with (connect or websockets.connect)(url, ssl=ctx, open_timeout=20) as ws:
+        for leg in legs:
+            try: rows.append(await buy_leg(ws, leg, out, log))
+            except Exception as e: log.write("error", {"leg": leg["id"], "error": repr(e)[:200]})
+    write_rows(out, rows); return 0
+
+async def run_settle(url, out, log, connect=None):
+    import websockets
+    ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None); rows = read_rows(out); n = 0
+    async with (connect or websockets.connect)(url, ssl=ctx, open_timeout=20) as ws:
+        for r in rows:
+            if r.get("status") != "open" or not r.get("contract_id"): continue
+            j = await call(ws, {"proposal_open_contract": 1, "contract_id": int(r["contract_id"])}); c = j.get("proposal_open_contract") or {}
+            if c.get("status") in ("won", "lost", "sold", "cancelled"): r["status"] = c["status"]; r["profit"] = c.get("profit", ""); n += 1
+        bal = (await call(ws, {"balance": 1})).get("balance") or {}
+    write_rows(out, rows); done = [r for r in rows if r.get("status") in ("won", "lost")]
+    log.write("settle", {"new": n, "won": sum(r["status"] == "won" for r in done), "lost": sum(r["status"] == "lost" for r in done), "demo_balance": bal.get("balance")}); return 0
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(); [ap.add_argument(f, action="store_true") for f in ("--check", "--plan", "--run", "--settle")]
+    ap.add_argument("--out", default=os.path.join(os.environ.get("THEOPTION_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"), "deriv")); a = ap.parse_args(argv)
+    now = dt.datetime.now(JST)
+    if a.plan:
+        for d in (now.date(), now.date() + dt.timedelta(days=1)):
+            for l in legs_on(d): print(f"{l['t']:%m/%d %H:%M} {l['id']} {l['sym']} {l['ct']} {l['dur']}分 条件={l.get('cond') or 'なし'} 賭け金 {STAKE} USD(デモ)")
+        return 0
+    pat = os.environ.get("DERIV_PAT", "").strip(); app = os.environ.get("DERIV_APP_ID", "").strip(); log = Log(a.out)
+    if not pat or not app: log.write("error", "DERIV_PAT / DERIV_APP_ID が無い"); return 2
+    legs = due(now) if a.run else []
+    if a.run and not legs: log.write("idle", "この時刻の脚は無い"); return 0
+    url, acc, err = ws_url(pat, app)
+    if err: log.write("error", err); return 3
+    if a.check: log.write("check", {"account_type": acc.get("account_type"), "currency": acc.get("currency"), "demo_balance": acc.get("balance"), "ws": "demo"}); return 0
+    if a.settle: return asyncio.run(run_settle(url, a.out, log))
+    if a.run: return asyncio.run(run_entries(url, legs, a.out, log))
+    ap.print_help(); return 0
+if __name__ == "__main__": sys.exit(main())
