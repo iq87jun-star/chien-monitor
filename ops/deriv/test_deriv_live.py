@@ -1,8 +1,8 @@
 import asyncio, datetime as dt, json, os
 import deriv_live as D
 
-def test_schedule():
-    J = D.JST
+def test_schedule(monkeypatch):
+    J = D.JST; assert D.ROLL_ON is False; monkeypatch.setattr(D, "ROLL_ON", True)   # v0.4: 既定は止める。以下は仕組みの確認
     thu = dt.date(2026, 12, 10); ids = [(l["id"], l["t"].strftime("%H:%M")) for l in D.legs_on(thu)]
     assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("UJ05", "05:00"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
     assert [l["id"] for l in D.legs_on(dt.date(2026, 12, 14))] == [] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 19))] == []   # 月曜・土曜は無し

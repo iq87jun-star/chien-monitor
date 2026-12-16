@@ -8,8 +8,9 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.3"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
-STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = True; ROLL_DELAY_MIN = 5
+VERSION = "0.4"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
+ROLL_DELAY_MIN = 5
 NIGHT = [dict(id="UJ02", sym="frxUSDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"), dict(id="AJ02", sym="frxAUDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"),
          dict(id="UJ05", sym="frxUSDJPY", ct="CALL", hm=(5, 0), dur=60, cond="down4h")]
 COLS = ["date", "leg", "symbol", "contract_type", "duration_min", "t_buy_utc", "stake", "payout", "ratio", "spot", "ref_spot", "contract_id", "status", "profit", "note"]
