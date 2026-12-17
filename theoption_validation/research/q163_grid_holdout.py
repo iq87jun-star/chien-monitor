@@ -25,7 +25,7 @@ def at(p,t,back=False):
 def z(w): n=len(w); return (sum(w)/n-0.5)/math.sqrt(0.25/n) if n else 0
 def pc(w): return 100*sum(w)/len(w) if w else float("nan")
 D0,D1,D2,LAST=dt.date(2012,1,2),dt.date(2020,1,1),dt.date(2026,12,5),dt.date(2023,12,5)
-res={}   # (form,pair,wd_jst,hour_jst,dir) -> [(date,win)]
+res={}; SP={}   # (form,pair,wd_jst,hour_jst,dir) -> [(date,中値の勝ち,買値/売値の勝ち,幅)]
 for p in P:
     dg=3 if "JPY" in p else 5; d=D0
     while d<D2:
@@ -40,10 +40,16 @@ for p in P:
                 if form=="B" and (t.weekday()==4 and h>=20): continue
                 b=at(p,te,back or (form=="B" and te.hour==21))
                 if not b: continue
-                res.setdefault((form,p,j.weekday(),j.hour,"HIGH"),[]).append((d,round(b[0],dg)>round(a[0],dg)))
-                res.setdefault((form,p,j.weekday(),j.hour,"LOW"),[]).append((d,round(b[1],dg)<round(a[1],dg)))
+                # 追補322: 買値どうし・売値どうしは、建てる時刻の幅が広いと HIGH も LOW も勝ちに見える(07:00 JST の 1H が両方向で 60〜78%)。
+                #   判定は中値どうしに直し、建てる時刻か判定の時刻の幅がその通貨の中央値の 3 倍を超える回は数えない。買値・売値の版は参考に残す。
+                sa,sb=a[1]-a[0],b[1]-b[0]; SP.setdefault(p,[]).append(sa)
+                ma,mb=(a[0]+a[1])/2,(b[0]+b[1])/2
+                for dr,wm,wq in (("HIGH",round(mb,dg)>round(ma,dg),round(b[0],dg)>round(a[0],dg)),("LOW",round(mb,dg)<round(ma,dg),round(b[1],dg)<round(a[1],dg))):
+                    res.setdefault((form,p,j.weekday(),j.hour,dr),[]).append((d,wm,wq,sa if form=="A" else max(sa,sb)))   # 形 A の判定(21:00 UTC)は夏に幅が開くので、建てる時刻の幅だけで除く(中値は幅の影響が小さい)
         d+=dt.timedelta(days=1)
 TH={"A":(57,55,53),"B":(58,56,54)}; cand=[]; nfound=collections.Counter(); ncell=collections.Counter()
+import statistics
+MED={p:statistics.median(v) for p,v in SP.items()}; RAW=res; res={k:[(d,wm) for d,wm,wq,sp in g if sp<=3*MED[k[1]]] for k,g in RAW.items()}
 for k,g in res.items():
     form=k[0]; w1=[x for d,x in g if d<D1]; w2=[x for d,x in g if d>=D1]; w3=[x for d,x in g if d>=LAST]
     if len(w1)<200 or len(w2)<200: continue
@@ -63,4 +69,6 @@ def nb(k):
         out.append("%.0f"%pc([x for _,x in g]) if g else "-")
     return "/".join(out)
 for ok,k,p1,n1,z1,p2,n2,z2,p3 in sorted(cand,key=lambda c:(not c[0],-c[5])):
+    opp=res.get((k[0],k[1],k[2],k[3],"LOW" if k[4]=="HIGH" else "HIGH"),[]); kept=len(res[k])/max(1,len(RAW[k]))
+    print("逆向き(全期間) %.0f%% 数えた割合 %.0f%% |"%(pc([x for _,x in opp]),100*kept),end=" ")
     print("候補" if ok else "落ち",k[0],k[1],"月火水木金土日"[k[2]],"%02d:00"%k[3],k[4],"| 見つける %.1f%%(n%d,z%.1f) | 答え合わせ %.1f%%(n%d,z%.1f) | 直近3年 %.1f%% | 隣の時刻(全期間) %s"%(p1,n1,z1,p2,n2,z2,p3,nb(k)))
