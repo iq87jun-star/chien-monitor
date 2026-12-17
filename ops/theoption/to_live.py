@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.57"
+VERSION = "1.58"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -1073,6 +1073,10 @@ DEMO_LEGS += [dict(_dl(f"{p}_R8D", p, "LOW", "08:00", "08:15", False, [3], "15M"
 #   プロップ側で値幅が小さく却下された形(東京の時間を過ぎてから上がる)。15 年の買値で 57.6%。この時刻に 23H が買えるか・倍率が 1.95 かを記録で確かめる。
 #   USDJPY・GBPJPY は不合格だったが対照として同じ形で記録する。実口座の発注は変えない。起動は既存の月曜 15:58 のタスク。
 DEMO_LEGS += [_dl(f"{p}_M16D", p, "HIGH", "16:00", "06:00", True, [0], "23H", skip_jp_holiday=True) for p in ("EURJPY", "USDJPY", "GBPJPY")]   # 日本の祝日の月曜は見送り(追補315 Q160: 48.5% 対 59.0%)
+# v1.58(追補322 Q163・ユーザー決定 2026-12-17「進めて」): 月曜 10:00 → 11:00 の AUDUSD HIGH(1H・お試し口座だけ・1,000 円)。
+#   総当たりを 2012〜2019 で見つけ 2020〜2026 で答え合わせして両方を通った 1 本(58.5% → 58.8%)。10:00 だけの山で仕組みの説明は無いので、
+#   その時刻に 1H の商品があるか・倍率・約定を記録で確かめるだけ。実口座の発注は変えない。起動は既存の月曜 09:58 のタスク。
+DEMO_LEGS += [_dl("AUDUSD_M10D", "AUDUSD", "HIGH", "10:00", "11:00", False, [0], "1H", skip_jp_holiday=False)]
 SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
 def demo_legs_for_slot(now_jst, window_min=5):
     out = []

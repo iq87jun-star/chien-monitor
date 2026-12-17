@@ -4,7 +4,7 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path; Set-Location $here
 $raw = "https://raw.githubusercontent.com/iq87jun-star/chien-monitor/ccr-dbb29a98-7cflzp/ops/deriv"
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; $env:PYTHONUTF8 = "1"
 if ($Mode -ne "run") {   # do not rewrite the program right before an order
-  foreach ($f in @('deriv_live.py','deriv_run.ps1')) {
+  foreach ($f in @('deriv_live.py','deriv_run.ps1','deriv_setup.ps1')) {
     try { Invoke-WebRequest ("$raw/$f" + "?t=" + (Get-Date).Ticks) -OutFile (Join-Path $here ($f + ".new")) -UseBasicParsing -TimeoutSec 8; Move-Item -Force (Join-Path $here ($f + ".new")) (Join-Path $here $f) } catch { break }
   }
 }
