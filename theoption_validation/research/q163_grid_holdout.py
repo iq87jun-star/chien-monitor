@@ -11,6 +11,7 @@ else:
         for fn in glob.glob(f"{F1}/{p}_*.csv.gz")+glob.glob(f"{F0}/{p}_*.csv.gz"):
             try:
                 for r in csv.reader(gzip.open(fn,"rt")):
+                    if not r or not r[0][:2].isdigit(): continue   # 見出し行
                     m=r[0][14:16]
                     if m<="02" or m>="58":
                         k=r[0][6:10]+r[0][0:2]+r[0][3:5]+r[0][11:13]+m
