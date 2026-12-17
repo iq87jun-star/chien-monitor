@@ -4,11 +4,11 @@ import deriv_live as D
 def test_schedule(monkeypatch):
     J = D.JST; assert D.ROLL_ON is False; monkeypatch.setattr(D, "ROLL_ON", True)   # v0.4: 既定は止める。以下は仕組みの確認
     thu = dt.date(2026, 12, 10); ids = [(l["id"], l["t"].strftime("%H:%M")) for l in D.legs_on(thu)]
-    assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("UJ05", "05:00"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
+    assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("EJ02", "02:00"), ("UJ04", "04:00"), ("EJ04", "04:00"), ("GJ04", "04:00"), ("UJ05", "05:00"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
     assert [l["id"] for l in D.legs_on(dt.date(2026, 12, 14))] == [] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 19))] == []   # 月曜・土曜は無し
     assert "ROLL" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 17))] and D.boj_week(dt.date(2026, 12, 14)) and not D.boj_week(dt.date(2026, 12, 21))   # v0.3: 日銀の週は見送り
     assert D.roll_time(dt.date(2026, 7, 16)).strftime("%H:%M") == "06:05" and D.roll_time(dt.date(2026, 12, 16)) is None           # 夏は 06:05
-    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 10, 1, 58, tzinfo=J))] == ["UJ02", "AJ02"] and D.due(dt.datetime(2026, 12, 10, 3, 0, tzinfo=J)) == []
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 10, 1, 58, tzinfo=J))] == ["UJ02", "AJ02", "EJ02"] and D.due(dt.datetime(2026, 12, 10, 3, 0, tzinfo=J)) == [] and [l["id"] for l in D.due(dt.datetime(2026, 12, 10, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 10, 7, 3, tzinfo=J))] == ["ROLL"]
 
 def test_demo_only():

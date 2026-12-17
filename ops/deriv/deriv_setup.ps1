@@ -12,7 +12,7 @@ Get-Content (Join-Path $here "run_deriv.log") -Tail 1
 Write-Host "== 3. Register tasks (hidden input: this Windows login password)" -ForegroundColor Cyan
 $pw = Secret "Windows password"
 $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
-$jobs = @(,@("chien_deriv_0158","run","01:58")); $jobs += ,@("chien_deriv_0458","run","04:58"); $jobs += ,@("chien_deriv_0603","run","06:03"); $jobs += ,@("chien_deriv_0703","run","07:03")
+$jobs = @(,@("chien_deriv_0158","run","01:58")); $jobs += ,@("chien_deriv_0358","run","03:58"); $jobs += ,@("chien_deriv_0458","run","04:58"); $jobs += ,@("chien_deriv_0603","run","06:03"); $jobs += ,@("chien_deriv_0703","run","07:03")
 $jobs += ,@("chien_deriv_settle_0615","settle","06:15"); $jobs += ,@("chien_deriv_settle_0820","settle","08:20")
 $ok = 0
 foreach ($j in $jobs) {
