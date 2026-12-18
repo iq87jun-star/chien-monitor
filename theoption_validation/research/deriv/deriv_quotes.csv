@@ -199,3 +199,15 @@ t_utc,spec,symbol,contract_type,expiry_utc,minutes_to_expiry,stake,payout,ratio,
 2026-12-18 00:55:44,nakane,frxEURJPY,PUT,2026-12-18 01:10,15,10.0,18.18,1.818,173.112,100.00,0.50,,25,173.32
 2026-12-18 00:55:45,nakane,frxGBPJPY,CALL,2026-12-18 01:10,15,10.0,17.58,1.758,206.422,100.00,0.50,,25,206.603
 2026-12-18 00:55:45,nakane,frxGBPJPY,PUT,2026-12-18 01:10,15,10.0,18.18,1.818,206.423,100.00,0.50,,25,206.603
+2026-12-18 15:03:56,uj00,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,161.431
+2026-12-18 15:03:56,uj00,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,161.431
+2026-12-18 15:03:57,uj00_fix,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.431
+2026-12-18 15:03:57,uj00_fix,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.431
+2026-12-18 15:03:57,fix_pre_w,frxEURUSD,CALL,2026-12-18 16:03,60,10.0,17.86,1.786,1.06757,100.00,0.50,,,
+2026-12-18 15:03:58,fix_pre_w,frxEURUSD,PUT,2026-12-18 16:03,60,10.0,17.85,1.785,1.06757,100.00,0.50,,,
+2026-12-18 15:03:58,fix_pre_w,frxGBPUSD,CALL,2026-12-18 16:03,60,10.0,18.19,1.819,1.27724,100.00,0.50,,,
+2026-12-18 15:03:59,fix_pre_w,frxGBPUSD,PUT,2026-12-18 16:03,60,10.0,18.18,1.818,1.27724,100.00,0.50,,,
+2026-12-18 15:03:59,fix_pre_w,frxAUDUSD,CALL,2026-12-18 16:03,60,10.0,18.19,1.819,0.64561,100.00,0.50,,,
+2026-12-18 15:03:59,fix_pre_w,frxAUDUSD,PUT,2026-12-18 16:03,60,10.0,18.17,1.817,0.64561,100.00,0.50,,,
+2026-12-18 15:04:00,fix_pre_w,frxUSDCHF,CALL,2026-12-18 16:03,60,10.0,18.19,1.819,0.86964,100.00,0.50,,,
+2026-12-18 15:04:01,fix_pre_w,frxUSDCHF,PUT,2026-12-18 16:04,60,10.0,18.17,1.817,0.86965,100.00,0.50,,,
