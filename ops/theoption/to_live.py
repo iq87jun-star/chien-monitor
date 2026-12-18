@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.60"
+VERSION = "1.61"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -85,6 +85,13 @@ MENU = [
  dict(id="USDJPY_02",   pair="USDJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.26(追補150): 火〜金 02:00。直前 4 時間に USDJPY が下げた日だけ(下の UJ_LEG)
  dict(id="USDJPY_00",   pair="USDJPY", sel="HIGH", entry="00:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 00:00。直前 4 時間(20:00 → 00:00)に下げた日だけ
  dict(id="USDJPY_05",   pair="USDJPY", sel="HIGH", entry="05:00", judge="06:00", next=False, stake=10000,  wds=[1,2,3,4], months=None, kind="23H"),   # v1.29(追補165): 火〜金 05:00。直前 4 時間(01:00 → 05:00)に下げた日だけ。購入の締め切りは 05:45
+ # v1.61(追補349・350、ユーザー決定 2026-12-18「2通貨半額でお願いします」): 夜の円の戻りを EURJPY・GBPJPY にも(USDJPY の半額、00:00・02:00・05:00、直前 4 時間にその通貨が下げた日だけ。強弱なし)。下の XJ_LEGS
+ dict(id="EURJPY_00",   pair="EURJPY", sel="HIGH", entry="00:00", judge="06:00", next=False, stake=5000,   wds=[1,2,3,4], months=None, kind="23H"),
+ dict(id="EURJPY_02",   pair="EURJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=5000,   wds=[1,2,3,4], months=None, kind="23H"),
+ dict(id="EURJPY_05",   pair="EURJPY", sel="HIGH", entry="05:00", judge="06:00", next=False, stake=5000,   wds=[1,2,3,4], months=None, kind="23H"),
+ dict(id="GBPJPY_00",   pair="GBPJPY", sel="HIGH", entry="00:00", judge="06:00", next=False, stake=5000,   wds=[1,2,3,4], months=None, kind="23H"),
+ dict(id="GBPJPY_02",   pair="GBPJPY", sel="HIGH", entry="02:00", judge="06:00", next=False, stake=5000,   wds=[1,2,3,4], months=None, kind="23H"),
+ dict(id="GBPJPY_05",   pair="GBPJPY", sel="HIGH", entry="05:00", judge="06:00", next=False, stake=5000,   wds=[1,2,3,4], months=None, kind="23H"),
  dict(id="EURAUD_08",   pair="EURAUD", sel="LOW",  entry="08:00", judge="06:00", next=True,  stake=10000,  wds=[1,2,3], months=None, kind="23H"),   # v1.34(追補193): 火〜木 08:00 → 翌 06:00。豪ドル安が主因で EURAUD が上げた日だけ(下の EA_LEG)
  # v1.5 (2026-10-31 追補34裁定): 仲値後の反落。ゴトー日(gotobi=True: 土日・銀行休業日は直前の営業日に前倒し)の 09:55 建て→10:10 判定 LOW、15M FE 1.85。
  #   10年ミッド(FXCM M1) USDJPY 62.6 / EURJPY 64.8 / GBPJPY 62.8%(両期間合格、年別BE割れ0〜1)。3 本の相関 +0.63〜0.71。v1.4 と合算で 月+81,294 / 最大DD 344k。
@@ -134,9 +141,9 @@ DEMO_V147 = True; DEMO_STAKE_SCALE = 2.67   # お試し口座に回した脚(DEM
 #   10 年の計算: 月 37.6 → 43.9 万円、最大の落ち込み 51.7 万円のまま、最悪月 −15.7 → −8.8 万円。1 日の上限は 400,000 → 600,000(月末の夜 + 深夜の脚 + 月曜が重なる日)。
 # v1.41(追補220・221 Q107・ユーザー決定 2026-12-06「最良配分で進めて」): 月曜 0.5625 → 0.28125、EURGBP ×0.5、EURAUD 08:00 ×1.5、AUDJPY 02:00 ×1.5、全体 2.14 → 2.67。
 #   10 年の計算: 月 44.0 → 52.1 万円、最大の落ち込み 51.8 万円のまま。39 万通りの総当たりで選んだ配分(過去への合わせ込みを含む)。1 日の上限 600,000 → 700,000。
-MON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25
+MON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25; XJ_IDS = tuple(f"{p}_{h}" for p in ("EURJPY", "GBPJPY") for h in ("00", "02", "05"))   # v1.61: 夜の EURJPY・GBPJPY(USDJPY の夜と同じ群の倍率)
 GRP_MULT = {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
-def group_mult(leg): return GRP_MULT[leg["id"]] if leg["id"] in GRP_MULT else MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") else 1.0))
+def group_mult(leg): return GRP_MULT[leg["id"]] if leg["id"] in GRP_MULT else MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") or leg["id"] in XJ_IDS else 1.0))
 def base_stake(leg): return int(round(leg["stake"] * (DEMO_STAKE_SCALE if (DEMO_V147 and leg["id"] in DEMO_LEGS_FORCED) else STAKE_SCALE) * group_mult(leg) / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。
@@ -672,7 +679,11 @@ UJ_LEG = "USDJPY_02"
 # v1.29 (追補165・ユーザー決定 2026-12-02「進めて」): 同じ条件(建ての前 4 時間に下げた日だけ HIGH)を 00:00 と 05:00 にも。10 年(Dukascopy の中値): 00:00 58.2% / 05:00 63.2%(FXCM 57.3 / 62.9)。
 #   02:00 との同じ日の勝ち負けの一致は 74% / 58%。現行 + 02:00 に 2 本を足すと、最大DD を揃えた月平均 +14.2%。記録は uj00_ny_log.csv / uj05_ny_log.csv。
 UJ_LEGS = {"USDJPY_02", "USDJPY_00", "USDJPY_05"}
-def uj_csv(leg): return "uj_ny_log.csv" if leg["id"] == UJ_LEG else f"uj{leg['entry'][:2]}_ny_log.csv"
+# v1.61(追補349・350・ユーザー決定 2026-12-18「2通貨半額でお願いします」): 同じ条件(建ての前 4 時間にその通貨が下げた日だけ HIGH)を EURJPY・GBPJPY の 00:00・02:00・05:00 にも。額は USDJPY の半分、下げの主因の強弱は付けない。
+#   15 年(落ち込みで半分にする決まり込み): USDJPY はそのままで 2 通貨を半額ずつ足すと、最大の落ち込み 31.6 → 33.6 万円、年の利益 +26%(中値の計算。拒否・業者の値の差は入らない)。置き換えは悪くなるので、しない。
+#   この時刻の商品の倍率・約定は本番で初めて確かめる(契約なし・倍率が下限未満なら見送り)。記録は eurjpy00_ny_log.csv など。
+XJ_LEGS = set(XJ_IDS); NY_COND_LEGS = UJ_LEGS | XJ_LEGS
+def uj_csv(leg): return f"{leg['pair'].lower()}{leg['entry'][:2]}_ny_log.csv" if leg["id"] in XJ_LEGS else "uj_ny_log.csv" if leg["id"] == UJ_LEG else f"uj{leg['entry'][:2]}_ny_log.csv"
 def uj_ok(st):
     return isinstance(st, dict) and "error" not in st and st.get("ret_bp") is not None and abs(st["ret_bp"]) <= AJ_MAX_BP and st.get("down") is True
 # ---- v1.31 (追補178・179・ユーザー決定 2026-12-03「進めてください」→「両方」): USDJPY の 3 本に強弱。下げの主因が円高なら ×1.25、ドル安なら ×0.75 ----
@@ -737,7 +748,7 @@ def record_ny(day, leg, out_dir, log):
     try: st = ny_state(fetch_hourly(leg["pair"], timeout=6), jst(day, leg["entry"]).astimezone(UTC).replace(tzinfo=None))
     except Exception as e: st = {"error": repr(e)[:200]}
     st = xchk_states({leg["pair"]: st})[leg["pair"]]   # v1.36: 業者のレートと食い違えば取得失敗の扱い
-    uj = leg["id"] in UJ_LEGS; mult = (1.0 if uj_ok(st) else 0.0) if uj else aj_mult(st)
+    uj = leg["id"] in NY_COND_LEGS; mult = (1.0 if uj_ok(st) else 0.0) if uj else aj_mult(st)
     log.write("uj_ny" if uj else "aj_ny", dict(st, leg=leg["id"], day=str(day), mult=mult, sizing=AJ_SIZING)); log.say(leg["pair"], "02:00 直前 4 時間:", st)
     try: append_csv(os.path.join(out_dir, uj_csv(leg) if uj else "aj_ny_log.csv"), ["date", "ref", "now", "ret_bp", "down", "mult", "error"],
                     [str(day), st.get("ref", ""), st.get("now", ""), st.get("ret_bp", ""), st.get("down", ""), mult, st.get("error", "")])
@@ -1077,10 +1088,7 @@ DEMO_LEGS += [_dl(f"{p}_M16D", p, "HIGH", "16:00", "06:00", True, [0], "23H", sk
 #   総当たりを 2012〜2019 で見つけ 2020〜2026 で答え合わせして両方を通った 1 本(58.5% → 58.8%)。10:00 だけの山で仕組みの説明は無いので、
 #   その時刻に 1H の商品があるか・倍率・約定を記録で確かめるだけ。実口座の発注は変えない。起動は既存の月曜 09:58 のタスク。
 DEMO_LEGS += [_dl("AUDUSD_M10D", "AUDUSD", "HIGH", "10:00", "11:00", False, [0], "1H", skip_jp_holiday=False)]
-# v1.60(追補345 Q177・ユーザー決定 2026-12-18「お願いします」): 夜の円の戻りを EURJPY・GBPJPY でも記録する(23H・お試し口座だけ・1,000 円・条件は付けずに買い、直前 4 時間の騰落を note に残す)。
-#   本番の USDJPY 00:00・02:00・05:00 と同じ時刻。賭け金の総額を変えずに通貨を足すと落ち込みが約 3 分の 2 になる(15 年、登録した基準を通過)。
-#   この商品がその時刻に買えるか・倍率が 1.95 か・拒否の出方を確かめる。EURJPY 02:00 は EURJPY_02D が既にある。実口座の発注は変えない。起動は既存の 23:58・01:58・04:58 のタスク。
-DEMO_LEGS += [_dl(f"{p}_{h}D", p, "HIGH", f"{h}:00", "06:00", False, [1,2,3,4], "23H", cond4h=True) for p, h in (("EURJPY", "00"), ("EURJPY", "05"), ("GBPJPY", "00"), ("GBPJPY", "02"), ("GBPJPY", "05"))]
+# v1.60 でお試し口座に足した EURJPY・GBPJPY の夜の 5 本は、v1.61 で実口座に入れたので外した(条件で見送った日は _SK が同じ向きで記録する)。
 SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
 def demo_legs_for_slot(now_jst, window_min=5):
     out = []
@@ -1309,7 +1317,7 @@ def sleep_until(t):
 #   これまでの 23H の脚は「定刻 +10 秒から契約を 20 秒読む → 条件を読む → 発注」で、約定は定刻の +30〜45 秒だった。PREP_LEGS の脚だけの時間帯は、定刻の PREP_SECS 秒前から
 #   契約(前日から開いている)と条件(外部の 1 時間足・業者のレートとの照合・下げの主因)を読み、定刻まで待って発注する。準備が定刻を過ぎたら、終わり次第すぐ発注(従来と同じ)。
 #   00:00・02:00 の脚は ±10 分で差が無いので対象外。月曜(開場待ち)・月末(契約が定刻に始まる)も対象外。
-PREP_LEGS = {"USDJPY_05"}; PREP_SECS = 45   # v1.47: 30 → 45 秒。12/8 は外部の価格の読み込みが 9 秒止まり、約定が 05:00:29 になった
+PREP_LEGS = {"USDJPY_05", "EURJPY_05", "GBPJPY_05"}; PREP_SECS = 45   # v1.47: 30 → 45 秒。12/8 は外部の価格の読み込みが 9 秒止まり、約定が 05:00:29 になった
 def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     global _XCHK
     base, wss = HOSTS[account]; legs = legs_for_slot(now_jst); _XCHK = make_xchk(wss, key, log) if XCHK else None
@@ -1395,6 +1403,10 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     ru_rows = record_runup(wss, key, day, entry0 + dt.timedelta(seconds=FAST_BUY_DELAY), out_dir, log) if fast and any(l.get("gotobi") for l in legs) else None   # v1.12: 記録(余裕が無ければ飛ばす → 倍率 1.0)
     if prep:   # v1.38: 条件を定刻の前に読んでおき、定刻まで待つ
         for l in legs:
+            if l["id"] in XJ_LEGS:   # v1.61: 時間が残っていれば先に読む(残っていなければ発注の時に読む)
+                try:
+                    if dt.datetime.now(JST) < entry0 - dt.timedelta(seconds=8): pre[l["id"]] = (record_ny(day, l, out_dir, log), None)
+                except Exception as e: log.write("error", "prep " + repr(e)[:200])
             if l["id"] in UJ_LEGS:
                 try:
                     st0 = record_ny(day, l, out_dir, log); pre[l["id"]] = (st0, record_uj_driver(day, l, st0, out_dir, log, deadline=(entry0 - dt.timedelta(seconds=1)) if dt.datetime.now(JST) < entry0 else None) if uj_ok(st0) else None)   # 定刻を過ぎて始まった時は従来どおり(終わり次第すぐ発注)
@@ -1456,6 +1468,12 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             rec["note"] = "EURAUD: 豪ドル安が主因の上げでない(または取得失敗)ため見送り"; log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
             done[leg["id"]] = rec; continue
+        if leg["id"] in XJ_LEGS and stake > 0:   # v1.61: 下げていない日・取得失敗は見送り(強弱なし)
+            st_xj = pre[leg["id"]][0] if leg["id"] in pre else record_ny(day, leg, out_dir, log)
+            if not uj_ok(st_xj):
+                rec["note"] = "直前 4 時間に下げていない(または取得失敗)ため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
+                append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
+                done[leg["id"]] = rec; continue
         if leg["id"] in UJ_LEGS and stake > 0:
             st_uj, dr_pre = pre[leg["id"]] if leg["id"] in pre else (record_ny(day, leg, out_dir, log), None)
             if not uj_ok(st_uj):   # v1.26: 下げていない日・取得失敗は見送り

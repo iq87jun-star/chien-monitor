@@ -13,6 +13,7 @@ def _no_network_skew(monkeypatch):   # v1.11: テストは CBOE へ取りに行�
     monkeypatch.setattr(L, "DNS_FALLBACK", False); monkeypatch.setattr(L, "ENV_TASK", False)   # v1.50: 名前の回避と測定のタスク登録も専用のテストで
     monkeypatch.setattr(L, "DD_RULE", False); monkeypatch.setattr(L, "DEMO_V147", False)   # v1.49: 落ち込みの決まりと、お試し口座の v1.47 の額は専用のテストで
     monkeypatch.setattr(L, "DEMO_LEGS_FORCED", ()); monkeypatch.setattr(L, "AJ_MULT_OTHER", 0.75); monkeypatch.setattr(L, "AJ_MULT_ERR", 1.0)   # v1.48: 既存のテストは v1.47 までの形(全脚が実口座、AUDJPY 02:00 は強弱だけ)で確かめる
+    monkeypatch.setattr(L, "MENU", [l for l in L.MENU if l["id"] not in L.XJ_IDS]); monkeypatch.setattr(L, "PREP_LEGS", {"USDJPY_05"})   # v1.61: 既存のテストは夜の EURJPY・GBPJPY を入れる前の形で確かめる(専用のテストで確認)
     monkeypatch.setattr(L, "REJECT_PROBE", False)   # v1.43: 拒否の時のお試し口座での確認も、専用のテストだけで動かす
     monkeypatch.setattr(L, "NET_WAIT_SECS", 0)   # v1.44: 既存のテストでは通信の待ちを動かさない
     monkeypatch.setattr(L, "DEMO_EXTRA", False)   # v1.42: main() を呼ぶ既存のテストでは、お試し口座だけの脚を動かさない(専用のテストで確認)   # v1.33: 既存のテストは配分 1.0 の金額で確かめる(v1.33 の配分は専用のテストで)
@@ -772,7 +773,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.60" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.61" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -832,7 +833,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.60" and L.UJ_SIZING
+    assert L.VERSION == "1.61" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -899,7 +900,7 @@ def test_v140_post_fix_legs_and_reweight(monkeypatch):
 
 def test_v141_best_allocation(monkeypatch):
     """v1.41(追補221): 月曜 ×0.28125・EURGBP ×0.5・EURAUD ×1.5・AUDJPY 02:00 ×1.5・全体 2.67 倍・1 日上限 700,000。"""
-    src = open(L.__file__, encoding="utf-8").read(); assert "\nMON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25\n" in src and "\nSTAKE_SCALE = 1.34\n" in src   # v1.49 で全体は 2.23 倍(v1.41 の配分の計算は下で 2.67 を当てて残す)
+    src = open(L.__file__, encoding="utf-8").read(); assert "\nMON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25; XJ_IDS" in src and "\nSTAKE_SCALE = 1.34\n" in src   # v1.49 で全体は 2.23 倍(v1.41 の配分の計算は下で 2.67 を当てて残す)
     assert '\nGRP_MULT = {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}' in src
     monkeypatch.setattr(L, "MON_MULT", 0.28125); monkeypatch.setattr(L, "NK_MULT", 1.25); monkeypatch.setattr(L, "UJG_MULT", 1.25); monkeypatch.setattr(L, "STAKE_SCALE", 2.67)
     monkeypatch.setattr(L, "GRP_MULT", {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5})
@@ -917,9 +918,7 @@ def test_v142_demo_extra_legs(monkeypatch):
     assert not ({l["id"] for l in L.DEMO_LEGS} & {l["id"] for l in L.MENU + L.ME_LEGS + L.MP_LEGS}) and all(l["demo_only"] and l["stake"] == 0 for l in L.DEMO_LEGS)
     monkeypatch.setattr(L, "DEMO_EXTRA", True)
     ids = lambda t: sorted(l["id"] for l in L.demo_legs_for_slot(t)); J = L.JST
-    assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "GBPJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["EURJPY_05D", "GBPJPY_05D", "USDCHF_05D"]
-    assert ids(dt.datetime(2026, 12, 7, 23, 58, tzinfo=J)) == ["EURJPY_00D", "GBPJPY_00D"] and ids(dt.datetime(2026, 12, 6, 23, 58, tzinfo=J)) == [] and ids(dt.datetime(2026, 12, 11, 23, 58, tzinfo=J)) == []   # v1.60: 火〜金の 00:00 だけ(月曜・土曜の 00:00 は無し)
-    assert all(l.get("cond4h") and l["kind"] == "23H" and l["judge"] == "06:00" for l in L.DEMO_LEGS if l["id"] in ("EURJPY_00D", "EURJPY_05D", "GBPJPY_00D", "GBPJPY_02D", "GBPJPY_05D"))
+    assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["USDCHF_05D"]
     assert ids(dt.datetime(2026, 12, 10, 9, 38, tzinfo=J)) == ["EURJPY_NPD", "GBPJPY_NPD", "USDJPY_NPD"] and ids(dt.datetime(2026, 12, 10, 9, 54, tzinfo=J)) == ["AUDJPY_NKD"]
     assert ids(dt.datetime(2026, 12, 17, 7, 58, tzinfo=J)) == ["EURJPY_R8D", "GBPJPY_R8D", "USDJPY_R8D"] and ids(dt.datetime(2026, 12, 16, 7, 58, tzinfo=J)) == [] and ids(dt.datetime(2026, 6, 18, 7, 58, tzinfo=J)) == []   # v1.53: 冬の木曜 08:00 だけ
     assert ids(dt.datetime(2026, 12, 21, 15, 58, tzinfo=J)) == ["EURJPY_M16D", "GBPJPY_M16D", "USDJPY_M16D"] and ids(dt.datetime(2026, 12, 22, 15, 58, tzinfo=J)) == [] and ids(dt.datetime(2027, 1, 11, 15, 58, tzinfo=J)) == []   # v1.56: 月曜 16:00 だけ、日本の祝日(成人の日)は見送り
@@ -943,8 +942,7 @@ def test_v142_demo_extra_legs(monkeypatch):
         assert L.run_demo_extra(tmp, log, now) == 3
         assert calls == [(L.HOSTS["demo"][0], f"{p}|FE|23H|HIGHLOW|HIGH", 1000) for p in ("EURJPY", "NZDJPY", "USDJPY")]   # 候補 2 本 + 条件で見送った USDJPY_02(契約なしの AUDJPY_02 は写さない)
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
-        assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[-1].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[-1]
-        assert any(r.startswith("2026-12-08,GBPJPY_02D,GBPJPY,HIGH,,0,") and "契約なし" in r for r in rows)   # v1.60: 追加の GBPJPY 02:00(この偽の応答には契約が無い → 契約なしの記録だけ)
+        assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[3].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[3]
         assert L.run_demo_extra(tmp, log, now) == 0 and len(calls) == 3   # 2 回目は買わない
     # v1.45: 購読が通信の失敗で落ちても取り直す
     n = {"scan": 0}
@@ -1624,3 +1622,39 @@ def test_v159_fast_retry_until_plus_30s(monkeypatch):
         assert n["USDJPY"] > L.FAST_MAX_ATTEMPTS and 19.0 <= sends[-1][1] - 5000.0 <= 24.0   # 3 回で打ち切らず、通るようになった時点(約 20 秒後)で約定して終わる
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         assert sum(",7000,9,1.5," in r for r in rows) == 4 and sum("buy 拒否 [101]" in r for r in rows) == 1 and any(r.startswith("2026-11-20,USDJPY_NK") and ",7000,9," in r for r in rows)
+
+def test_v161_night_eurjpy_gbpjpy_half(monkeypatch):
+    """v1.61(追補350): 夜の円の戻りを EURJPY・GBPJPY にも。USDJPY の半額、00:00・02:00・05:00、直前 4 時間にその通貨が下げた日だけ。強弱(下げの主因)は付けない。"""
+    src = open(L.__file__, encoding="utf-8").read(); real_menu = [eval("dict(" + ln.strip()[5:].split("),")[0] + ")") for ln in src.splitlines() if ln.startswith(' dict(id="EURJPY_0') or ln.startswith(' dict(id="GBPJPY_0')]
+    assert L.VERSION == "1.61" and sorted(l["id"] for l in real_menu) == sorted(L.XJ_IDS) == ["EURJPY_00", "EURJPY_02", "EURJPY_05", "GBPJPY_00", "GBPJPY_02", "GBPJPY_05"]
+    uj = next(l for l in L.MENU if l["id"] == "USDJPY_02")
+    for l in real_menu: assert (l["sel"], l["judge"], l["wds"], l["kind"], l["next"], l["stake"] * 2) == ("HIGH", "06:00", [1, 2, 3, 4], "23H", False, uj["stake"]) and l["entry"] == l["id"][-2:] + ":00" and l["pair"] == l["id"][:6]
+    assert '\nPREP_LEGS = {"USDJPY_05", "EURJPY_05", "GBPJPY_05"}; PREP_SECS = 45' in src and L.XJ_LEGS == set(L.XJ_IDS) and not (L.XJ_LEGS & L.UJ_LEGS) and L.NY_COND_LEGS == L.UJ_LEGS | L.XJ_LEGS
+    assert not ({l["id"] for l in L.DEMO_LEGS} & {i + "D" for i in L.XJ_IDS} - {"EURJPY_02D"})   # v1.60 のお試しの 5 本は外した(EURJPY_02D は前からある)
+    monkeypatch.setattr(L, "MENU", L.MENU + real_menu); monkeypatch.setattr(L, "UJG_MULT", 1.25); monkeypatch.setattr(L, "STAKE_SCALE", 1.34)
+    assert L.base_stake(real_menu[0]) == 8400 and L.base_stake(uj) == 16800 and all(L.account_for_leg(l, "real", {}) == "real" for l in real_menu)   # 5,000 × 1.34 × 1.25 = 8,375 → 8,400 円(USDJPY 16,800 円の半分)
+    J = L.JST; ids = lambda t: sorted(l["id"] for l in L.legs_for_slot(t))
+    assert ids(dt.datetime(2026, 12, 21, 23, 58, tzinfo=J)) == ["EURJPY_00", "GBPJPY_00", "USDJPY_00"] and ids(dt.datetime(2026, 12, 22, 4, 58, tzinfo=J)) == ["EURJPY_05", "GBPJPY_05", "USDJPY_05"]
+    assert {"EURJPY_02", "GBPJPY_02", "USDJPY_02", "AUDJPY_02"} <= set(ids(dt.datetime(2026, 12, 22, 1, 58, tzinfo=J))) and not (set(ids(dt.datetime(2026, 12, 20, 23, 58, tzinfo=J))) & L.XJ_LEGS)   # 月曜の 00:00 は無し
+    monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L.time, "sleep", lambda s: None)
+    H = lambda h, o, c: (dt.datetime(2026, 12, 21, h), o, c); drv = []
+    monkeypatch.setattr(L, "record_uj_driver", lambda *a, **k: drv.append(1) or {"error": "x"})
+    def run(now, leg_id, bars, payout_ok=True):
+        bought = []; pair = leg_id[:6]
+        def fake_rest(base, path, key, body=None, timeout=15):
+            if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 650000}}
+            if path == "/trading/buy": bought.append((body["amount"], body.get("name") or body.get("contract") or "")); return 200, {"status": "success", "data": {"trade": 6, "order_properties": {"strike": 180.1}}}
+            return 200, {"status": "success", "data": {"isActive": True}}
+        monkeypatch.setattr(L, "rest", fake_rest)
+        async def fake_scan(wss, key, secs, done=None): return [upd(f"{pair}|FE|23H|HIGHLOW|HIGH", "2026-12-21T21:00:00.000Z")] if payout_ok else []
+        monkeypatch.setattr(L, "scan_contracts", fake_scan); monkeypatch.setattr(L, "fetch_hourly", lambda p, timeout=12: bars)
+        with tempfile.TemporaryDirectory() as tmp:
+            assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), now, only_ids={leg_id}) == 0
+            rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()[1:] if os.path.exists(os.path.join(tmp, "live_entries_demo.csv")) else []
+            return [b[0] for b in bought], sorted(f for f in os.listdir(tmp) if f.endswith("_ny_log.csv")), rows
+    t00 = dt.datetime(2026, 12, 21, 23, 58, tzinfo=J); t05 = dt.datetime(2026, 12, 22, 4, 58, tzinfo=J)
+    b, f, rows = run(t00, "EURJPY_00", [H(11, 181.50, 181.4), H(15, 181.20, 181.2)]); assert b == [8400] and f == ["eurjpy00_ny_log.csv"] and drv == []   # 下げた日 → 半額で買う。下げの主因は読まない
+    b, f, rows = run(t00, "GBPJPY_00", [H(11, 206.00, 206.1), H(15, 206.20, 206.2)]); assert b == [] and f == ["gbpjpy00_ny_log.csv"] and "下げていない" in rows[0]   # 上げた日 → 見送り
+    b, f, rows = run(t05, "GBPJPY_05", [H(16, 206.50, 206.4), H(19, 206.30, 206.25)]); assert b == [8400] and f == ["gbpjpy05_ny_log.csv"]            # 05:00 は先読み(PREP_LEGS)でも同じ
+    b, f, rows = run(t00, "EURJPY_00", []); assert b == [] and "下げていない(または取得失敗)" in rows[0]   # 価格が取れない日 → 見送り
+    b, f, rows = run(t00, "EURJPY_00", [H(11, 181.50, 181.4), H(15, 181.20, 181.2)], payout_ok=False); assert b == []   # 契約が無ければ買わない
