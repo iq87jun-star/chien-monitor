@@ -211,3 +211,11 @@ t_utc,spec,symbol,contract_type,expiry_utc,minutes_to_expiry,stake,payout,ratio,
 2026-12-18 15:03:59,fix_pre_w,frxAUDUSD,PUT,2026-12-18 16:03,60,10.0,18.17,1.817,0.64561,100.00,0.50,,,
 2026-12-18 15:04:00,fix_pre_w,frxUSDCHF,CALL,2026-12-18 16:03,60,10.0,18.19,1.819,0.86964,100.00,0.50,,,
 2026-12-18 15:04:01,fix_pre_w,frxUSDCHF,PUT,2026-12-18 16:04,60,10.0,18.17,1.817,0.86965,100.00,0.50,,,
+2026-12-18 17:04:01,night02,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,161.473
+2026-12-18 17:04:01,night02,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,161.473
+2026-12-18 17:04:01,night02,frxAUDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,104.445
+2026-12-18 17:04:01,night02,frxAUDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,104.445
+2026-12-18 17:04:02,night02_fix,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.473
+2026-12-18 17:04:02,night02_fix,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.473
+2026-12-18 17:04:02,night02_fix,frxAUDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,104.445
+2026-12-18 17:04:02,night02_fix,frxAUDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,104.445
