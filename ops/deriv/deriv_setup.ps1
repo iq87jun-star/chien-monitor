@@ -14,6 +14,7 @@ $pw = Secret "Windows password"
 $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew
 $jobs = @(,@("chien_deriv_0158","run","01:58")); $jobs += ,@("chien_deriv_0358","run","03:58"); $jobs += ,@("chien_deriv_0458","run","04:58"); $jobs += ,@("chien_deriv_0603","run","06:03"); $jobs += ,@("chien_deriv_0703","run","07:03")
 foreach ($t in @("04:13","04:28","04:43","05:13","05:43")) { $jobs += ,@(("chien_deriv_" + $t.Replace(":","")),"run",$t) }   # v0.7: quarter-hour legs
+$jobs += ,@("chien_deriv_0958","run","09:58"); $jobs += ,@("chien_deriv_settle_1310","settle","13:10")   # v0.8: Monday 10:00 leg (3h)
 $jobs += ,@("chien_deriv_settle_0615","settle","06:15"); $jobs += ,@("chien_deriv_settle_0820","settle","08:20")
 $ok = 0
 foreach ($j in $jobs) {

@@ -5,7 +5,7 @@ def test_schedule(monkeypatch):
     J = D.JST; assert D.ROLL_ON is False; monkeypatch.setattr(D, "ROLL_ON", True)   # v0.4: 既定は止める。以下は仕組みの確認
     thu = dt.date(2026, 12, 10); ids = [(l["id"], l["t"].strftime("%H:%M")) for l in D.legs_on(thu)]
     assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("EJ02", "02:00"), ("UJ04", "04:00"), ("EJ04", "04:00"), ("GJ04", "04:00"), ("UJ0415", "04:15"), ("UJ0430", "04:30"), ("UJ0445", "04:45"), ("UJ05", "05:00"), ("UJ0515", "05:15"), ("UJ0545", "05:45"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
-    assert [l["id"] for l in D.legs_on(dt.date(2026, 12, 14))] == [] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 19))] == []   # 月曜・土曜は無し
+    assert [l["id"] for l in D.legs_on(dt.date(2026, 12, 14))] == ["ACM10"] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 19))] == []   # 月曜・土曜は無し
     assert "ROLL" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 17))] and D.boj_week(dt.date(2026, 12, 14)) and not D.boj_week(dt.date(2026, 12, 21))   # v0.3: 日銀の週は見送り
     assert D.roll_time(dt.date(2026, 7, 16)).strftime("%H:%M") == "06:05" and D.roll_time(dt.date(2026, 12, 16)) is None           # 夏は 06:05
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 10, 1, 58, tzinfo=J))] == ["UJ02", "AJ02", "EJ02"] and D.due(dt.datetime(2026, 12, 10, 3, 0, tzinfo=J)) == [] and [l["id"] for l in D.due(dt.datetime(2026, 12, 10, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
@@ -77,7 +77,7 @@ def test_v06_repeat(tmp_path, monkeypatch):
 async def _nosleep(s): pass
 
 def test_v07_quarter_hour_legs(tmp_path):
-    J = D.JST; assert D.VERSION == "0.7"
+    J = D.JST; assert D.VERSION in ("0.7", "0.8")
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 13, tzinfo=J))] == ["UJ0415"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 28, tzinfo=J))] == ["UJ0430"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 43, tzinfo=J))] == ["UJ0445"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 13, tzinfo=J))] == ["UJ0515"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 43, tzinfo=J))] == ["UJ0545"]
@@ -95,3 +95,11 @@ def test_v07_quarter_hour_legs(tmp_path):
     try: assert asyncio.run(D.run_entries("wss://x", [leg], out, D.Log(out), connect=CM)) == 0
     finally: D.buy_leg = real
     assert [r["leg"] for r in D.read_rows(out)] == ["UJ0430"]   # この 5 本は 1 本ずつ
+
+def test_v08_monday_audchf(tmp_path):
+    J = D.JST; assert D.VERSION == "0.8"
+    mon = dt.date(2026, 12, 21); legs = D.legs_on(mon); assert [(l["id"], l["sym"], l["ct"], l["dur"], l["cond"], l["t"].strftime("%H:%M")) for l in legs] == [("ACM10", "frxAUDCHF", "CALL", 180, None, "10:00")]
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 21, 9, 58, tzinfo=J))] == ["ACM10"] and D.due(dt.datetime(2026, 12, 22, 9, 58, tzinfo=J)) == [] and D.due(dt.datetime(2026, 12, 21, 10, 13, tzinfo=J)) == []
+    assert "ACM10" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 22))] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 20))] == []   # 月曜だけ
+    out = str(tmp_path); ws = WS(0.5601, 0.5601)   # 条件なし: 4 時間前の値は読まない
+    row = asyncio.run(D.buy_leg(ws, legs[0], out, D.Log(out), now_fn=lambda: legs[0]["t"].astimezone(D.UTC), sleep=_nosleep)); assert row["status"] == "open" and row["leg"] == "ACM10" and not row.get("ref_spot")
