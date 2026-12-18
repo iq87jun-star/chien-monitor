@@ -1,0 +1,4 @@
+rule,cells,total_on_W3,total_off_W3,sharpe_on_W3,sharpe_off_W3,worst_on_W3,worst_off_W3,weeks_on_W3,weeks_off_W3,total_on_W2,total_off_W2,sharpe_on_W2,sharpe_off_W2,worst_on_W2,worst_off_W2,weeks_on_W2,weeks_off_W2,total_on_W1,total_off_W1,sharpe_on_W1,sharpe_off_W1,worst_on_W1,worst_off_W1,weeks_on_W1,weeks_off_W1,verdict,same_dir_W2W1
+T1 200 日線の縮小,1,-47.17,-64.65,-0.65,-0.71,-12.88,-12.88,305,305,47.85,40.25,0.88,0.6,-8.35,-8.46,246,246,85.11,107.35,1.75,1.64,-3.79,-6.83,260,260,成立,True
+T2 VIX による決済の切り替え,1,-47.17,-25.78,-0.65,-0.27,-12.88,-14.15,305,305,47.85,54.02,0.88,0.91,-8.35,-9.26,246,246,85.11,81.79,1.75,1.42,-3.79,-3.56,260,260,③ では成立しない,False
+T3 SKEW の見送り,1,-44.31,-47.17,-0.76,-0.65,-13.01,-12.88,224,305,41.4,47.85,1.05,0.88,-8.35,-8.35,162,246,75.23,85.11,2.26,1.75,-2.68,-3.79,191,260,③ では成立しない,True
