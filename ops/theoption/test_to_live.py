@@ -772,7 +772,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.59" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.60" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -832,7 +832,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.59" and L.UJ_SIZING
+    assert L.VERSION == "1.60" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -917,7 +917,9 @@ def test_v142_demo_extra_legs(monkeypatch):
     assert not ({l["id"] for l in L.DEMO_LEGS} & {l["id"] for l in L.MENU + L.ME_LEGS + L.MP_LEGS}) and all(l["demo_only"] and l["stake"] == 0 for l in L.DEMO_LEGS)
     monkeypatch.setattr(L, "DEMO_EXTRA", True)
     ids = lambda t: sorted(l["id"] for l in L.demo_legs_for_slot(t)); J = L.JST
-    assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["USDCHF_05D"]
+    assert ids(dt.datetime(2026, 12, 8, 1, 58, tzinfo=J)) == ["EURJPY_02D", "GBPJPY_02D", "NZDJPY_02D"] and ids(dt.datetime(2026, 12, 8, 4, 58, tzinfo=J)) == ["EURJPY_05D", "GBPJPY_05D", "USDCHF_05D"]
+    assert ids(dt.datetime(2026, 12, 7, 23, 58, tzinfo=J)) == ["EURJPY_00D", "GBPJPY_00D"] and ids(dt.datetime(2026, 12, 6, 23, 58, tzinfo=J)) == [] and ids(dt.datetime(2026, 12, 11, 23, 58, tzinfo=J)) == []   # v1.60: 火〜金の 00:00 だけ(月曜・土曜の 00:00 は無し)
+    assert all(l.get("cond4h") and l["kind"] == "23H" and l["judge"] == "06:00" for l in L.DEMO_LEGS if l["id"] in ("EURJPY_00D", "EURJPY_05D", "GBPJPY_00D", "GBPJPY_02D", "GBPJPY_05D"))
     assert ids(dt.datetime(2026, 12, 10, 9, 38, tzinfo=J)) == ["EURJPY_NPD", "GBPJPY_NPD", "USDJPY_NPD"] and ids(dt.datetime(2026, 12, 10, 9, 54, tzinfo=J)) == ["AUDJPY_NKD"]
     assert ids(dt.datetime(2026, 12, 17, 7, 58, tzinfo=J)) == ["EURJPY_R8D", "GBPJPY_R8D", "USDJPY_R8D"] and ids(dt.datetime(2026, 12, 16, 7, 58, tzinfo=J)) == [] and ids(dt.datetime(2026, 6, 18, 7, 58, tzinfo=J)) == []   # v1.53: 冬の木曜 08:00 だけ
     assert ids(dt.datetime(2026, 12, 21, 15, 58, tzinfo=J)) == ["EURJPY_M16D", "GBPJPY_M16D", "USDJPY_M16D"] and ids(dt.datetime(2026, 12, 22, 15, 58, tzinfo=J)) == [] and ids(dt.datetime(2027, 1, 11, 15, 58, tzinfo=J)) == []   # v1.56: 月曜 16:00 だけ、日本の祝日(成人の日)は見送り
@@ -941,7 +943,8 @@ def test_v142_demo_extra_legs(monkeypatch):
         assert L.run_demo_extra(tmp, log, now) == 3
         assert calls == [(L.HOSTS["demo"][0], f"{p}|FE|23H|HIGHLOW|HIGH", 1000) for p in ("EURJPY", "NZDJPY", "USDJPY")]   # 候補 2 本 + 条件で見送った USDJPY_02(契約なしの AUDJPY_02 は写さない)
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
-        assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[3].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[3]
+        assert rows[1].startswith("2026-12-08,EURJPY_02D,EURJPY,HIGH,1.95,1000,1,1.5,") and "down4h=na" in rows[1] and rows[-1].startswith("2026-12-08,USDJPY_02_SK,USDJPY,HIGH,1.95,1000,3,") and "実口座は見送り" in rows[-1]
+        assert any(r.startswith("2026-12-08,GBPJPY_02D,GBPJPY,HIGH,,0,") and "契約なし" in r for r in rows)   # v1.60: 追加の GBPJPY 02:00(この偽の応答には契約が無い → 契約なしの記録だけ)
         assert L.run_demo_extra(tmp, log, now) == 0 and len(calls) == 3   # 2 回目は買わない
     # v1.45: 購読が通信の失敗で落ちても取り直す
     n = {"scan": 0}

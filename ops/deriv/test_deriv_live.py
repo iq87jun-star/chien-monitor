@@ -4,7 +4,7 @@ import deriv_live as D
 def test_schedule(monkeypatch):
     J = D.JST; assert D.ROLL_ON is False; monkeypatch.setattr(D, "ROLL_ON", True)   # v0.4: 既定は止める。以下は仕組みの確認
     thu = dt.date(2026, 12, 10); ids = [(l["id"], l["t"].strftime("%H:%M")) for l in D.legs_on(thu)]
-    assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("EJ02", "02:00"), ("UJ04", "04:00"), ("EJ04", "04:00"), ("GJ04", "04:00"), ("UJ05", "05:00"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
+    assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("EJ02", "02:00"), ("UJ04", "04:00"), ("EJ04", "04:00"), ("GJ04", "04:00"), ("UJ0415", "04:15"), ("UJ0430", "04:30"), ("UJ0445", "04:45"), ("UJ05", "05:00"), ("UJ0515", "05:15"), ("UJ0545", "05:45"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
     assert [l["id"] for l in D.legs_on(dt.date(2026, 12, 14))] == [] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 19))] == []   # 月曜・土曜は無し
     assert "ROLL" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 17))] and D.boj_week(dt.date(2026, 12, 14)) and not D.boj_week(dt.date(2026, 12, 21))   # v0.3: 日銀の週は見送り
     assert D.roll_time(dt.date(2026, 7, 16)).strftime("%H:%M") == "06:05" and D.roll_time(dt.date(2026, 12, 16)) is None           # 夏は 06:05
@@ -75,3 +75,23 @@ def test_v06_repeat(tmp_path, monkeypatch):
         async def __aenter__(self): return ws2
     assert asyncio.run(D.run_entries("wss://x", [_leg(1)], out2, D.Log(out2), connect=CM2)) == 0 and [r["status"] for r in D.read_rows(out2)] == ["拒否"]   # 断られたら続きは買わない
 async def _nosleep(s): pass
+
+def test_v07_quarter_hour_legs(tmp_path):
+    J = D.JST; assert D.VERSION == "0.7"
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 13, tzinfo=J))] == ["UJ0415"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 28, tzinfo=J))] == ["UJ0430"]
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 43, tzinfo=J))] == ["UJ0445"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 13, tzinfo=J))] == ["UJ0515"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 43, tzinfo=J))] == ["UJ0545"]
+    assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 58, tzinfo=J))] == ["UJ05"]
+    summer = [l["id"] for l in D.legs_on(dt.date(2027, 7, 6))]; assert "UJ0445" in summer and "UJ0515" not in summer and "UJ0545" not in summer   # 05:15・05:45 は冬だけ
+    assert "UJ0515" in [l["id"] for l in D.legs_on(dt.date(2027, 3, 12))] and "UJ0515" not in [l["id"] for l in D.legs_on(dt.date(2027, 3, 16))]      # 切り替わりは米国の夏時間
+    out = str(tmp_path); ws = WS(161.80, 161.95); leg = [l for l in D.legs_on(dt.date(2026, 12, 22)) if l["id"] == "UJ0430"][0]
+    class CM:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return ws
+        async def __aexit__(self, *a): return False
+    real = D.buy_leg
+    async def fb(w, lg, o, log, **k): return await real(w, lg, o, log, now_fn=lambda: lg["t"].astimezone(D.UTC), sleep=_nosleep)
+    D.buy_leg = fb
+    try: assert asyncio.run(D.run_entries("wss://x", [leg], out, D.Log(out), connect=CM)) == 0
+    finally: D.buy_leg = real
+    assert [r["leg"] for r in D.read_rows(out)] == ["UJ0430"]   # この 5 本は 1 本ずつ
