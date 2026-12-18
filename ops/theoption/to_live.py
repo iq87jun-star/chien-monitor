@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.59"
+VERSION = "1.60"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -1077,6 +1077,10 @@ DEMO_LEGS += [_dl(f"{p}_M16D", p, "HIGH", "16:00", "06:00", True, [0], "23H", sk
 #   総当たりを 2012〜2019 で見つけ 2020〜2026 で答え合わせして両方を通った 1 本(58.5% → 58.8%)。10:00 だけの山で仕組みの説明は無いので、
 #   その時刻に 1H の商品があるか・倍率・約定を記録で確かめるだけ。実口座の発注は変えない。起動は既存の月曜 09:58 のタスク。
 DEMO_LEGS += [_dl("AUDUSD_M10D", "AUDUSD", "HIGH", "10:00", "11:00", False, [0], "1H", skip_jp_holiday=False)]
+# v1.60(追補345 Q177・ユーザー決定 2026-12-18「お願いします」): 夜の円の戻りを EURJPY・GBPJPY でも記録する(23H・お試し口座だけ・1,000 円・条件は付けずに買い、直前 4 時間の騰落を note に残す)。
+#   本番の USDJPY 00:00・02:00・05:00 と同じ時刻。賭け金の総額を変えずに通貨を足すと落ち込みが約 3 分の 2 になる(15 年、登録した基準を通過)。
+#   この商品がその時刻に買えるか・倍率が 1.95 か・拒否の出方を確かめる。EURJPY 02:00 は EURJPY_02D が既にある。実口座の発注は変えない。起動は既存の 23:58・01:58・04:58 のタスク。
+DEMO_LEGS += [_dl(f"{p}_{h}D", p, "HIGH", f"{h}:00", "06:00", False, [1,2,3,4], "23H", cond4h=True) for p, h in (("EURJPY", "00"), ("EURJPY", "05"), ("GBPJPY", "00"), ("GBPJPY", "02"), ("GBPJPY", "05"))]
 SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
 def demo_legs_for_slot(now_jst, window_min=5):
     out = []
