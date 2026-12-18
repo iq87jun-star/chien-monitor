@@ -176,9 +176,13 @@ def test_v116_fast_path_tries_every_leg_before_retrying(monkeypatch):
         order = [p for p, _ in sends]
         assert order[:5] == ["USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY"]                       # 1 巡目: 全脚を 1 回ずつ
         assert order[5:10] == ["USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY"]                     # 2 巡目: 拒否された脚(今回は全部)
-        assert order[10:] == ["USDJPY", "EURJPY", "CADJPY"] and n == {"USDJPY": 3, "EURJPY": 3, "GBPJPY": 2, "CHFJPY": 2, "CADJPY": 3}   # 3 巡目で打ち切り
+        assert order[10:13] == ["USDJPY", "EURJPY", "CADJPY"] and (n["EURJPY"], n["GBPJPY"], n["CHFJPY"]) == (3, 2, 2)   # 3 巡目まで全脚
+        # v1.59: 213 が続く脚(USDJPY・CADJPY)は 3 巡で打ち切らず、発注の開始から 38 秒(= 定刻 +30 秒)まで続ける。4 巡目からは 1 巡 2.4 秒以上
+        assert set(order[13:]) == {"USDJPY", "CADJPY"} and n["USDJPY"] == n["CADJPY"] and 10 <= n["USDJPY"] <= L.FAST_RETRY_HARD_MAX
+        t0 = sends[0][1]; assert L.FAST_RETRY_UNTIL_S - L.FAST_BUY_DELAY - 3.0 <= sends[-1][1] - t0 <= L.FAST_RETRY_UNTIL_S - L.FAST_BUY_DELAY + 3.0
         gaps = [round(b[1] - a[1], 3) for a, b in zip(sends, sends[1:])]
-        assert all(abs(g - L.FAST_GAP) < 1e-6 for g in gaps)                                         # 送信間隔は 1.2 秒(応答待ち込み)
+        assert all(abs(g - L.FAST_GAP) < 1e-6 for g in gaps[:12])                                    # 3 巡目までの送信間隔は 1.2 秒(応答待ち込み)
+        uj = [tt for p, tt in sends if p == "USDJPY"]; assert all(b - a >= L.FAST_RETRY_ROUND_S - 1e-6 for a, b in zip(uj[2:], uj[3:]))   # 4 巡目からは同じ脚を 2.4 秒以上あけて
         assert sends[4][1] - sends[0][1] < 5.0                                                       # 5 本目の 1 回目は 1 本目の 4.8 秒後(11/20 は 20 秒後)
         rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
         assert len(rows) == 6 and sum(",7000,5,1.5," in r for r in rows) == 3 and sum("buy 拒否 [213]" in r for r in rows) == 2
@@ -768,7 +772,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.58" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.59" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -828,7 +832,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.58" and L.UJ_SIZING
+    assert L.VERSION == "1.59" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1592,3 +1596,28 @@ def test_v157_demo_here_flag(monkeypatch, tmp_path):
     saved = []; monkeypatch.setattr(L, "load_config", lambda: {"role": "standby"}); monkeypatch.setattr(L, "save_config", lambda c: saved.append(c))
     monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--demo-here", "on", "--out", str(tmp_path)]); assert L.main() == 0 and saved[-1] == {"role": "standby", "demo_on_standby": True}
     monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--demo-here", "off", "--out", str(tmp_path)]); assert L.main() == 0 and saved[-1]["demo_on_standby"] is False
+
+
+# ---- v1.59: 15M の一時的な拒否は定刻 +30 秒まで再試行 ----
+def test_v159_fast_retry_until_plus_30s(monkeypatch):
+    """12/18 の仲値: 5 本中 3 本が 213 を 3 回で不成立(追補331)。遅れて通る場合は約定させ、一時的でない拒否はすぐ打ち切る。"""
+    clock = {"t": 5000.0}; sends = []; n = {}
+    monkeypatch.setattr(L.time, "time", lambda: clock["t"]); monkeypatch.setattr(L.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s)); monkeypatch.setattr(L, "sleep_until", lambda t: None)
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 300000}}
+        if path == "/trading/buy":
+            p = body["contract"][:6]; n[p] = n.get(p, 0) + 1; sends.append((p, clock["t"])); clock["t"] += 0.9
+            if p == "USDJPY" and clock["t"] - 5000.0 < 20: return 200, {"status": "fail", "data": None, "errors": [{"errorCode": 213, "description": "rate shifted"}]}   # 発注の開始から 20 秒(定刻 +12 秒)まで拒否
+            if p == "EURJPY": return 200, {"status": "fail", "data": None, "errors": [{"errorCode": 101, "description": "insufficient"}]}                              # 一時的でない拒否
+            return 200, {"status": "success", "data": {"trade": 9, "order_properties": {"strike": 1.5}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    async def fake_scan(wss, key, secs, done=None):
+        return [upd(f"{p}|FE|15M|HIGHLOW|LOW", "2026-11-20T01:05:00.000Z", "1.85", status="Unknown") for p in ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan)
+    with tempfile.TemporaryDirectory() as tmp:
+        assert L.run_entries("demo", DEMO, tmp, L.Log(os.path.join(tmp, "l.jsonl")), dt.datetime(2026, 11, 20, 9, 54, tzinfo=L.JST)) == 0
+        assert n["EURJPY"] == 2 and n["GBPJPY"] == n["CHFJPY"] == n["CADJPY"] == 1          # 一時的でない拒否は 2 巡目で打ち切り(1 巡目は全脚を 1 回ずつ)
+        assert n["USDJPY"] > L.FAST_MAX_ATTEMPTS and 19.0 <= sends[-1][1] - 5000.0 <= 24.0   # 3 回で打ち切らず、通るようになった時点(約 20 秒後)で約定して終わる
+        rows = open(os.path.join(tmp, "live_entries_demo.csv"), encoding="utf-8").read().splitlines()
+        assert sum(",7000,9,1.5," in r for r in rows) == 4 and sum("buy 拒否 [101]" in r for r in rows) == 1 and any(r.startswith("2026-11-20,USDJPY_NK") and ",7000,9," in r for r in rows)

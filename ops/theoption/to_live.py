@@ -38,13 +38,13 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.58"
+VERSION = "1.59"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
          "real": ("https://api.theoption.com/v1", "wss://gateway.theoption.com/v1/ws")}
 MAX_STAKE = 200000; SCAN_SECS = 20; DAILY_STAKE_CAP = 600000   # 1 日のベット合計の上限(v1.8: 月曜 72,700 + ゴトー日の仲値 35,000、25 日なら 52,500 = 125,200。月曜 ×1.5 と 25 日が重なる 161,550 も収める)
-FAST_MAX_ATTEMPTS = 3; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
+FAST_MAX_ATTEMPTS = 3; FAST_RETRY_UNTIL_S = 30.0; FAST_RETRY_ROUND_S = 2.4; FAST_RETRY_HARD_MAX = 20; FAST_PRESCAN_SECS = 35; FAST_BUY_DELAY = -8.0; FAST_GAP = 1.2   # v1.5: 15M 脚は定刻の 25 秒前から契約を先読みし、定刻 +1 秒に 1.2 秒間隔で発注
 # v1.25(追補141・ユーザー決定 2026-12-01「進めて」): 仲値の発注を定刻の 4 秒前(09:54:56)から始める(間隔 1.2 秒は同じ = API の 1 秒 1 回の制限内)。先読みは定刻 −35 秒から。
 #   10 年のティック: 定刻の前 10 秒は勝率が平ら(約 65%)、定刻 +2 秒から落ちる(63%)。5 本の時刻割り +1,+2,+4,+6,+7 秒 64.1% → −4,−3,−1,0,+1 秒 65.6%。
 # v1.37(追補203 Q085・ユーザー決定 2026-12-04「進めて」): 開始を定刻の 8 秒前(09:54:52)に。実口座 4 日分の発注 47 回で、定刻の 1.5 秒以上前は 2/2 約定、
@@ -1397,6 +1397,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
                 except Exception as e: log.write("error", "prep " + repr(e)[:200])
         log.write("prep", {"legs": sorted(pre), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]}); sleep_until(entry0)
     if fast: sleep_until(entry0 + dt.timedelta(seconds=FAST_BUY_DELAY))   # 先読みでそろっていれば発注の開始時刻(v1.25: 定刻 −4 秒)まで待つ。その後に出たならすぐ発注
+    fast_t0 = time.time()   # v1.59: 15M の発注を始めた時刻(= 定刻 + FAST_BUY_DELAY の見込み)。再試行の打ち切りはここから数える
     csv_path = os.path.join(out_dir, f"live_entries_{account}.csv")
     hdr = ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"]
     deadline = entry0 + dt.timedelta(minutes=STALE_RETRY_DEADLINE_MIN); pending = []; last_send = [0.0]
@@ -1492,14 +1493,21 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             pending.append([leg, c, stake, attempt, resp]); time.sleep(FAST_GAP); continue
         finalize(leg, c, stake, resp)
         time.sleep(random.uniform(4.0, 8.0))   # v1.1a: 発注を数秒ずつ分散(15M は pace() で送信間隔 1.2 秒)
-    # v1.16: 15M の再試行。拒否された脚を 2 巡目・3 巡目で順に試す(1 脚あたり最大 FAST_MAX_ATTEMPTS 回、送信間隔は FAST_GAP)。1 分遅れると勝率が落ちる脚なので粘らない
+    # v1.16: 15M の再試行。拒否された脚を 2 巡目・3 巡目で順に試す(送信間隔は FAST_GAP)。
+    # v1.59(追補331・332 Q172・ユーザー決定 2026-12-18「進めて」): 一時的な拒否(213 = 値が動いている最中)は、3 巡で打ち切らずに定刻 +FAST_RETRY_UNTIL_S 秒まで続ける。
+    #   10 年のティックで、+30 秒に遅れても勝率 61.9%(分岐 54.05%)、買える割合が約 6 割 → 9 割、予定 1 本あたりの期待値が約 3 割増。+60 秒は頭打ち。
+    #   4 巡目からは 1 巡 FAST_RETRY_ROUND_S 秒以上あける(同じ脚を詰めて出し続けない)。一時的でない拒否(残高不足・契約無効)はその場で打ち切る。1 脚あたり最大 FAST_RETRY_HARD_MAX 回。
+    fast_deadline = fast_t0 + (FAST_RETRY_UNTIL_S - FAST_BUY_DELAY); rounds = 1
     while fast and pending:
+        rounds += 1; r0 = time.time()
         for item in list(pending):
             leg, c, stake, attempt, resp = item
             pace(); item[3] = attempt + 1; item[4] = resp = try_buy(leg, c, stake, attempt + 1)
             if resp.get("status") == "success": finalize(leg, c, stake, resp); pending.remove(item); continue
-            log.say(leg["id"], "buy 拒否", err_codes(resp), str(resp)[:160])
-            if item[3] >= FAST_MAX_ATTEMPTS: finalize(leg, c, stake, resp); pending.remove(item)
+            codes = err_codes(resp); log.say(leg["id"], "buy 拒否", codes, str(resp)[:160])
+            if not (set(codes) & TRANSIENT_CODES) or item[3] >= FAST_RETRY_HARD_MAX or (item[3] >= FAST_MAX_ATTEMPTS and time.time() >= fast_deadline):
+                finalize(leg, c, stake, resp); pending.remove(item)
+        if pending and rounds >= FAST_MAX_ATTEMPTS and time.time() - r0 < FAST_RETRY_ROUND_S: time.sleep(FAST_RETRY_ROUND_S - (time.time() - r0))
     # v1.5a/v1.14: 保留の脚を STALE_RETRY_SECS おきに一巡ずつ再試行し、配信が戻った脚から約定させる。定刻 +STALE_RETRY_DEADLINE_MIN 分で打ち切り
     while pending:
         for item in list(pending):   # v1.43: 打ち切りは脚ごと(23H 30 分 / 1H 10 分 / 月末の値決めの直後 2 分)
