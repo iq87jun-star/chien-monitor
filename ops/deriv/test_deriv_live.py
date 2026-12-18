@@ -58,3 +58,20 @@ def test_settle_and_rows(tmp_path):
 def test_main_without_keys(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("DERIV_PAT", raising=False); monkeypatch.delenv("DERIV_APP_ID", raising=False)
     assert D.main(["--run", "--out", str(tmp_path)]) == 2 and D.main(["--plan"]) == 0
+
+
+def test_v06_repeat(tmp_path, monkeypatch):
+    out = str(tmp_path); ws = WS(161.80, 161.95); leg = _leg()
+    class CM:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return ws
+        async def __aexit__(self, *a): return False
+    async def fake_buy(w, lg, o, log, **k): return await D.buy_leg(w, lg, o, log, now_fn=lambda: lg["t"].astimezone(D.UTC), sleep=_nosleep)
+    assert D.REPEAT == 3 and asyncio.run(D.run_entries("wss://x", [leg], out, D.Log(out), connect=CM)) == 0
+    rows = D.read_rows(out); assert [r["leg"] for r in rows] == ["UJ02", "UJ02#2", "UJ02#3"] and all(r["status"] == "open" for r in rows)   # 3 本とも別の行
+    assert asyncio.run(D.run_entries("wss://x", [leg], out, D.Log(out), connect=CM)) == 0 and len(D.read_rows(out)) == 4                   # 同じ日にもう一度走っても 1 本目の lock で止まる(見送りの行が 1 つ)
+    out2 = str(tmp_path / "b"); ws2 = WS(161.80, 161.95, buy_ok=False)
+    class CM2(CM):
+        async def __aenter__(self): return ws2
+    assert asyncio.run(D.run_entries("wss://x", [_leg(1)], out2, D.Log(out2), connect=CM2)) == 0 and [r["status"] for r in D.read_rows(out2)] == ["拒否"]   # 断られたら続きは買わない
+async def _nosleep(s): pass

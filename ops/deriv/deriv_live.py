@@ -8,7 +8,8 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.5"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.6"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
 NIGHT = [dict(id="UJ02", sym="frxUSDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"), dict(id="AJ02", sym="frxAUDJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"),
@@ -126,8 +127,12 @@ async def run_entries(url, legs, out, log, connect=None):
     ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None); rows = read_rows(out)
     async with (connect or websockets.connect)(url, ssl=ctx, open_timeout=20) as ws:
         for leg in legs:
-            try: rows.append(await buy_leg(ws, leg, out, log))
-            except Exception as e: log.write("error", {"leg": leg["id"], "error": repr(e)[:200]})
+            for k in range(REPEAT):   # v0.6: 同じ脚を続けて買う(2 本目からは id に #2・#3 を付けて別の行にする)
+                lk = leg if k == 0 else dict(leg, id=f"{leg['id']}#{k + 1}")
+                try: row = await buy_leg(ws, lk, out, log)
+                except Exception as e: log.write("error", {"leg": lk["id"], "error": repr(e)[:200]}); break
+                rows.append(row)
+                if row.get("status") != "open": break   # 見送り・拒否なら続きは買わない
     write_rows(out, rows); return 0
 
 async def run_settle(url, out, log, connect=None):
@@ -139,6 +144,8 @@ async def run_settle(url, out, log, connect=None):
             j = await call(ws, {"proposal_open_contract": 1, "contract_id": int(r["contract_id"])}); c = j.get("proposal_open_contract") or {}
             if c.get("status") in ("won", "lost", "sold", "cancelled"): r["status"] = c["status"]; r["profit"] = c.get("profit", ""); n += 1
         bal = (await call(ws, {"balance": 1})).get("balance") or {}
+        try: log.write("limits", (await call(ws, {"get_limits": 1})))   # v0.6: 口座の上限(持てる本数・払い戻しの合計など)が読めれば記録する。読めなくても続ける
+        except Exception as e: log.write("limits", {"error": repr(e)[:160]})
     write_rows(out, rows); done = [r for r in rows if r.get("status") in ("won", "lost")]
     log.write("settle", {"new": n, "won": sum(r["status"] == "won" for r in done), "lost": sum(r["status"] == "lost" for r in done), "demo_balance": bal.get("balance")}); return 0
 
