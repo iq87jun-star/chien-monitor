@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.6"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.7"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -18,6 +18,11 @@ NIGHT = [dict(id="UJ02", sym="frxUSDJPY", ct="CALL", hm=(2, 0), dur=240, cond="d
 #   Deriv は 1 契約の払い戻しに上限があるので、通貨と時刻を増やして本数を増やす。04:00 の 3 本は 2 時間(06:00 JST 判定)。03:58 のタスクが要る(deriv_setup.ps1)。
 NIGHT += [dict(id="EJ02", sym="frxEURJPY", ct="CALL", hm=(2, 0), dur=240, cond="down4h"), dict(id="UJ04", sym="frxUSDJPY", ct="CALL", hm=(4, 0), dur=120, cond="down4h"),
           dict(id="EJ04", sym="frxEURJPY", ct="CALL", hm=(4, 0), dur=120, cond="down4h"), dict(id="GJ04", sym="frxGBPJPY", ct="CALL", hm=(4, 0), dur=120, cond="down4h")]
+# v0.7(追補336〜338 Q174・ユーザー決定 2026-12-18「お願いします」): USDJPY の 1 時間を、毎正時ではなく 15 分きざみの時刻に分けて建てる(04:15〜04:45 は通年、05:15・05:45 は冬だけ)。
+#   正時の 04:00 建ての 1 時間は 55% に届かず、04:15〜04:45 は 58〜63%。時刻を分けるとぶれが減る。記録を分けるため、この 5 本は 1 本ずつ(rep=1)。05:30 は直近が弱く見送り。タスクが 5 つ要る(deriv_setup.ps1)。
+NIGHT += [dict(id="UJ0415", sym="frxUSDJPY", ct="CALL", hm=(4, 15), dur=60, cond="down4h", rep=1), dict(id="UJ0430", sym="frxUSDJPY", ct="CALL", hm=(4, 30), dur=60, cond="down4h", rep=1),
+          dict(id="UJ0445", sym="frxUSDJPY", ct="CALL", hm=(4, 45), dur=60, cond="down4h", rep=1), dict(id="UJ0515", sym="frxUSDJPY", ct="CALL", hm=(5, 15), dur=60, cond="down4h", rep=1, winter=True),
+          dict(id="UJ0545", sym="frxUSDJPY", ct="CALL", hm=(5, 45), dur=60, cond="down4h", rep=1, winter=True)]
 COLS = ["date", "leg", "symbol", "contract_type", "duration_min", "t_buy_utc", "stake", "payout", "ratio", "spot", "ref_spot", "contract_id", "status", "profit", "note"]
 
 def us_dst(d):
@@ -42,7 +47,9 @@ def roll_time(day_jst):
 def legs_on(day):
     out = []
     if day.weekday() in (1, 2, 3, 4):
-        for l in NIGHT: out.append(dict(l, t=dt.datetime(day.year, day.month, day.day, *l["hm"], tzinfo=JST)))
+        for l in NIGHT:
+            if l.get("winter") and us_dst(day - dt.timedelta(days=1)): continue   # v0.7: 冬だけの脚(NY の日付 = JST の前日で判定)
+            out.append(dict(l, t=dt.datetime(day.year, day.month, day.day, *l["hm"], tzinfo=JST)))
     rt = roll_time(day)
     if ROLL_ON and rt and not boj_week(day): out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
     return sorted(out, key=lambda l: l["t"])
@@ -127,7 +134,7 @@ async def run_entries(url, legs, out, log, connect=None):
     ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None); rows = read_rows(out)
     async with (connect or websockets.connect)(url, ssl=ctx, open_timeout=20) as ws:
         for leg in legs:
-            for k in range(REPEAT):   # v0.6: 同じ脚を続けて買う(2 本目からは id に #2・#3 を付けて別の行にする)
+            for k in range(leg.get("rep", REPEAT)):   # v0.6: 同じ脚を続けて買う(2 本目からは id に #2・#3 を付けて別の行にする)
                 lk = leg if k == 0 else dict(leg, id=f"{leg['id']}#{k + 1}")
                 try: row = await buy_leg(ws, lk, out, log)
                 except Exception as e: log.write("error", {"leg": lk["id"], "error": repr(e)[:200]}); break
