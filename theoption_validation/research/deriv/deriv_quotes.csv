@@ -219,3 +219,7 @@ t_utc,spec,symbol,contract_type,expiry_utc,minutes_to_expiry,stake,payout,ratio,
 2026-12-18 17:04:02,night02_fix,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.473
 2026-12-18 17:04:02,night02_fix,frxAUDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,104.445
 2026-12-18 17:04:02,night02_fix,frxAUDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,104.445
+2026-12-18 20:04:08,uj05,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,161.687
+2026-12-18 20:04:08,uj05,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""date_expiry""}, ""message"": ""Contract must expire during trading hours.""}",240,161.687
+2026-12-18 20:04:08,uj05_fix,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.687
+2026-12-18 20:04:08,uj05_fix,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.687
