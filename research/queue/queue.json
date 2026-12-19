@@ -5990,6 +5990,38 @@
    ],
    "note": "模型 = Q331 の簡易の月曜 4 銘柄。型 = T1 200 日線の縮小 / T2 VIX の切り替え / T3 SKEW の見送り の あり・なし。判定 = ③ で Sharpe が高く最悪月が悪くない → 成立。②① は照合。成立しない決まりは知らせて原理に書く(配備の提案はしない)。",
    "result": "成立 1 / 3。200 日線の縮小は ③ でも成立(Sharpe −0.65 対 −0.71)。VIX の決済の切り替えは ③ で逆(合計 −47.2 対 −25.8%)、SKEW の見送りも ③ で成立しない(Sharpe −0.76 対 −0.65)。配備の提案はしない。15 年の口座の形で別に確かめる(I-35・I-36)。"
+  },
+  {
+   "id": "Q342",
+   "slug": "instant_without_vix_exit_switch",
+   "status": "registered",
+   "cells": 2,
+   "order": 176,
+   "registered": "2026-12-20",
+   "title": "Instant で VIX による決済の切り替えを外した場合(GBPJPY だけ・D4・セル 2)",
+   "program": "毎朝の改良検証(I-35・2026-12-20)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "模型 = Q337。型 = G(GBPJPY 3.222 + R4)・D(D4 + R4)で切り替えなし(常に 24 時間後・休む印も数え直す)。判定 = 3 期間とも止まる ≤ あり + 2・②① の届く ≥ あり − 3・どれかで止まる −5 以上。照合 = Q337 の表。"
+  },
+  {
+   "id": "Q343",
+   "slug": "ftmo7058_without_skew_gate",
+   "status": "registered",
+   "cells": 1,
+   "order": 177,
+   "registered": "2026-12-20",
+   "title": "FTMO 7058 で SKEW の見送りを外した場合(セル 1)",
+   "program": "毎朝の改良検証(I-36・2026-12-20)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "②① = Q310 の口座模型(12/18 の残高)で SKEW あり / なし。③ = Q331 の簡易の週次(見送った週は 0・同じ開始週)。判定 = 口座模型で ev_ok かつ ③ の失格が あり 以下。照合 = Q330 の基準行。"
   }
  ],
  "runs": [
