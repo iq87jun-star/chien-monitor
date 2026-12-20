@@ -51,6 +51,11 @@
   .off { font-size: 12px; color: var(--sub); }
   .lead-form { text-align: left; margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
   .lead-form label { display: block; font-size: 14px; margin-top: 8px; }
+  .also-opt { border: 0; padding: 0; margin: 10px 0 0; font-size: 14px; }
+  .also-opt legend { padding: 0; }
+  .also-opt label { display: inline-block !important; margin: 6px 14px 0 0 !important; }
+  .also-opt input { display: inline !important; width: auto !important; margin: 0 4px 0 0 !important; }
+  .also-opt small { display: block; color: var(--sub); margin-top: 4px; }
   .shots-opt input { display: inline !important; width: auto !important; margin: 0 4px 0 0 !important; }
   .lead-form input { display: block; width: 100%; margin-top: 4px; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
   .notice { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
@@ -111,6 +116,11 @@
         <p class="hint">相談番号を発行します。XのDMでこの番号を送っていただくと、査定結果を見ながらご案内できます。</p>
         <label>Xのユーザー名またはお名前(任意)<input type="text" id="leadHandle" placeholder="@your_id" autocomplete="off" inputmode="latin" /></label>
         <label>ご希望の金額(任意・万円)<input type="number" id="leadWish" min="0" step="0.5" placeholder="例: 5" /></label>
+        <fieldset class="also-opt" id="alsoOpt" hidden>
+          <legend>同じアカウントで、ほかのゲームも遊んでいますか?(任意)</legend>
+          <span id="alsoList"></span>
+          <small>原神・スタレ・ゼンゼロは1つのアカウントにまとまっていることがあります。セットなら、まとめて査定・出品できます。</small>
+        </fieldset>
         <label class="shots-opt" id="shotsOpt" hidden><input type="checkbox" id="leadShots" checked /> <span id="shotsLabel"></span></label>
         <div class="row"><button class="btn" id="leadBtn" type="button">相談番号を発行する</button></div>
         <div class="notice" id="leadDone" hidden></div>
@@ -133,6 +143,7 @@ import { estimate } from "./lib/estimate.js";
 
 // 連絡先(Discord の招待リンクができたら入れる)
 const X_URL = "https://x.com/Meruru_Genshin";
+const HOYO_SET = { "genshin-impact": "原神", houkaistarrail: "スタレ", zzz: "ゼンゼロ" };
 const PAGE_URL = "https://game-souba.com/hoyo/satei/";
 // 画像の読み取り(Claude)は Worker が受ける。game-souba.com(GitHub Pages)からは Worker の URL に送る
 const API = /(^localhost$|\.workers\.dev$)/.test(location.hostname) ? "" : "https://satei.iq87jun.workers.dev";
@@ -273,6 +284,10 @@ $("estBtn").addEventListener("click", async () => {
     logEvent({ kind: "dm", game, chars: roster(), low: r.low, high: r.high }, true);
     $("leadForm").hidden = false;
     $("shotsOpt").hidden = images.length === 0;
+    // セット垢の質問: 今のゲーム以外の HoYoverse 作品を選べるようにする(鳴潮のときは出さない)
+    const others = Object.entries(HOYO_SET).filter(([g]) => g !== game);
+    $("alsoOpt").hidden = !HOYO_SET[game];
+    $("alsoList").innerHTML = others.map(([g, n]) => `<label><input type="checkbox" value="${g}" />${n}</label>`).join("");
     $("shotsLabel").textContent = `${SHOTS_LABEL}(${images.length}枚)`;
     $("leadForm").scrollIntoView({ behavior: "smooth", block: "center" });
   };
@@ -284,14 +299,16 @@ $("estBtn").addEventListener("click", async () => {
     $("leadDone").textContent = "発行しています…";
     try {
       const wish = Number(String($("leadWish").value).normalize("NFKC"));
+      const also = HOYO_SET[game] ? [...$("alsoList").querySelectorAll("input:checked")].map((i) => i.value) : [];
       const res = await fetch(`${API}/api/lead`, {
         method: "POST",
         headers: { "content-type": "text/plain" },
-        body: JSON.stringify({ game, sid: SID, handle: $("leadHandle").value.trim() || undefined, wish: wish > 0 ? Math.round(wish * 10000) : undefined, chars: roster(), low: r.low, high: r.high }),
+        body: JSON.stringify({ game, sid: SID, handle: $("leadHandle").value.trim() || undefined, wish: wish > 0 ? Math.round(wish * 10000) : undefined, also, chars: roster(), low: r.low, high: r.high }),
       });
       const out = await res.json().catch(() => ({ ok: false, error: `通信エラー(${res.status})` }));
       if (!out.ok) throw new Error(out.error);
-      const msg = `【No.${out.no}】査定ツールから買取の相談です(査定額 ${range(r)}${r.capped ? "・個別査定希望" : ""})`;
+      const setTxt = also.length ? `・同じアカウントに${also.map((g) => HOYO_SET[g]).join("・")}もあり` : "";
+      const msg = `【No.${out.no}】査定ツールから買取の相談です(査定額 ${range(r)}${r.capped ? "・個別査定希望" : ""}${setTxt})`;
       let copied = false;
       try { await navigator.clipboard.writeText(msg); copied = true; } catch {}
       $("leadDone").innerHTML = `相談番号は <b>No.${out.no}</b> です。<br>XのDMで次の文面を送ってください${copied ? "(コピー済み)" : ""}:<br>「<span id="leadMsg">${msg}</span>」

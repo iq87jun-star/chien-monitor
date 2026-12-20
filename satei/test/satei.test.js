@@ -120,6 +120,10 @@ test("代理出品: 査定ページからの相談と集計画面の更新を確
   // 全角の「＠」付きでもユーザー名として読む
   assert.equal(validLead({ game: "genshin-impact", handle: "＠Abc_1" }, games).handle, "Abc_1");
   assert.equal(validLead({ game: "x" }, games), null);
+  // セット垢: 同じ HoYoverse アカウントのほかのゲームはメモに残す(自分のゲーム・鳴潮・重複・知らない値は入れない)
+  const games3 = ["genshin-impact", "houkaistarrail", "zzz", "wutheringwaves"];
+  assert.equal(validLead({ game: "zzz", also: ["houkaistarrail", "zzz", "wutheringwaves", "houkaistarrail", "x"] }, games3).memo, "セット垢: 同じアカウントで スタレ も遊んでいる");
+  assert.equal(validLead({ game: "zzz", also: "houkaistarrail" }, games3).memo, null);
   assert.equal(validLead({ game: "houkaistarrail" }, games).handle, null);
   assert.deepEqual(validPatch({ status: "出品中", wish: "70000", next_at: "2026-10-10", post_url: "https://evil.example/", handle: "", memo: " m " }), {
     status: "出品中", wish: 70000, next_at: "2026-10-10", post_url: null, handle: null, memo: "m",
