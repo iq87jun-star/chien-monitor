@@ -80,6 +80,9 @@ const yen = (v) => (Number.isInteger(v) && v >= 0 && v < 100_000_000 ? v : null)
 const date = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 // 査定ページからの相談(公開)。ユーザー名・希望額は任意
+// 1つの HoYoverse アカウントにまとまることがあるゲーム(鳴潮は別会社なので入れない)
+export const HOYO_SET = { "genshin-impact": "原神", houkaistarrail: "スタレ", zzz: "ゼンゼロ" };
+
 export function validLead(body, games) {
   if (!body || !games.includes(body.game)) return null;
   // @ID として読めない入力(「じゃるぎ」のような表示名など)は断らず、呼び名として受け取る
@@ -90,7 +93,10 @@ export function validLead(body, games) {
     .map((c) => ({ name: clean(c?.name, 30), cons: Math.min(6, Math.max(0, Number(c?.cons) | 0)), mochi: Boolean(c?.mochi) }))
     .filter((c) => c.name);
   // チェック式の査定(グラブル・ウマ娘・第五人格)は、答えた内容を文字にしてメモに残す
-  const memo = clean(body.detail, 800) || null;
+  // HoYoverse の3作は1つのアカウントにまとまっていることがあるので、同じアカウントのほかのゲームもメモに残す(セット垢)
+  const also = (Array.isArray(body.also) ? body.also : []).filter((g, i, a) => g !== body.game && HOYO_SET[g] && a.indexOf(g) === i);
+  const setNote = also.length ? `セット垢: 同じアカウントで ${also.map((g) => HOYO_SET[g]).join("・")} も遊んでいる` : "";
+  const memo = [clean(body.detail, 800), setNote].filter(Boolean).join("\n") || null;
   return { game: body.game, handle, name, chars, low: yen(body.low), high: yen(body.high), wish: yen(body.wish), sid: clean(body.sid, 40), memo };
 }
 
