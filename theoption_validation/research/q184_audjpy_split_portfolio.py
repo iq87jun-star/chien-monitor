@@ -81,3 +81,15 @@ for rule in (True,False):
         if nm.startswith("(a)"): base=r
         v="" if nm.startswith("(a)") else (" → 提案" if r[0]>=base[0] and r[1]>=base[1] and r[2]>=1.03*base[2] else " → 見送り")
         print("  %-32s 年の利益 %5.1f 万(前半 %5.1f / 後半 %5.1f)| 15 年の最大 DD %4.1f 万 | 利益÷DD 前半 %.2f 後半 %.2f 15 年 %.2f(今の %+.0f%%)%s"%(nm,c[0]/1e4,a[0]/1e4,b[0]/1e4,c[1]/1e4,r[0],r[1],r[2],100*(r[2]/base[2]-1),v))
+
+print("== v1.61(夜の EURJPY・GBPJPY を半額で上乗せ)を入れた形を元にした場合。決まり込み")
+def W2(**kw):
+    w=W(**kw); w[ix["候補 夜 EURJPY"]]=0.5; w[ix["候補 夜 GBPJPY"]]=0.5; return w
+B2={}
+for nm,w in (("(a') v1.61 = 02:00 の 1 本",W2()),("(b') 3 本 00:00・02:00・05:00",W2(AJ02=1/3,AJ00=1/3,AJ05=1/3)),("(c') 02:00 + 04:00 を半額",W2(AJ04=.5)),("(c') 02:00 + 05:00 を半額",W2(AJ05=.5)),("(c') 02:00 + 04:00・05:00 を 1/4 ずつ",W2(AJ04=.25,AJ05=.25))):
+    for rule in (True,False):
+        x=with_rule(w) if rule else M@w; a=stat(x,H1); b=stat(x,H2); c=stat(x,ALL); r=(a[0]/a[1],b[0]/b[1],c[0]/c[1])
+        if nm.startswith("(a"): B2[rule]=r
+        base=B2
+        v="" if nm.startswith("(a") else (" → 提案" if r[0]>=base[rule][0] and r[1]>=base[rule][1] and r[2]>=1.03*base[rule][2] else " → 見送り")
+        print("  %-32s %s 年の利益 %5.1f 万 | 15 年の最大 DD %4.1f 万 | 利益÷DD 前半 %.2f 後半 %.2f 15 年 %.2f(%+.0f%%)%s"%(nm,"決まり込み" if rule else "決まりなし",c[0]/1e4,c[1]/1e4,r[0],r[1],r[2],100*(r[2]/base[rule][2]-1),v))
