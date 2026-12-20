@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.7"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.8"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -23,6 +23,10 @@ NIGHT += [dict(id="EJ02", sym="frxEURJPY", ct="CALL", hm=(2, 0), dur=240, cond="
 NIGHT += [dict(id="UJ0415", sym="frxUSDJPY", ct="CALL", hm=(4, 15), dur=60, cond="down4h", rep=1), dict(id="UJ0430", sym="frxUSDJPY", ct="CALL", hm=(4, 30), dur=60, cond="down4h", rep=1),
           dict(id="UJ0445", sym="frxUSDJPY", ct="CALL", hm=(4, 45), dur=60, cond="down4h", rep=1), dict(id="UJ0515", sym="frxUSDJPY", ct="CALL", hm=(5, 15), dur=60, cond="down4h", rep=1, winter=True),
           dict(id="UJ0545", sym="frxUSDJPY", ct="CALL", hm=(5, 45), dur=60, cond="down4h", rep=1, winter=True)]
+# v0.8(追補352・353 Q180・ユーザー決定 2026-12-19「お願いします」): 月曜 10:00 JST の AUDCHF、3 時間、Rise(条件なし・1 本)。
+#   通貨 15 × 15 分きざみ × 長さ 9 種類の総当たりで、夜の円のほかに両方の期間を通った唯一の系統(63.3% → 60.1%、直近 3 年 63.6%)。10:00 の一点に集まるので時刻は分けない。
+#   この商品があるか・倍率・約定を確かめる。09:58 のタスクが要る(deriv_setup.ps1)。
+MONDAY = [dict(id="ACM10", sym="frxAUDCHF", ct="CALL", hm=(10, 0), dur=180, cond=None, rep=1)]
 COLS = ["date", "leg", "symbol", "contract_type", "duration_min", "t_buy_utc", "stake", "payout", "ratio", "spot", "ref_spot", "contract_id", "status", "profit", "note"]
 
 def us_dst(d):
@@ -50,6 +54,8 @@ def legs_on(day):
         for l in NIGHT:
             if l.get("winter") and us_dst(day - dt.timedelta(days=1)): continue   # v0.7: 冬だけの脚(NY の日付 = JST の前日で判定)
             out.append(dict(l, t=dt.datetime(day.year, day.month, day.day, *l["hm"], tzinfo=JST)))
+    if day.weekday() == 0:
+        for l in MONDAY: out.append(dict(l, t=dt.datetime(day.year, day.month, day.day, *l["hm"], tzinfo=JST)))
     rt = roll_time(day)
     if ROLL_ON and rt and not boj_week(day): out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
     return sorted(out, key=lambda l: l["t"])
