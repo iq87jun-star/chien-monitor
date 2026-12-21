@@ -225,3 +225,9 @@ t_utc,spec,symbol,contract_type,expiry_utc,minutes_to_expiry,stake,payout,ratio,
 2026-12-18 20:04:08,uj05_fix,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""Contract must expire during trading hours.""}",240,161.687
 2026-12-18 23:04:01,ea08,frxEURAUD,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""symbol""}, ""message"": ""This market is presently closed. Market will open at 2026-12-21 00:00:00.""}",240,1.65106
 2026-12-18 23:04:01,ea08,frxEURAUD,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""symbol""}, ""message"": ""This market is presently closed. Market will open at 2026-12-21 00:00:00.""}",240,1.65106
+2026-12-21 00:55:53,nakane,frxUSDJPY,CALL,2026-12-21 01:10,15,10.0,18.18,1.818,161.668,100.00,0.50,,25,161.634
+2026-12-21 00:55:54,nakane,frxUSDJPY,PUT,2026-12-21 01:10,15,10.0,17.46,1.746,161.668,100.00,0.50,,25,161.634
+2026-12-21 00:55:54,nakane,frxEURJPY,CALL,2026-12-21 01:10,15,10.0,18.19,1.819,172.77,100.00,0.50,,25,172.687
+2026-12-21 00:55:54,nakane,frxEURJPY,PUT,2026-12-21 01:10,15,10.0,17.13,1.713,172.77,100.00,0.50,,25,172.687
+2026-12-21 00:55:55,nakane,frxGBPJPY,CALL,2026-12-21 01:10,15,10.0,18.19,1.819,206.729,100.00,0.50,,25,206.631
+2026-12-21 00:55:55,nakane,frxGBPJPY,PUT,2026-12-21 01:10,15,10.0,17.13,1.713,206.73,100.00,0.50,,25,206.631
