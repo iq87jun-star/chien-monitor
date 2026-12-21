@@ -1,0 +1,11 @@
+﻿t_utc,test,payout,ask,spot,error_code,error
+2026-12-21 21:33:24,USDJPY PUT 満期 23:05 UTC(日替わりをまたぐ),,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-21 21:33:24,USDJPY PUT 満期 23:00:00 UTC(休止明けちょうど),,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-21 21:33:24,USDJPY PUT 満期 23:59:59 UTC(その日の終わり),,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-21 21:33:24,USDJPY PUT 長さ 90 分,,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-21 21:33:24,USDJPY PUT 長さ 2 時間,,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-21 21:33:24,USDJPY PUT 満期 21:49 UTC(休止の直前),,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-21 21:33:24,USDJPY PUT 満期 22:30 UTC(休止の中),,,,ContractBuyValidationError,Trading is not available from 21:50:00 to 23:00:00.
+2026-12-21 21:33:24,USDJPY PUT 長さ 1 日,21.85,10.0,161.691,,
+2026-12-21 21:33:24,GBPJPY PUT 満期 23:05 UTC,,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-21 21:33:24,EURJPY CALL 満期 23:15 UTC(夜の脚をまたぐ形),,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
