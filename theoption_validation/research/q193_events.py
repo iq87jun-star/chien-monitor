@@ -10,8 +10,11 @@ def us_dst(d):
 def load(p):
     z=np.load(os.path.join(Q,p+".npz")); sp=z["ask"]-z["bid"]; lim=3*np.nanmedian(sp[np.arange(N)%4==0]); return np.where(sp<=lim,(z["bid"]+z["ask"])/2,np.nan)
 MID={p:load(p) for p in ("USDJPY","EURJPY","GBPJPY","AUDJPY","EURUSD","GBPUSD","AUDUSD")}
+def raw(p):
+    z=np.load(os.path.join(Q,p+".npz")); return (z["bid"]+z["ask"])/2
+RAW={p:raw(p) for p in MID}      # 発表の瞬間は幅が広がるので、発表の時刻の値(動きの起点)だけは幅で除かない値を使う
 # 雇用統計の日の近似
-NFP=[]; uj=MID["USDJPY"]
+NFP=[]; uj=RAW["USDJPY"]
 for y in range(2012,2027):
     for m in range(1,13):
         best=None
@@ -37,6 +40,7 @@ for h in (15,17,20):
             if s-16<0 or any(np.isnan(v) for v in (m[s],m[s-16],m[x])) or not m[s]<m[s-16]: continue
             T.append((d,round(m[x],dg)>round(m[s],dg)))
     for en,es in EV.items():
+        if not [1 for d,w in T if d in es]: print("  %02d:00 JST 建て %s: 脚が無い(雇用統計は金曜の夜で、夜の脚は火〜金の朝だけ)"%((h+9)%24,en)); continue
         a=[w for d,w in T if d in es]; b=[w for d,w in T if d not in es]; a1=[w for d,w in T if d in es and d.year<2020]; a2=[w for d,w in T if d in es and d.year>=2020]
         z=z2(sum(a),len(a),sum(b),len(b)); hit=sum(a1)/len(a1)<0.5128 and sum(a2)/len(a2)<0.5128 and z<=-2.5
         print("  %02d:00 JST 建て %s: %.1f%%(前半 %.1f%% n%d / 後半 %.1f%% n%d)| それ以外 %.1f%%(n%d)| 差の z %+.1f %s"%((h+9)%24,en,100*sum(a)/len(a),100*sum(a1)/len(a1),len(a1),100*sum(a2)/len(a2),len(a2),100*sum(b)/len(b),len(b),z,"← 見送りの基準を通過" if hit else ""))
@@ -44,7 +48,7 @@ print("== (B) 発表の直後の動きに付く・逆らう")
 res=[]
 for en,dates,slot in (("FOMC",[d for d in FOMC if d.year>=2013],lambda d:(18 if us_dst(d) else 19)*4),("雇用統計",NFP,lambda d:(12 if us_dst(d) else 13)*4+2)):
     for p in ("USDJPY","EURUSD","GBPUSD","AUDUSD","EURJPY"):
-        m=MID[p]; dg=3 if p.endswith("JPY") else 5
+        m=MID[p]; r_=RAW[p]; dg=3 if p.endswith("JPY") else 5
         for fw in (1,4):
             for hz,be in ((4,0.5263),("NY",0.5128)):
                 for mode in ("付く","逆らう"):
@@ -52,8 +56,8 @@ for en,dates,slot in (("FOMC",[d for d in FOMC if d.year>=2013],lambda d:(18 if 
                     for d in dates:
                         if d not in DI: continue
                         s=DI[d]*96+slot(d); e=s+fw; x=(e+hz) if hz!="NY" else DI[d]*96+83
-                        if x<=e or x>=N or any(np.isnan(v) for v in (m[s],m[e],m[x])) or m[e]==m[s]: continue
-                        up=m[e]>m[s]; buy=up if mode=="付く" else not up; w=round(m[x],dg)>round(m[e],dg) if buy else round(m[x],dg)<round(m[e],dg)
+                        if x<=e or x>=N or any(np.isnan(v) for v in (r_[s],m[e],m[x])) or m[e]==r_[s]: continue
+                        up=m[e]>r_[s]; buy=up if mode=="付く" else not up; w=round(m[x],dg)>round(m[e],dg) if buy else round(m[x],dg)<round(m[e],dg)
                         k=int(d.year>=2020); o[k][0]+=1; o[k][1]+=int(w)
                     (n1,k1),(n2,k2)=o[0],o[1]
                     if n1<50 or n2<40: continue
