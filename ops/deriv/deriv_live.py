@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.8"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.9"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -27,6 +27,32 @@ NIGHT += [dict(id="UJ0415", sym="frxUSDJPY", ct="CALL", hm=(4, 15), dur=60, cond
 #   通貨 15 × 15 分きざみ × 長さ 9 種類の総当たりで、夜の円のほかに両方の期間を通った唯一の系統(63.3% → 60.1%、直近 3 年 63.6%)。10:00 の一点に集まるので時刻は分けない。
 #   この商品があるか・倍率・約定を確かめる。09:58 のタスクが要る(deriv_setup.ps1)。
 MONDAY = [dict(id="ACM10", sym="frxAUDCHF", ct="CALL", hm=(10, 0), dur=180, cond=None, rep=1)]
+# ---- v0.9(追補365・ユーザー決定 2026-12-22「でりぶも15万円軍資金で」「12本を12ドルで」): 本口座で動かす切り替え ----
+# 既定はデモのまま。本口座で動くのは、deriv_config.json に account = "real"・real_confirm = REAL_CONFIRM・start(開始日)があり、その日を過ぎている時だけ。
+# 本口座では: 全部の脚を 1 本ずつ(続けて買う試しはしない)、1 本の額は設定の stake(REAL_STAKE_MAX 以下)、記録は別の場所(…_real)。
+# 確定した損益の累計が最高値から max_dd ドルを超えて下がったら、新しい発注を止める(設定を直すまで止まったまま)。米ドル建て以外の口座・デモの接続先は使わない。
+REAL_CONFIRM = "REAL-MONEY-I-UNDERSTAND"; REAL_STAKE_MAX = 55.0; REAL_STAKE_MIN = 0.5
+def load_cfg(path=None):
+    try: c = json.load(open(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "deriv_config.json"), encoding="utf-8-sig"))
+    except Exception: c = {}
+    return c if isinstance(c, dict) else {}
+def real_mode(cfg, today):
+    """本口座で動かす条件がそろっていれば設定(stake・max_dd)を返す。そろっていなければ None(= デモ)。"""
+    try:
+        if cfg.get("account") != "real" or cfg.get("real_confirm") != REAL_CONFIRM: return None
+        if today < dt.date.fromisoformat(str(cfg.get("start"))): return None
+        stake = float(cfg.get("stake")); mdd = float(cfg.get("max_dd"))
+        if not (REAL_STAKE_MIN <= stake <= REAL_STAKE_MAX) or mdd <= 0: return None
+        return {"stake": stake, "max_dd": mdd}
+    except Exception: return None
+def dd_state(rows):
+    """確定した行(won / lost)を日付・買った時刻の順に並べ、損益の累計・最高値・落ち込みを返す。"""
+    cum = pk = 0.0
+    for r in sorted((r for r in rows if r.get("status") in ("won", "lost")), key=lambda r: (str(r.get("date")), str(r.get("t_buy_utc")))):
+        try: cum += float(r.get("profit") or 0)
+        except (TypeError, ValueError): continue
+        pk = max(pk, cum)
+    return {"cum": round(cum, 2), "peak": round(pk, 2), "dd": round(pk - cum, 2)}
 COLS = ["date", "leg", "symbol", "contract_type", "duration_min", "t_buy_utc", "stake", "payout", "ratio", "spot", "ref_spot", "contract_id", "status", "profit", "note"]
 
 def us_dst(d):
@@ -79,6 +105,20 @@ def pick_demo(accounts):
         if str(a.get("account_type", "")).lower() == "demo" and str(a.get("status", "active")).lower() in ("active", "enabled", ""): return a
     return None
 
+def pick_real(accounts):
+    """本口座(デモでない・米ドル建て)だけを選ぶ。"""
+    for a in accounts or []:
+        if str(a.get("account_type", "")).lower() not in ("demo", "") and str(a.get("currency", "")).upper() == "USD" and str(a.get("status", "active")).lower() in ("active", "enabled", ""): return a
+    return None
+def ws_url_real(pat, app_id, rest=rest):
+    st, j = rest("GET", "/trading/v1/options/accounts", pat, app_id)
+    acc = pick_real((j or {}).get("data") if isinstance(j, dict) else None)
+    if not acc: return None, None, f"本口座(米ドル建て)が見つからない(HTTP {st})"
+    st, j = rest("POST", f"/trading/v1/options/accounts/{acc['account_id']}/otp", pat, app_id, {})
+    url = ((j or {}).get("data") or {}).get("url") if isinstance(j, dict) else None
+    if not url or "/ws/demo" in url: return None, acc, f"本口座の接続先が取れない(HTTP {st})"   # デモの接続先なら使わない
+    return url, acc, None
+
 def ws_url(pat, app_id, rest=rest):
     st, j = rest("GET", "/trading/v1/options/accounts", pat, app_id)
     acc = pick_demo((j or {}).get("data") if isinstance(j, dict) else None)
@@ -118,7 +158,7 @@ async def candle_open(ws, sym, t):
     return float(c[-1]["close"]) if c else None
 
 async def buy_leg(ws, leg, out, log, now_fn=lambda: dt.datetime.now(UTC), sleep=asyncio.sleep):
-    day = str(leg["t"].date()); row = {"date": day, "leg": leg["id"], "symbol": leg["sym"], "contract_type": leg["ct"], "duration_min": leg["dur"], "stake": STAKE}
+    day = str(leg["t"].date()); STAKE = float(leg.get("stake") or globals()["STAKE"]); row = {"date": day, "leg": leg["id"], "symbol": leg["sym"], "contract_type": leg["ct"], "duration_min": leg["dur"], "stake": STAKE}   # v0.9: 脚に額が付いていればそれを使う(本口座)
     wait = (leg["t"].astimezone(UTC) - now_fn()).total_seconds()
     if wait > 0: await sleep(wait + 1.0)
     if leg.get("cond") == "down4h":
@@ -160,23 +200,30 @@ async def run_settle(url, out, log, connect=None):
         try: log.write("limits", (await call(ws, {"get_limits": 1})))   # v0.6: 口座の上限(持てる本数・払い戻しの合計など)が読めれば記録する。読めなくても続ける
         except Exception as e: log.write("limits", {"error": repr(e)[:160]})
     write_rows(out, rows); done = [r for r in rows if r.get("status") in ("won", "lost")]
-    log.write("settle", {"new": n, "won": sum(r["status"] == "won" for r in done), "lost": sum(r["status"] == "lost" for r in done), "demo_balance": bal.get("balance")}); return 0
+    log.write("settle", dict({"new": n, "won": sum(r["status"] == "won" for r in done), "lost": sum(r["status"] == "lost" for r in done), "balance": bal.get("balance")}, **dd_state(rows))); return 0
 
 def main(argv=None):
     ap = argparse.ArgumentParser(); [ap.add_argument(f, action="store_true") for f in ("--check", "--plan", "--run", "--settle")]
     ap.add_argument("--out", default=os.path.join(os.environ.get("THEOPTION_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"), "deriv")); a = ap.parse_args(argv)
-    now = dt.datetime.now(JST)
+    now = dt.datetime.now(JST); real = real_mode(load_cfg(), now.date())
+    if real: a.out = a.out.rstrip("/\\") + "_real"   # v0.9: 本口座の記録はデモと分ける
     if a.plan:
+        if real: print(f"本口座: 1 本 {real['stake']} USD、落ち込みが {real['max_dd']} USD を超えたら止める、記録 = {a.out}")
         for d in (now.date(), now.date() + dt.timedelta(days=1)):
-            for l in legs_on(d): print(f"{l['t']:%m/%d %H:%M} {l['id']} {l['sym']} {l['ct']} {l['dur']}分 条件={l.get('cond') or 'なし'} 賭け金 {STAKE} USD(デモ)")
+            for l in legs_on(d): print(f"{l['t']:%m/%d %H:%M} {l['id']} {l['sym']} {l['ct']} {l['dur']}分 条件={l.get('cond') or 'なし'} 賭け金 {real['stake'] if real else STAKE} USD({'本口座' if real else 'デモ'})")
         return 0
     pat = os.environ.get("DERIV_PAT", "").strip(); app = os.environ.get("DERIV_APP_ID", "").strip(); log = Log(a.out)
     if not pat or not app: log.write("error", "DERIV_PAT / DERIV_APP_ID が無い"); return 2
     legs = due(now) if a.run else []
     if a.run and not legs: log.write("idle", "この時刻の脚は無い"); return 0
-    url, acc, err = ws_url(pat, app)
+    if real:
+        legs = [dict(l, stake=real["stake"], rep=1) for l in legs]
+        if a.run:
+            ds = dd_state(read_rows(a.out))
+            if ds["dd"] >= real["max_dd"]: log.write("stop", dict(ds, max_dd=real["max_dd"], note="落ち込みが上限を超えたので発注しない")); return 4
+    url, acc, err = ws_url_real(pat, app) if real else ws_url(pat, app)
     if err: log.write("error", err); return 3
-    if a.check: log.write("check", {"account_type": acc.get("account_type"), "currency": acc.get("currency"), "demo_balance": acc.get("balance"), "ws": "demo"}); return 0
+    if a.check: log.write("check", {"account_type": acc.get("account_type"), "currency": acc.get("currency"), ("balance" if real else "demo_balance"): acc.get("balance"), "ws": "real" if real else "demo", "stake": real["stake"] if real else STAKE}); return 0
     if a.settle: return asyncio.run(run_settle(url, a.out, log))
     if a.run: return asyncio.run(run_entries(url, legs, a.out, log))
     ap.print_help(); return 0
