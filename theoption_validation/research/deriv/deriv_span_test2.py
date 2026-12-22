@@ -16,7 +16,10 @@ async def main():
              ("USDJPY CALL 長さ 3 時間", dict(underlying_symbol="frxUSDJPY", contract_type="CALL", duration=3, duration_unit="h")),
              ("GBPJPY PUT 満期 23:05 UTC", dict(underlying_symbol="frxGBPJPY", contract_type="PUT", date_expiry=ep(23, 5))),
              ("EURJPY CALL 長さ 4 時間(夜の脚を 04:15〜 に建てて休止をまたぐ形の代わり)", dict(underlying_symbol="frxEURJPY", contract_type="CALL", duration=4, duration_unit="h")),
-             ("USDJPY PUT 長さ 60 分(比べる相手、休止の前に終わる)", dict(underlying_symbol="frxUSDJPY", contract_type="PUT", duration=45, duration_unit="m"))]
+             ("USDJPY CALL 満期 23:05 UTC", dict(underlying_symbol="frxUSDJPY", contract_type="CALL", date_expiry=ep(23, 5))),
+             ("USDJPY CALL 長さ 4 時間", dict(underlying_symbol="frxUSDJPY", contract_type="CALL", duration=4, duration_unit="h")),
+             ("USDJPY PUT 満期 00:50 UTC(翌日)", dict(underlying_symbol="frxUSDJPY", contract_type="PUT", date_expiry=ep(0, 50, 0, 1))),
+             ("USDJPY PUT 長さ 45 分(比べる相手、休止の前に終わる)", dict(underlying_symbol="frxUSDJPY", contract_type="PUT", duration=45, duration_unit="m"))]
     ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None); rows = []
     async with websockets.connect(URL, ssl=ctx, open_timeout=20) as ws:
         for nm, kw in tests:
