@@ -19,7 +19,9 @@ Get-Content (Join-Path $here "run_fx.log") -Tail 1
 if ($LASTEXITCODE -ne 0) { Write-Host "CHECK FAILED. Tasks were NOT registered." -ForegroundColor Red; Read-Host "Press Enter to close"; exit 1 }
 Write-Host "== 4. Register tasks (run while you are logged on; the MT5 terminal must stay open)" -ForegroundColor Cyan
 $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -MultipleInstances IgnoreNew
-$jobs = @(,@("chien_fx_2358","run","23:58")); $jobs += ,@("chien_fx_0158","run","01:58"); $jobs += ,@("chien_fx_close_0545","close","05:45"); $jobs += ,@("chien_fx_close_0550","close","05:50")
+$jobs = @()
+foreach ($x in @("23:58","01:58","09:53","11:43","22:58","00:58")) { $jobs += ,@(("chien_fx_" + $x.Replace(":","")),"run",$x) }
+foreach ($x in @("05:45","05:50","10:05","10:07","00:01","01:01","02:01")) { $jobs += ,@(("chien_fx_close_" + $x.Replace(":","")),"close",$x) }
 $ok = 0
 foreach ($j in $jobs) {
   $act = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $here 'fx_run.ps1')`" -Mode $($j[1])" -WorkingDirectory $here
