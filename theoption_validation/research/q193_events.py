@@ -1,5 +1,5 @@
 """Q193: 経済指標・中銀の発表(FOMC・雇用統計)で、(A) 今の夜の円の脚の勝率が変わるか、(B) 発表の直後の動きに付く・逆らう形が成り立つか。
-使い方: python3 -I q193_events.py <15 分きざみのフォルダ> <fomc_dates.json>
+使い方: python3 -I q193_events.py <15 分きざみのフォルダ> <calendars/fomc_dates.json>
 """
 import sys,os,json,math,datetime as dt,numpy as np
 Q=sys.argv[1]; T0=dt.datetime(2012,1,2); T1=dt.datetime(2026,12,5); N=int((T1-T0).total_seconds()//900); ND=N//96
