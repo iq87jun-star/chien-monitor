@@ -77,7 +77,7 @@ def test_v06_repeat(tmp_path, monkeypatch):
 async def _nosleep(s): pass
 
 def test_v07_quarter_hour_legs(tmp_path):
-    J = D.JST; assert D.VERSION in ("0.7", "0.8")
+    J = D.JST; assert D.VERSION in ("0.7", "0.8", "0.9")
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 13, tzinfo=J))] == ["UJ0415"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 28, tzinfo=J))] == ["UJ0430"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 43, tzinfo=J))] == ["UJ0445"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 13, tzinfo=J))] == ["UJ0515"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 43, tzinfo=J))] == ["UJ0545"]
@@ -97,9 +97,41 @@ def test_v07_quarter_hour_legs(tmp_path):
     assert [r["leg"] for r in D.read_rows(out)] == ["UJ0430"]   # この 5 本は 1 本ずつ
 
 def test_v08_monday_audchf(tmp_path):
-    J = D.JST; assert D.VERSION == "0.8"
+    J = D.JST; assert D.VERSION in ("0.8", "0.9")
     mon = dt.date(2026, 12, 21); legs = D.legs_on(mon); assert [(l["id"], l["sym"], l["ct"], l["dur"], l["cond"], l["t"].strftime("%H:%M")) for l in legs] == [("ACM10", "frxAUDCHF", "CALL", 180, None, "10:00")]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 21, 9, 58, tzinfo=J))] == ["ACM10"] and D.due(dt.datetime(2026, 12, 22, 9, 58, tzinfo=J)) == [] and D.due(dt.datetime(2026, 12, 21, 10, 13, tzinfo=J)) == []
     assert "ACM10" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 22))] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 20))] == []   # 月曜だけ
     out = str(tmp_path); ws = WS(0.5601, 0.5601)   # 条件なし: 4 時間前の値は読まない
     row = asyncio.run(D.buy_leg(ws, legs[0], out, D.Log(out), now_fn=lambda: legs[0]["t"].astimezone(D.UTC), sleep=_nosleep)); assert row["status"] == "open" and row["leg"] == "ACM10" and not row.get("ref_spot")
+
+def test_v09_real_mode_is_opt_in(tmp_path, monkeypatch, capsys):
+    """v0.9(追補365): 既定はデモ。本口座は deriv_config.json に 3 つ(account・real_confirm・start)がそろい、開始日を過ぎた時だけ。"""
+    assert D.VERSION == "0.9"; ok = {"account": "real", "real_confirm": D.REAL_CONFIRM, "stake": 12, "max_dd": 900, "start": "2027-01-04"}; day = dt.date(2027, 1, 4)
+    assert D.real_mode({}, day) is None and D.real_mode(dict(ok, real_confirm="yes"), day) is None and D.real_mode(dict(ok, account="demo"), day) is None
+    assert D.real_mode(ok, dt.date(2027, 1, 3)) is None and D.real_mode(ok, day) == {"stake": 12.0, "max_dd": 900.0}                      # 開始日の前はデモ
+    assert D.real_mode(dict(ok, stake=56), day) is None and D.real_mode(dict(ok, stake=0.1), day) is None and D.real_mode(dict(ok, max_dd=0), day) is None and D.real_mode(dict(ok, start="x"), day) is None
+    assert D.load_cfg(str(tmp_path / "none.json")) == {}
+    accs = [{"account_id": "D1", "account_type": "demo", "currency": "USD"}, {"account_id": "E1", "account_type": "real", "currency": "EUR"}, {"account_id": "R1", "account_type": "real", "currency": "USD", "balance": 1000}]
+    assert D.pick_real(accs)["account_id"] == "R1" and D.pick_real(accs[:2]) is None and D.pick_demo(accs)["account_id"] == "D1"            # 本口座は米ドル建てだけ
+    def fake_rest(url):
+        def f(method, path, pat, app, body=None, timeout=20): return (200, {"data": accs}) if method == "GET" else (200, {"data": {"url": url}})
+        return f
+    assert D.ws_url_real("p", "a", rest=fake_rest("wss://x/ws/real?otp=1"))[0] == "wss://x/ws/real?otp=1"
+    u, acc, err = D.ws_url_real("p", "a", rest=fake_rest("wss://x/ws/demo?otp=1")); assert u is None and "本口座の接続先" in err                 # デモの接続先は本口座として使わない
+    u, acc, err = D.ws_url("p", "a", rest=fake_rest("wss://x/ws/real?otp=1")); assert u is None and "デモ用の接続先" in err                      # 逆も使わない
+    rows = [{"date": "2027-01-05", "t_buy_utc": "a", "status": "won", "profit": "9.8"}, {"date": "2027-01-05", "t_buy_utc": "b", "status": "lost", "profit": "-12"}, {"date": "2027-01-06", "t_buy_utc": "a", "status": "lost", "profit": "-12"}, {"date": "2027-01-06", "t_buy_utc": "b", "status": "open", "profit": ""}]
+    assert D.dd_state(rows) == {"cum": -14.2, "peak": 9.8, "dd": 24.0} and D.dd_state([]) == {"cum": 0.0, "peak": 0.0, "dd": 0.0}
+    out = str(tmp_path / "o"); ws = WS(161.80, 161.95); leg = dict(_leg(), stake=12.0, rep=1)
+    row = asyncio.run(D.buy_leg(ws, leg, out, D.Log(out), now_fn=lambda: leg["t"].astimezone(D.UTC), sleep=_nosleep)); assert row["status"] == "open" and row["stake"] == 12.0   # 本口座の額で買う
+    sent = [m for m in ws.sent if m.get("proposal")]; assert sent and sent[-1]["amount"] == 12.0
+    # main: 本口座の設定があっても、落ち込みが上限を超えていれば発注しない。記録の場所は _real
+    monkeypatch.setattr(D, "load_cfg", lambda path=None: dict(ok, max_dd=20)); monkeypatch.setenv("DERIV_PAT", "p"); monkeypatch.setenv("DERIV_APP_ID", "a")
+    class FakeDT(dt.datetime):
+        @classmethod
+        def now(cls, tz=None): return dt.datetime(2027, 1, 5, 1, 58, tzinfo=D.JST)
+    monkeypatch.setattr(D.dt, "datetime", FakeDT); base = str(tmp_path / "rec")
+    os.makedirs(base + "_real"); D.write_rows(base + "_real", rows); called = []
+    monkeypatch.setattr(D, "ws_url_real", lambda pat, app: called.append("real") or (None, None, "x")); monkeypatch.setattr(D, "ws_url", lambda pat, app: called.append("demo") or (None, None, "x"))
+    assert D.main(["--run", "--out", base]) == 4 and called == []                                                                              # 落ち込み 24 ≥ 20 → 止まる(接続もしない)
+    monkeypatch.setattr(D, "load_cfg", lambda path=None: dict(ok, max_dd=900)); assert D.main(["--run", "--out", base]) == 3 and called == ["real"]   # 上限内なら本口座の接続へ
+    monkeypatch.setattr(D, "load_cfg", lambda path=None: {}); called.clear(); assert D.main(["--run", "--out", base]) == 3 and called == ["demo"]      # 設定が無ければデモ

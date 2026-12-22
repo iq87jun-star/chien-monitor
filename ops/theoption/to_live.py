@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.61"
+VERSION = "1.62"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -1233,6 +1233,17 @@ DD_RULE = True; DD_HALF_AT = 163200; DD_RESTORE_AT = 81600; DD_MULT = 0.5
 DD_START = "2026-12-09T15:00:00"   # v1.50: 日本時間 12/10 00:00(UTC)。v1.49 は UTC の日付で比べていて、12/10 の 02:00・05:00 JST 建て(UTC では 12/9)を数えなかった
 DD_STATE_VER = 3                    # 状態の版。違えば累計と「数えた取引」を作り直す(掛けた倍率の記録は残す。取引履歴は直近 3 日ぶんを読み直す)
 DD_V2_SCALE_FROM = 2.23; DD_V2_SCALE_TO = 1.34   # v1.54: 状態の版 2(50 万円版)→ 3(30 万円版)の換算
+# ---- v1.62(追補365・ユーザー決定 2026-12-22「年始は50版で」「1/4までにマージ」): 決めた日時から 50 万円版に戻す ----
+# マージの日に関係なく、V50_FROM(年始の最初の発注の前。週末で持ち高の無い時刻)を過ぎた起動から、全体の倍率 1.34 → 2.23、半分にする線 163,200 → 272,000 円、
+# 戻す線 81,600 → 136,000 円に切り替える。脚・条件・強弱は変えない。落ち込みの累計と最高値は 2.23 / 1.34 倍に直して引き継ぐ(状態の版 3 → 4)。
+# 15 年の計算(v1.61 の形・決まり込み)は 30 万円版の 1.66 倍: 最大の落ち込み 約 56 万円(幅 40〜70 万円)。お試し口座の額は変えない。それまでは今の 30 万円版のまま。
+V50_ON = True; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000; V50_DD_VER = 4; V30_SCALE = 1.34; V30_DD_VER = 3
+def apply_schedule(now=None):
+    """決めた日時を過ぎていれば 50 万円版の数字に切り替える(起動ごとに 1 回、main の最初で呼ぶ)。切り替えたら True。"""
+    global STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER
+    now = now or dt.datetime.now(JST)
+    if not (V50_ON and now >= dt.datetime.fromisoformat(V50_FROM)): return False
+    STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER = V50_SCALE, V50_HALF_AT, V50_RESTORE_AT, V50_DD_VER; return True
 BALANCE_RETRIES = 2; BALANCE_RETRY_SECS = 4
 def dd_path(out_dir): return os.path.join(out_dir, "_diag", "dd_rule.json")
 def dd_load(out_dir):
@@ -1241,6 +1252,10 @@ def dd_load(out_dir):
     st = st if isinstance(st, dict) else {}
     if st.get("ver") == 2:   # v1.54: 50 万円版(2.23)の累計を 30 万円版(1.34)の大きさに直して引き継ぐ。まだ判定されていない 2.23 の取引も、取り込む時に同じ割合で直す
         k = DD_V2_SCALE_TO / DD_V2_SCALE_FROM
+        st = dict(st, ver=DD_STATE_VER, cum=float(st.get("cum") or 0) * k, peak=float(st.get("peak") or 0) * k, mults={a: float(b or 1.0) / k for a, b in (st.get("mults") or {}).items()})
+        dd = st["peak"] - st["cum"]; st["half"] = True if dd > DD_HALF_AT else False if dd <= DD_RESTORE_AT else bool(st.get("half"))
+    if st.get("ver") == V30_DD_VER and DD_STATE_VER == V50_DD_VER:   # v1.62: 30 万円版(1.34)の累計を 50 万円版(2.23)の大きさに直して引き継ぐ。切り替え前に買って未判定の取引も、取り込む時に同じ割合で直す
+        k = V50_SCALE / V30_SCALE
         st = dict(st, ver=DD_STATE_VER, cum=float(st.get("cum") or 0) * k, peak=float(st.get("peak") or 0) * k, mults={a: float(b or 1.0) / k for a, b in (st.get("mults") or {}).items()})
         dd = st["peak"] - st["cum"]; st["half"] = True if dd > DD_HALF_AT else False if dd <= DD_RESTORE_AT else bool(st.get("half"))
     if st.get("ver") != DD_STATE_VER: st = {"mults": st.get("mults") or {}}
@@ -1576,6 +1591,7 @@ def run_settle(account, key, out_dir, log):
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true"); ap.add_argument("--preflight", action="store_true"); ap.add_argument("--discord-test", action="store_true"); ap.add_argument("--claim", action="store_true"); ap.add_argument("--demo-here", choices=["on", "off"])
     ap.add_argument("--out", default=os.environ.get("THEOPTION_OUT") or os.path.join(HERE, "out")); a = ap.parse_args(argv)
+    apply_schedule()   # v1.62: 決めた日時を過ぎていれば 50 万円版の数字にする
     now = dt.datetime.now(JST); account, key = load_account(a.out); cfg = load_config()
     role = machine_role(cfg); base_out = a.out
     if role == "primary" and not a.claim and not a.plan:   # v1.55: 別の機械が後から本番を宣言していたら、自分で予備に下がる
