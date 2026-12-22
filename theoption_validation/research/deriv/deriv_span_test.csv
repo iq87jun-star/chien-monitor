@@ -9,3 +9,12 @@
 2026-12-21 21:33:24,USDJPY PUT 長さ 1 日,21.85,10.0,161.691,,
 2026-12-21 21:33:24,GBPJPY PUT 満期 23:05 UTC,,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
 2026-12-21 21:33:24,EURJPY CALL 満期 23:15 UTC(夜の脚をまたぐ形),,,,ContractBuyValidationError,Trading on forex contracts with duration less than 5 hours is not available from 21:00:00 to 23:59:59
+2026-12-22 20:48:24,USDJPY PUT 満期 23:05 UTC(06:00 JST より前に建てて日替わりをまたぐ),16.97,10.0,161.706,,
+2026-12-22 20:48:24,USDJPY PUT 満期 23:30 UTC,16.4,10.0,161.707,,
+2026-12-22 20:48:24,USDJPY PUT 満期 22:30 UTC(休止の中),,,,ContractBuyValidationError,Trading is not available from 21:50:00 to 23:00:00.
+2026-12-22 20:48:24,USDJPY PUT 長さ 3 時間,16.19,10.0,161.706,,
+2026-12-22 20:48:24,USDJPY PUT 長さ 4 時間,18.18,10.0,161.706,,
+2026-12-22 20:48:24,USDJPY CALL 長さ 3 時間,20.01,10.0,161.706,,
+2026-12-22 20:48:24,GBPJPY PUT 満期 23:05 UTC,16.95,10.0,206.849,,
+2026-12-22 20:48:24,EURJPY CALL 長さ 4 時間(夜の脚を 04:15〜 に建てて休止をまたぐ形の代わり),18.19,10.0,173.041,,
+2026-12-22 20:48:24,USDJPY PUT 長さ 60 分(比べる相手、休止の前に終わる),18.18,10.0,161.707,,
