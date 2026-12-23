@@ -38,7 +38,7 @@
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.62"
+VERSION = "1.63"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -144,7 +144,11 @@ DEMO_V147 = True; DEMO_STAKE_SCALE = 2.67   # お試し口座に回した脚(DEM
 MON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25; XJ_IDS = tuple(f"{p}_{h}" for p in ("EURJPY", "GBPJPY") for h in ("00", "02", "05"))   # v1.61: 夜の EURJPY・GBPJPY(USDJPY の夜と同じ群の倍率)
 GRP_MULT = {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
 def group_mult(leg): return GRP_MULT[leg["id"]] if leg["id"] in GRP_MULT else MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") or leg["id"] in XJ_IDS else 1.0))
-def base_stake(leg): return int(round(leg["stake"] * (DEMO_STAKE_SCALE if (DEMO_V147 and leg["id"] in DEMO_LEGS_FORCED) else STAKE_SCALE) * group_mult(leg) / 100) * 100)
+# v1.63(追補387・ユーザー決定 2026-12-23「仲値は据え置きでお願いします」): 年始に 50 万円版へ切り替えた後も、仲値の脚(gotobi)だけは 30 万円版の額のまま。
+#   理由: 仲値の 2026 年 1〜8 月に理由の分からない落ち込みがあった(追補381・382)。NK_SCALE は apply_schedule が切り替えの時に入れる(None = 全体と同じ)。戻す時は NK_HOLD を False に。
+NK_HOLD = True; NK_SCALE = None
+def real_scale(leg): return NK_SCALE if (NK_SCALE and leg is not None and leg.get("gotobi")) else STAKE_SCALE
+def base_stake(leg): return int(round(leg["stake"] * (DEMO_STAKE_SCALE if (DEMO_V147 and leg["id"] in DEMO_LEGS_FORCED) else real_scale(leg)) * group_mult(leg) / 100) * 100)
 # v1.18 (追補99〜102・ユーザー決定「月末は採用」): 月末の値決め脚。月の最終営業日(ロンドンの日付、土日は前倒し)のロンドン 15:00 建て → 16:00 判定の 1H(1.90)。
 #   その月の S&P500 が前営業日までプラスのときだけ EURUSD・GBPUSD・AUDUSD を HIGH(10 年 63.3%、前後半とも 63%)。マイナスの月・取得失敗の月は見送り(株安の月は 51.6% で損益分岐未満)。
 #   建ては JST で夏時間 23:00(同日)/ 冬時間 00:00(翌日)。向きは発注の直前に決めるので sel は None。既存 10 脚との月次相関 +0.03。
@@ -1007,10 +1011,10 @@ SPREAD_SHADOW = True
 #   買う順番を通貨ごと・日ごとに入れ替えて、平均で打ち消す。お試し口座だけ。記録に順番(order)を残す。
 def spread_first(day, idx): return (day.toordinal() + idx) % 2 == 1
 def spread_name(contract): return contract.replace("|HIGHLOW|", "|SPREAD|") if "|HIGHLOW|" in contract else None
-def shadow_amount(rec):
+def shadow_amount(rec, leg=None):
     """実口座で買えた脚の、お試し口座での額。DEMO_V147 なら v1.47 の額(100 円単位、上限 MAX_STAKE)、そうでなければ 1,000 円。"""
     if not DEMO_V147: return SHADOW_STAKE
-    try: return int(min(MAX_STAKE, max(1000, round(float(rec["stake"]) / float(rec.get("dd_mult") or 1.0) * DEMO_STAKE_SCALE / STAKE_SCALE / 100) * 100)))
+    try: return int(min(MAX_STAKE, max(1000, round(float(rec["stake"]) / float(rec.get("dd_mult") or 1.0) * DEMO_STAKE_SCALE / real_scale(leg) / 100) * 100)))
     except Exception: return SHADOW_STAKE
 def run_shadow(out_dir, log, now_jst, ids):
     """実口座の発注がすべて終わった後に呼ぶ。失敗しても何もしない(実口座の発注には影響しない)。再試行なし・1 脚 1 回。"""
@@ -1036,7 +1040,7 @@ def run_shadow(out_dir, log, now_jst, ids):
             try: st2, r2 = rest(base, "/trading/buy", k, buy_body(sp, rec["exp"], SHADOW_STAKE), timeout=10); return st2, (r2 or {})
             except Exception as e: log.write("error", "shadow_spread " + repr(e)[:200]); return None
         if first: sp_res = buy_sp(); time.sleep(FAST_GAP)
-        amt = shadow_amount(rec)   # v1.49: お試し口座は v1.47 の額(実口座の額 ÷ 落ち込みの倍率 × 2.67 ÷ 2.23)
+        amt = shadow_amount(rec, l)   # v1.49: お試し口座は v1.47 の額(実口座の額 ÷ 落ち込みの倍率 × 2.67 ÷ 2.23)
         st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], amt), timeout=10); resp = resp or {}
         if resp.get("status") != "success" and amt != SHADOW_STAKE and not (set(err_codes(resp)) & TRANSIENT_CODES):   # 残高不足などで通らなければ 1,000 円で記録だけ残す
             log.write("shadow_fallback", {"leg": l["id"], "amount": amt, "codes": err_codes(resp)}); time.sleep(FAST_GAP); amt = SHADOW_STAKE
@@ -1240,10 +1244,10 @@ DD_V2_SCALE_FROM = 2.23; DD_V2_SCALE_TO = 1.34   # v1.54: 状態の版 2(50 万�
 V50_ON = True; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000; V50_DD_VER = 4; V30_SCALE = 1.34; V30_DD_VER = 3
 def apply_schedule(now=None):
     """決めた日時を過ぎていれば 50 万円版の数字に切り替える(起動ごとに 1 回、main の最初で呼ぶ)。切り替えたら True。"""
-    global STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER
+    global STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER, NK_SCALE
     now = now or dt.datetime.now(JST)
     if not (V50_ON and now >= dt.datetime.fromisoformat(V50_FROM)): return False
-    STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER = V50_SCALE, V50_HALF_AT, V50_RESTORE_AT, V50_DD_VER; return True
+    STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER = V50_SCALE, V50_HALF_AT, V50_RESTORE_AT, V50_DD_VER; NK_SCALE = V30_SCALE if NK_HOLD else None; return True
 BALANCE_RETRIES = 2; BALANCE_RETRY_SECS = 4
 def dd_path(out_dir): return os.path.join(out_dir, "_diag", "dd_rule.json")
 def dd_load(out_dir):
