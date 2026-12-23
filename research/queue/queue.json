@@ -6242,6 +6242,54 @@
    ],
    "note": "②① = Q310・Q315 の口座模型で金の向きの表の売りの月を 0 に(52 / 104 週・いまの残高)。③ = 月曜の円クロス + 金の順張り 0.5 の簡易の週次。判定(104 週)= ev_ok かつ ③ の失格 ≤ 基準。照合 = Q344・Q347 の基準の行。実行はユーザーの「実行」の後。",
    "result": "0397 と FN 6201 は「買いの月だけ」が改善(104 週: 0397 ② 97.9 / 2.1 → 100.0 / 0.0・③ の失格 53.4 → 49.5、FN 6201 ① 93.7 / 6.3 → 100.0 / 0.0・② 92.4 / 7.6 → 97.2 / 2.8・③ の失格 70.2 → 56.1)→ 提案(切替待ち)。7058 は ③ の失格 82.0 → 86.6 でいまのまま(52 週では改善)。金なしは 3 口座とも悪化。"
+  },
+  {
+   "id": "Q356",
+   "slug": "two_stage_sequential_reach",
+   "status": "registered",
+   "cells": 0,
+   "order": 190,
+   "registered": "2026-12-24",
+   "title": "いまの段階の合格から続けて次の段階を進める(本口座に届く割合・診断・セル 0)",
+   "program": "毎朝の改良検証(I-43・2026-12-24)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "FTMO 0397・7058(Q310)・FN 6201(Q315)。合格した週の次の週から次の段階(Q349 の基準の形)。合わせて 156 週。報告用。"
+  },
+  {
+   "id": "Q357",
+   "slug": "next_stage_gold_long_only",
+   "status": "registered",
+   "cells": 2,
+   "order": 191,
+   "registered": "2026-12-24",
+   "title": "次の段階の版に金の順張り 0.5 倍を買いの月だけで足す(FTMO 50k・FN 6201・セル 2)",
+   "program": "毎朝の改良検証(I-44・2026-12-24)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "基準 = 金なし。②① = Q311・Q319 の模型を 52 / 104 週・③ = 簡易の週次 + 金。判定(104 週)= ev_ok かつ ③ の失格 ≤ 基準(FN はスワップ −52 の参考でも悪化でないこと)。照合 = Q311・Q319・Q349 の行。"
+  },
+  {
+   "id": "Q358",
+   "slug": "mult_075_plus_gold_long_only",
+   "status": "registered",
+   "cells": 2,
+   "order": 192,
+   "registered": "2026-12-24",
+   "title": "FTMO 0397・FN 6201 で「月曜 × 0.75」と「金は買いの月だけ」を両方入れた場合(セル 2)",
+   "program": "毎朝の改良検証(I-45・2026-12-24)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "L・LO・L+LO を同じ表に。③ に金を入れる。判定(104 週)= Q344 の 3 条件。選び方 = 満たす形のうち失格の合計が最小。照合 = Q344・Q347・Q355 の行。"
   }
  ],
  "runs": [
