@@ -41,6 +41,7 @@ import { portalToken, portalView, portalPost, adminMsgs, adminPost, unreadCounts
 import { sellerToken, sellerView, sellerPost, sellerAdminMsgs, sellerAdminPost, sellerUnread } from "./seller.js";
 import { listCatalog, catalogImage, validCover, setCover, deleteCover, listCovers } from "./catalog.js";
 import { listFollow, importFollow, setFollowStatus } from "./follow.js";
+import { validRecord, addRecord, listRecords, getRecordImage, deleteRecord } from "./record.js";
 import { validLead, validPatch, normHandle, createLead, listConsign, updateConsign, logDm, getTemplates, saveTemplates, STATUSES, validShot, addLeadShot } from "./consign.js";
 
 const MODEL = "claude-opus-5-5";
@@ -292,11 +293,29 @@ async function handle(req, env, ctx) {
     return (await submitSheet(env, form[1], body)) ? json({ ok: true }) : json({ ok: false, error: "記入済み、またはリンクが正しくありません" }, 409);
   }
   // ここから下は集計画面用(合言葉が必要)
-  const admin = pathname === "/api/stats" || /^\/api\/(consign|stock|split|pay|image|want|follow|caution|sheet|cover|portal-unread)/.test(pathname) || pathname === "/api/templates";
+  const admin = pathname === "/api/stats" || /^\/api\/(consign|stock|split|pay|image|want|follow|caution|sheet|cover|portal-unread|record)/.test(pathname) || pathname === "/api/templates";
   if (admin) {
     const token = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
     if (!env.STATS_TOKEN_SHA256 || (await sha256(token)) !== env.STATS_TOKEN_SHA256) return json({ ok: false, error: "合言葉が違います" }, 401);
   }
+  // DM の記録(スクショと要点)
+  const recOk = (ok) => json({ ok }, ok ? 200 : 404);
+  if (pathname === "/api/record" && req.method === "GET") {
+    const ref = Number(url.searchParams.get("ref"));
+    return json({ ok: true, items: await listRecords(env, { q: url.searchParams.get("q") || "", kind: url.searchParams.get("kind") || "", ref: Number.isInteger(ref) ? ref : null }) });
+  }
+  if (pathname === "/api/record" && req.method === "POST") {
+    const r = validRecord(await readJson(req, 1_500_000));
+    return r ? json({ ok: true, id: await addRecord(env, r) }) : json({ ok: false, error: "入力を確認してください" }, 400);
+  }
+  const rc = /^\/api\/record\/(\d+)(\/image)?$/.exec(pathname);
+  if (rc && rc[2] && req.method === "GET") {
+    const img = await getRecordImage(env, Number(rc[1]));
+    if (!img) return recOk(false);
+    const bin = Uint8Array.from(atob(img.data), (c) => c.charCodeAt(0));
+    return new Response(bin, { headers: { "content-type": img.mime, "cache-control": "private, no-store" } });
+  }
+  if (rc && !rc[2] && req.method === "DELETE") return recOk(await deleteRecord(env, Number(rc[1])));
   if (pathname === "/api/stats" && req.method === "GET") {
     // ?account=genshin|prop で、そのアカウントのゲームだけにする
     const acct = url.searchParams.get("account");
