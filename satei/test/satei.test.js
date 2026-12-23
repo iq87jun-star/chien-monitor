@@ -553,3 +553,16 @@ test("仲介の分割: 売り手ページ・チャットの分け方・取り返
   assert.equal((await pt.sellerPortalAdminMsgs(env, id))[0].body, "入金ありがとうございます");
   assert.deepEqual([await pt.sellerPortalUnread(env), await pt.unreadCounts(env)], [{}, { [id]: 1 }]);
 });
+
+test("DM記録: 呼び名は必須・スクショかメモのどちらかが要る・ひも付けは番号があるときだけ", async () => {
+  const { validRecord } = await import("../src/record.js");
+  assert.equal(validRecord({ who: "", note: "x" }), null);
+  assert.equal(validRecord({ who: "☆さん" }), null);
+  const r = validRecord({ who: " ☆さん ", contact: "X: ☆", kind: "split", ref: 8, at: "2026-12-23", note: "初回1万円" });
+  assert.deepEqual({ who: r.who, kind: r.kind, ref: r.ref, at: r.at, data: r.data }, { who: "☆さん", kind: "split", ref: 8, at: "2026-12-23", data: null });
+  assert.equal(validRecord({ who: "a", note: "x", kind: "split" }).kind, null);
+  assert.equal(validRecord({ who: "a", note: "x", kind: "hack", ref: 1 }).kind, null);
+  assert.equal(validRecord({ who: "a", mime: "text/html", data: "AAAA" }), null);
+  assert.equal(validRecord({ who: "a", mime: "image/jpeg", data: "<script>" }), null);
+  assert.equal(validRecord({ who: "a", mime: "image/jpeg", data: "AAAA", w: 10, h: 20 }).w, 10);
+});

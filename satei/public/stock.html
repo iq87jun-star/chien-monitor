@@ -85,6 +85,7 @@
       <button type="button" data-tab="followTab" aria-pressed="false">フォロー</button>
       <button type="button" data-tab="cautionTab" aria-pressed="false">⚠️ 要注意</button>
       <button type="button" data-tab="searchTab" aria-pressed="false">🔍 仕入れ検索</button>
+      <button type="button" data-tab="recordTab" aria-pressed="false">📒 DM記録</button>
     </div>
 
     <section id="searchTab" hidden>
@@ -182,6 +183,24 @@
         <div class="row"><button type="button" id="w-add">追加</button></div>
       </details>
     </section>
+
+    <section id="recordTab" hidden>
+      <p class="muted">お客様とのDMのスクショと要点を残しておく場所です。呼び名・連絡先・メモで探せます。ログイン情報・認証コード・UID は黒塗りしてから入れてください。</p>
+      <div class="row"><input id="r-q" placeholder="呼び名・連絡先・メモで検索(例: ☆ / りょう / 分割)" style="flex:1" /><button type="button" id="r-go">検索</button><span class="muted" id="r-count"></span></div>
+      <div id="recordList"></div>
+      <details class="card"><summary>+ 記録を追加</summary>
+        <div class="grid2">
+          <label>相手の呼び名<input id="r-who" placeholder="例: ☆さん" /></label>
+          <label>連絡先<input id="r-contact" placeholder="X: @xxx / Discord: xxx" /></label>
+          <label>ひも付け<select id="r-kind"><option value="">なし</option><option value="split">分割</option><option value="stock">在庫</option><option value="consign">相談・代理出品</option><option value="want">購入希望</option></select></label>
+          <label>番号<input id="r-ref" type="number" min="1" /></label>
+          <label>日付<input id="r-at" type="date" /></label>
+        </div>
+        <label class="muted">要点のメモ<textarea id="r-note"></textarea></label>
+        <label class="addimg">スクショを選ぶ(何枚でも・1枚ずつ記録になります)<input type="file" id="r-files" accept="image/*" multiple /></label>
+        <div class="row"><button type="button" id="r-add">記録する</button></div>
+      </details>
+    </section>
   </div>
 </main>
 <dialog class="view" id="view">
@@ -269,7 +288,8 @@ const satei = (game, cs) => {
 for (const b of document.querySelectorAll("[data-tab]"))
   b.addEventListener("click", () => {
     for (const x of document.querySelectorAll("[data-tab]")) x.setAttribute("aria-pressed", String(x === b));
-    for (const id of ["stockTab", "splitTab", "wantTab", "followTab", "cautionTab", "searchTab"]) $(id).hidden = id !== b.dataset.tab;
+    for (const id of ["stockTab", "splitTab", "wantTab", "followTab", "cautionTab", "searchTab", "recordTab"]) $(id).hidden = id !== b.dataset.tab;
+    if (b.dataset.tab === "recordTab") loadRecords();
   });
 
 function render() {
@@ -321,6 +341,54 @@ async function fillThumbs(det) {
   box.innerHTML = list.map((x) => `<img data-img="${x.id}" alt="" />`).join("") || `<span class="muted">まだありません</span>`;
   for (const x of list) blobUrl(x.id).then((u) => { const el = box.querySelector(`[data-img="${x.id}"]`); if (el) el.src = u; }).catch(() => {});
 }
+// ── DM記録 ──
+const KIND_NAME = { split: "分割", stock: "在庫", consign: "相談", want: "購入希望" };
+const recBlobs = new Map();
+async function recordUrl(id) {
+  if (!recBlobs.has(id)) {
+    const res = await fetch(`${API}/api/record/${id}/image`, { headers: { authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(res.status);
+    recBlobs.set(id, URL.createObjectURL(await res.blob()));
+  }
+  return recBlobs.get(id);
+}
+async function loadRecords() {
+  try {
+    const q = $("r-q").value.trim();
+    const d = await api(`/api/record${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    $("r-count").textContent = `${d.items.length}件`;
+    // 相手ごとにまとめて、新しい日付から並べる
+    const groups = new Map();
+    for (const r of d.items) { const k = r.who; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+    $("recordList").innerHTML = [...groups].map(([who, list]) => `<div class="card"><b>${esc(who)}</b> <span class="muted">${esc(list[0].contact ?? "")}</span>
+      ${list.map((r) => `<div style="margin-top:8px"><span class="muted">${esc(r.at ?? r.created_at.slice(0, 10))}${r.kind ? `・${KIND_NAME[r.kind]} No.${r.ref}` : ""}</span>
+        ${r.note ? `<div style="white-space:pre-wrap">${esc(r.note)}</div>` : ""}
+        ${r.has_image ? `<div class="thumbs"><img data-rec="${r.id}" alt="" /></div>` : ""}
+        <button type="button" class="sub" data-recdel="${r.id}" style="font-size:12px">削除</button></div>`).join("")}</div>`).join("") || `<p class="muted">まだ記録がありません</p>`;
+    for (const r of d.items) if (r.has_image) recordUrl(r.id).then((u) => { const el = document.querySelector(`[data-rec="${r.id}"]`); if (el) { el.src = u; el.onclick = () => open(u, "_blank"); } }).catch(() => {});
+  } catch (err) { toast(err.message); }
+}
+$("r-go").addEventListener("click", loadRecords);
+$("r-q").addEventListener("keydown", (e) => { if (e.key === "Enter") loadRecords(); });
+$("recordList").addEventListener("click", async (e) => {
+  const id = e.target.dataset?.recdel;
+  if (!id || !confirm("この記録を削除しますか?")) return;
+  try { await api(`/api/record/${id}`, { method: "DELETE" }); recBlobs.delete(Number(id)); loadRecords(); } catch (err) { toast(err.message); }
+});
+$("r-add").addEventListener("click", async () => {
+  const ref = Number($("r-ref").value);
+  const base = { who: $("r-who").value.trim(), contact: $("r-contact").value.trim(), kind: $("r-kind").value || undefined, ref: Number.isInteger(ref) && ref > 0 ? ref : undefined, at: $("r-at").value || undefined, note: $("r-note").value.trim() };
+  if (!base.who) return toast("相手の呼び名を入れてください");
+  const files = [...$("r-files").files];
+  try {
+    if (!files.length) await api("/api/record", { method: "POST", body: JSON.stringify(base) });
+    for (const [i, f] of files.entries()) await api("/api/record", { method: "POST", body: JSON.stringify({ ...base, note: i === 0 ? base.note : "", ...canvasBody(await shrink(f)) }) });
+    toast("記録しました");
+    $("r-note").value = ""; $("r-files").value = "";
+    $("r-q").value = base.who; loadRecords();
+  } catch (err) { toast(err.message); }
+});
+
 // スマホの中で縮めて JPEG にする(長い辺 2000px まで)
 function shrink(file, max = 2000) {
   return new Promise((ok, ng) => {
