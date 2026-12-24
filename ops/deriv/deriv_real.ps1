@@ -1,7 +1,7 @@
 # Deriv: switch between DEMO (default) and the REAL account. Run on the machine that places orders.
 #   On : powershell -ep bypass -f C:\chien\ops\deriv\deriv_real.ps1 -On
 #   Off: powershell -ep bypass -f C:\chien\ops\deriv\deriv_real.ps1 -Off
-param([switch]$On, [switch]$Off, [double]$Stake = 12, [double]$MaxDD = 500, [string]$Start = "2027-01-04")
+param([switch]$On, [switch]$Off, [double]$Stake = 28, [double]$MaxDD = 930, [string]$Start = "2027-01-04")
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path; Set-Location $here; $env:PYTHONUTF8 = "1"
 $cfg = Join-Path $here "deriv_config.json"

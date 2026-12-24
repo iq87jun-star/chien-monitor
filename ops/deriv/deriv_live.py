@@ -34,6 +34,7 @@ MONDAY = [dict(id="ACM10", sym="frxAUDCHF", ct="CALL", hm=(10, 0), dur=180, cond
 REAL_CONFIRM = "REAL-MONEY-I-UNDERSTAND"; REAL_STAKE_MAX = 55.0; REAL_STAKE_MIN = 0.5
 # v0.10(追補392・ユーザー決定 2026-12-24「7本に絞ってください」): 本口座で買うのは 7 本だけ(追補341 Q174 の、両方の期間で安定していた組)。
 #   外すのは UJ02・UJ04・UJ0415(足を引っぱる 3 本)と GJ04・AJ02・月曜の ACM10。デモは今までどおり全部の脚。本口座に切り替えた機械では、外した脚は買わない・記録もしない。
+#   額(ユーザー決定 2026-12-24「落ち込みを15万円にしてください」): 7 本の 15 年の最大の落ち込み(賭け金 33 本ぶん)が約 15 万円になる 1 本 28 USD、止める線 930 USD(deriv_real.ps1 の既定)。
 REAL_LEGS = frozenset(("EJ02", "EJ04", "UJ05", "UJ0430", "UJ0445", "UJ0515", "UJ0545"))
 def load_cfg(path=None):
     try: c = json.load(open(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "deriv_config.json"), encoding="utf-8-sig"))

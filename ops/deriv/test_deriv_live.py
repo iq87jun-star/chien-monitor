@@ -141,5 +141,5 @@ def test_v010_real_account_buys_only_seven_legs():
     """v0.10(追補392): 本口座で買うのは 7 本だけ。デモの脚の一覧は変えない。"""
     ids = {l["id"] for l in D.NIGHT + D.MONDAY}; assert D.REAL_LEGS <= ids and len(D.REAL_LEGS) == 7 and len(ids) == 13
     assert not D.REAL_LEGS & {"UJ02", "UJ04", "UJ0415", "GJ04", "AJ02", "ACM10"}
-    src = open(D.__file__, encoding="utf-8").read(); assert 'for l in legs if l["id"] in REAL_LEGS]' in src and "[double]$MaxDD = 500" in open(D.__file__.replace("deriv_live.py", "deriv_real.ps1"), encoding="utf-8-sig").read()
+    src = open(D.__file__, encoding="utf-8").read(); assert 'for l in legs if l["id"] in REAL_LEGS]' in src and "[double]$Stake = 28, [double]$MaxDD = 930" in open(D.__file__.replace("deriv_live.py", "deriv_real.ps1"), encoding="utf-8-sig").read()
     day = dt.date(2027, 1, 6); real = [l["id"] for l in D.legs_on(day) if l["id"] in D.REAL_LEGS]; assert sorted(real) == sorted(D.REAL_LEGS)   # 冬の水曜は 7 本とも対象
