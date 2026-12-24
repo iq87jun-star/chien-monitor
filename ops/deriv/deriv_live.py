@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.9"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.10"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -32,6 +32,9 @@ MONDAY = [dict(id="ACM10", sym="frxAUDCHF", ct="CALL", hm=(10, 0), dur=180, cond
 # 本口座では: 全部の脚を 1 本ずつ(続けて買う試しはしない)、1 本の額は設定の stake(REAL_STAKE_MAX 以下)、記録は別の場所(…_real)。
 # 確定した損益の累計が最高値から max_dd ドルを超えて下がったら、新しい発注を止める(設定を直すまで止まったまま)。米ドル建て以外の口座・デモの接続先は使わない。
 REAL_CONFIRM = "REAL-MONEY-I-UNDERSTAND"; REAL_STAKE_MAX = 55.0; REAL_STAKE_MIN = 0.5
+# v0.10(追補392・ユーザー決定 2026-12-24「7本に絞ってください」): 本口座で買うのは 7 本だけ(追補341 Q174 の、両方の期間で安定していた組)。
+#   外すのは UJ02・UJ04・UJ0415(足を引っぱる 3 本)と GJ04・AJ02・月曜の ACM10。デモは今までどおり全部の脚。本口座に切り替えた機械では、外した脚は買わない・記録もしない。
+REAL_LEGS = frozenset(("EJ02", "EJ04", "UJ05", "UJ0430", "UJ0445", "UJ0515", "UJ0545"))
 def load_cfg(path=None):
     try: c = json.load(open(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "deriv_config.json"), encoding="utf-8-sig"))
     except Exception: c = {}
@@ -210,14 +213,14 @@ def main(argv=None):
     if a.plan:
         if real: print(f"本口座: 1 本 {real['stake']} USD、落ち込みが {real['max_dd']} USD を超えたら止める、記録 = {a.out}")
         for d in (now.date(), now.date() + dt.timedelta(days=1)):
-            for l in legs_on(d): print(f"{l['t']:%m/%d %H:%M} {l['id']} {l['sym']} {l['ct']} {l['dur']}分 条件={l.get('cond') or 'なし'} 賭け金 {real['stake'] if real else STAKE} USD({'本口座' if real else 'デモ'})")
+            for l in (x for x in legs_on(d) if not real or x["id"] in REAL_LEGS): print(f"{l['t']:%m/%d %H:%M} {l['id']} {l['sym']} {l['ct']} {l['dur']}分 条件={l.get('cond') or 'なし'} 賭け金 {real['stake'] if real else STAKE} USD({'本口座' if real else 'デモ'})")
         return 0
     pat = os.environ.get("DERIV_PAT", "").strip(); app = os.environ.get("DERIV_APP_ID", "").strip(); log = Log(a.out)
     if not pat or not app: log.write("error", "DERIV_PAT / DERIV_APP_ID が無い"); return 2
     legs = due(now) if a.run else []
+    if real: legs = [dict(l, stake=real["stake"], rep=1) for l in legs if l["id"] in REAL_LEGS]
     if a.run and not legs: log.write("idle", "この時刻の脚は無い"); return 0
     if real:
-        legs = [dict(l, stake=real["stake"], rep=1) for l in legs]
         if a.run:
             ds = dd_state(read_rows(a.out))
             if ds["dd"] >= real["max_dd"]: log.write("stop", dict(ds, max_dd=real["max_dd"], note="落ち込みが上限を超えたので発注しない")); return 4
