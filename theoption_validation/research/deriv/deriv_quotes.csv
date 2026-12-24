@@ -343,3 +343,5 @@ t_utc,spec,symbol,contract_type,expiry_utc,minutes_to_expiry,stake,payout,ratio,
 2026-12-24 20:03:56,uj05,frxUSDJPY,PUT,2026-12-24 21:00,56,10.0,17.85,1.785,161.938,100.00,0.50,,240,161.97
 2026-12-24 20:03:56,uj05_fix,frxUSDJPY,CALL,2026-12-24 21:03,60,10.0,17.86,1.786,161.938,100.00,0.50,,240,161.97
 2026-12-24 20:03:57,uj05_fix,frxUSDJPY,PUT,2026-12-24 21:03,60,10.0,17.85,1.785,161.938,100.00,0.50,,240,161.97
+2026-12-24 23:03:59,ea08,frxEURAUD,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""symbol""}, ""message"": ""This market is presently closed. Market will open at 2026-12-28 00:00:00.""}",240,1.6435
+2026-12-24 23:03:59,ea08,frxEURAUD,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""symbol""}, ""message"": ""This market is presently closed. Market will open at 2026-12-28 00:00:00.""}",240,1.6435
