@@ -16,7 +16,7 @@ else:
         for fn in glob.glob(f"{F1}/{p}_*.csv.gz")+glob.glob(f"{F0}/{p}_*.csv.gz"):
             try:
                 for r in csv.reader(gzip.open(fn,"rt")):
-                    if r[0][11:13] in ("19","20","21","22","23","00") and r[0][14:16] in ("50","51","52"): X[p][r[0][:16]]=(float(r[1]),float(r[5]))
+                    if r[0][11:13] in ("19","20","21","22","23","00") and r[0][14:16] in ("50","51","52","05","06","07"): X[p][r[0][:16]]=(float(r[1]),float(r[5]))
             except Exception: pass
     json.dump(X,open(CACHE,"w"))
 def at(p,t,side):
