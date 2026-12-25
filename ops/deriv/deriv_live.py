@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.10"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.11"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -36,6 +36,28 @@ REAL_CONFIRM = "REAL-MONEY-I-UNDERSTAND"; REAL_STAKE_MAX = 55.0; REAL_STAKE_MIN 
 #   外すのは UJ02・UJ04・UJ0415(足を引っぱる 3 本)と GJ04・AJ02・月曜の ACM10。デモは今までどおり全部の脚。本口座に切り替えた機械では、外した脚は買わない・記録もしない。
 #   額(ユーザー決定 2026-12-24「落ち込みを15万円にしてください」): 7 本の 15 年の最大の落ち込み(賭け金 33 本ぶん)が約 15 万円になる 1 本 28 USD、止める線 930 USD(deriv_real.ps1 の既定)。
 REAL_LEGS = frozenset(("EJ02", "EJ04", "UJ05", "UJ0430", "UJ0445", "UJ0515", "UJ0545"))
+# v0.11(追補394・395 Q201・Q205・ユーザー決定 2026-12-25「お願いします」): 木曜の日替わりをまたぐ USDJPY の下を、デモで 1 本記録する(本口座では買わない)。
+#   NY 水曜 17:00 の ROLL4H_BEFORE_MIN 分前(冬 05:50 JST・夏 04:50 JST の木曜)に建て、4 時間後に判定。金利差(米国の政策金利の上限 − 日本)が ROLL4H_MIN_GAP 以上の間だけ。
+#   金利が変わったら RATE_GAP を直す(2026-12 時点 2.75)。本口座の 7 本の USDJPY の上がまだ開いている朝は見送る(同じ通貨の上と下を同時に持たない)。
+#   新しいタスクは要らない: 5 分前に動く既存のタスク(冬 05:43・夏 04:43)が、この脚だけ早めに拾って建てる時刻まで待つ(before)。
+RATE_GAP = 2.75; ROLL4H_MIN_GAP = 2.0; ROLL4H_BEFORE_MIN = 70; ROLL4H_MIN_RATIO = 1.60
+def roll4h_time(day_jst):
+    """その JST の日に来る「NY 水曜 17:00 の ROLL4H_BEFORE_MIN 分前」(JST)。無ければ None。"""
+    for back in (0, 1):
+        nyd = day_jst - dt.timedelta(days=back)
+        if nyd.weekday() != 2: continue
+        t = (dt.datetime(nyd.year, nyd.month, nyd.day, 17, 0, tzinfo=dt.timezone(dt.timedelta(hours=-4 if us_dst(nyd) else -5))) - dt.timedelta(minutes=ROLL4H_BEFORE_MIN)).astimezone(JST)
+        if t.date() == day_jst: return t
+    return None
+def opposite_open(rows, leg):
+    """本口座の脚(REAL_LEGS)のうち、同じ通貨で向きが逆の契約が、この脚を建てる時刻にまだ開いているか。"""
+    for r in rows:
+        if r.get("symbol") != leg["sym"] or r.get("contract_type") == leg["ct"] or not r.get("contract_id") or not r.get("t_buy_utc"): continue
+        if str(r.get("leg", "")).split("#")[0] not in REAL_LEGS: continue
+        try: end = dt.datetime.strptime(r["t_buy_utc"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC) + dt.timedelta(minutes=int(float(r["duration_min"])))
+        except (ValueError, TypeError): continue
+        if end > leg["t"]: return r.get("leg")
+    return None
 def load_cfg(path=None):
     try: c = json.load(open(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "deriv_config.json"), encoding="utf-8-sig"))
     except Exception: c = {}
@@ -88,10 +110,12 @@ def legs_on(day):
         for l in MONDAY: out.append(dict(l, t=dt.datetime(day.year, day.month, day.day, *l["hm"], tzinfo=JST)))
     rt = roll_time(day)
     if ROLL_ON and rt and not boj_week(day): out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
+    r4 = roll4h_time(day)
+    if r4 and RATE_GAP >= ROLL4H_MIN_GAP: out.append(dict(id="ROLL4H", sym="frxUSDJPY", ct="PUT", dur=240, cond=None, rep=1, t=r4, before=540, no_opposite=True, min_ratio=ROLL4H_MIN_RATIO))
     return sorted(out, key=lambda l: l["t"])
 
 def due(now):
-    return [l for d in (now.date(), now.date() + dt.timedelta(days=1)) for l in legs_on(d) if -WINDOW_AFTER_S <= (l["t"] - now).total_seconds() <= WINDOW_BEFORE_S]
+    return [l for d in (now.date(), now.date() + dt.timedelta(days=1)) for l in legs_on(d) if -WINDOW_AFTER_S <= (l["t"] - now).total_seconds() <= l.get("before", WINDOW_BEFORE_S)]
 
 def rest(method, path, pat, app_id, body=None, timeout=20):
     req = urllib.request.Request(REST + path, method=method, data=(json.dumps(body).encode() if body is not None else None),
@@ -173,7 +197,8 @@ async def buy_leg(ws, leg, out, log, now_fn=lambda: dt.datetime.now(UTC), sleep=
     ask = float(pr.get("ask_price") or STAKE); pay = float(pr.get("payout") or 0); ratio = round(pay / ask, 4) if ask else 0; row.update(payout=pay, ratio=ratio, spot=pr.get("spot"))
     if leg.get("cond") == "down4h" and not (row.get("ref_spot") and pr.get("spot") and float(pr["spot"]) < float(row["ref_spot"])):
         row.update(status="見送り", note="直前 4 時間に下げていない(または取得失敗)"); log.write("skip", row); return row
-    if ratio < MIN_RATIO or pay > MAX_PAYOUT + 0.01: row.update(status="見送り", note=f"倍率 {ratio}(下限 {MIN_RATIO})/ 払い戻し {pay}"); log.write("skip", row); return row
+    mr = leg.get("min_ratio", MIN_RATIO)
+    if ratio < mr or pay > MAX_PAYOUT + 0.01: row.update(status="見送り", note=f"倍率 {ratio}(下限 {mr})/ 払い戻し {pay}"); log.write("skip", row); return row
     if not lock(out, day, leg["id"]): row.update(status="見送り", note="今日は発注済み(lock)"); log.write("skip", row); return row
     b = await call(ws, {"buy": str(pr["id"]), "price": ask}); bb = b.get("buy")
     if not bb: row.update(status="拒否", note=json.dumps(b.get("error") or {}, ensure_ascii=False)[:160]); log.write("reject", row); return row
@@ -186,6 +211,10 @@ async def run_entries(url, legs, out, log, connect=None):
         for leg in legs:
             for k in range(leg.get("rep", REPEAT)):   # v0.6: 同じ脚を続けて買う(2 本目からは id に #2・#3 を付けて別の行にする)
                 lk = leg if k == 0 else dict(leg, id=f"{leg['id']}#{k + 1}")
+                op = opposite_open(rows, lk) if lk.get("no_opposite") else None
+                if op:   # v0.11: 同じ通貨の逆向きが開いている朝は見送る(記録は残す)
+                    row = {"date": str(lk["t"].date()), "leg": lk["id"], "symbol": lk["sym"], "contract_type": lk["ct"], "duration_min": lk["dur"], "stake": float(lk.get("stake") or STAKE), "status": "見送り", "note": f"逆向きの {op} が開いている"}
+                    log.write("skip", row); rows.append(row); break
                 try: row = await buy_leg(ws, lk, out, log)
                 except Exception as e: log.write("error", {"leg": lk["id"], "error": repr(e)[:200]}); break
                 rows.append(row)

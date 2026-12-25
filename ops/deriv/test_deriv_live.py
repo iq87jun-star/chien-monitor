@@ -4,7 +4,7 @@ import deriv_live as D
 def test_schedule(monkeypatch):
     J = D.JST; assert D.ROLL_ON is False; monkeypatch.setattr(D, "ROLL_ON", True)   # v0.4: 既定は止める。以下は仕組みの確認
     thu = dt.date(2026, 12, 10); ids = [(l["id"], l["t"].strftime("%H:%M")) for l in D.legs_on(thu)]
-    assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("EJ02", "02:00"), ("UJ04", "04:00"), ("EJ04", "04:00"), ("GJ04", "04:00"), ("UJ0415", "04:15"), ("UJ0430", "04:30"), ("UJ0445", "04:45"), ("UJ05", "05:00"), ("UJ0515", "05:15"), ("UJ0545", "05:45"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
+    assert ids == [("UJ02", "02:00"), ("AJ02", "02:00"), ("EJ02", "02:00"), ("UJ04", "04:00"), ("EJ04", "04:00"), ("GJ04", "04:00"), ("UJ0415", "04:15"), ("UJ0430", "04:30"), ("UJ0445", "04:45"), ("UJ05", "05:00"), ("UJ0515", "05:15"), ("UJ0545", "05:45"), ("ROLL4H", "05:50"), ("ROLL", "07:05")]          # 冬: NY 水曜 17:05 = 木曜 07:05 JST
     assert [l["id"] for l in D.legs_on(dt.date(2026, 12, 14))] == ["ACM10"] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 19))] == []   # 月曜・土曜は無し
     assert "ROLL" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 17))] and D.boj_week(dt.date(2026, 12, 14)) and not D.boj_week(dt.date(2026, 12, 21))   # v0.3: 日銀の週は見送り
     assert D.roll_time(dt.date(2026, 7, 16)).strftime("%H:%M") == "06:05" and D.roll_time(dt.date(2026, 12, 16)) is None           # 夏は 06:05
@@ -77,7 +77,7 @@ def test_v06_repeat(tmp_path, monkeypatch):
 async def _nosleep(s): pass
 
 def test_v07_quarter_hour_legs(tmp_path):
-    J = D.JST; assert D.VERSION in ("0.7", "0.8", "0.9", "0.10")
+    J = D.JST; assert D.VERSION in ("0.7", "0.8", "0.9", "0.10", "0.11")
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 13, tzinfo=J))] == ["UJ0415"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 28, tzinfo=J))] == ["UJ0430"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 43, tzinfo=J))] == ["UJ0445"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 13, tzinfo=J))] == ["UJ0515"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 43, tzinfo=J))] == ["UJ0545"]
@@ -97,7 +97,7 @@ def test_v07_quarter_hour_legs(tmp_path):
     assert [r["leg"] for r in D.read_rows(out)] == ["UJ0430"]   # この 5 本は 1 本ずつ
 
 def test_v08_monday_audchf(tmp_path):
-    J = D.JST; assert D.VERSION in ("0.8", "0.9", "0.10")
+    J = D.JST; assert D.VERSION in ("0.8", "0.9", "0.10", "0.11")
     mon = dt.date(2026, 12, 21); legs = D.legs_on(mon); assert [(l["id"], l["sym"], l["ct"], l["dur"], l["cond"], l["t"].strftime("%H:%M")) for l in legs] == [("ACM10", "frxAUDCHF", "CALL", 180, None, "10:00")]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 21, 9, 58, tzinfo=J))] == ["ACM10"] and D.due(dt.datetime(2026, 12, 22, 9, 58, tzinfo=J)) == [] and D.due(dt.datetime(2026, 12, 21, 10, 13, tzinfo=J)) == []
     assert "ACM10" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 22))] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 20))] == []   # 月曜だけ
@@ -106,7 +106,7 @@ def test_v08_monday_audchf(tmp_path):
 
 def test_v09_real_mode_is_opt_in(tmp_path, monkeypatch, capsys):
     """v0.9(追補365): 既定はデモ。本口座は deriv_config.json に 3 つ(account・real_confirm・start)がそろい、開始日を過ぎた時だけ。"""
-    assert D.VERSION == "0.10"; ok = {"account": "real", "real_confirm": D.REAL_CONFIRM, "stake": 12, "max_dd": 900, "start": "2027-01-04"}; day = dt.date(2027, 1, 4)
+    assert D.VERSION == "0.11"; ok = {"account": "real", "real_confirm": D.REAL_CONFIRM, "stake": 12, "max_dd": 900, "start": "2027-01-04"}; day = dt.date(2027, 1, 4)
     assert D.real_mode({}, day) is None and D.real_mode(dict(ok, real_confirm="yes"), day) is None and D.real_mode(dict(ok, account="demo"), day) is None
     assert D.real_mode(ok, dt.date(2027, 1, 3)) is None and D.real_mode(ok, day) == {"stake": 12.0, "max_dd": 900.0}                      # 開始日の前はデモ
     assert D.real_mode(dict(ok, stake=56), day) is None and D.real_mode(dict(ok, stake=0.1), day) is None and D.real_mode(dict(ok, max_dd=0), day) is None and D.real_mode(dict(ok, start="x"), day) is None
@@ -143,3 +143,30 @@ def test_v010_real_account_buys_only_seven_legs():
     assert not D.REAL_LEGS & {"UJ02", "UJ04", "UJ0415", "GJ04", "AJ02", "ACM10"}
     src = open(D.__file__, encoding="utf-8").read(); assert 'for l in legs if l["id"] in REAL_LEGS]' in src and "[double]$Stake = 28, [double]$MaxDD = 930" in open(D.__file__.replace("deriv_live.py", "deriv_real.ps1"), encoding="utf-8-sig").read()
     day = dt.date(2027, 1, 6); real = [l["id"] for l in D.legs_on(day) if l["id"] in D.REAL_LEGS]; assert sorted(real) == sorted(D.REAL_LEGS)   # 冬の水曜は 7 本とも対象
+
+def test_v011_roll4h_demo_leg(tmp_path, monkeypatch):
+    """v0.11(追補395): 木曜の日替わりをまたぐ USDJPY の下(4 時間)をデモで 1 本。本口座では買わない。逆向きが開いている朝は見送る。"""
+    J = D.JST; assert D.VERSION == "0.11" and "ROLL4H" not in D.REAL_LEGS and D.RATE_GAP >= D.ROLL4H_MIN_GAP
+    assert D.roll4h_time(dt.date(2026, 12, 31)).strftime("%a %H:%M") == "Thu 05:50" and D.roll4h_time(dt.date(2027, 7, 15)).strftime("%a %H:%M") == "Thu 04:50"   # 冬 05:50・夏 04:50(木曜の朝)
+    assert all(D.roll4h_time(dt.date(2026, 12, 28) + dt.timedelta(days=i)) is None for i in (0, 1, 2, 4, 5, 6))                                               # 木曜だけ
+    l = [x for x in D.legs_on(dt.date(2026, 12, 31)) if x["id"] == "ROLL4H"][0]; assert (l["ct"], l["dur"], l["rep"], l["cond"]) == ("PUT", 240, 1, None)
+    assert [x["id"] for x in D.due(dt.datetime(2026, 12, 31, 5, 43, tzinfo=J))] == ["UJ0545", "ROLL4H"]                                                       # 冬: 05:43 のタスクが拾う
+    assert [x["id"] for x in D.due(dt.datetime(2027, 7, 15, 4, 43, tzinfo=J))] == ["UJ0445", "ROLL4H"] and "ROLL4H" not in [x["id"] for x in D.due(dt.datetime(2027, 7, 15, 4, 58, tzinfo=J))]   # 夏: 04:43。04:58 では拾わない
+    assert "ROLL4H" not in [x["id"] for x in D.due(dt.datetime(2026, 12, 31, 5, 13, tzinfo=J))]
+    monkeypatch.setattr(D, "RATE_GAP", 1.75); assert "ROLL4H" not in [x["id"] for x in D.legs_on(dt.date(2026, 12, 31))]; monkeypatch.setattr(D, "RATE_GAP", 2.75)   # 金利差が縮んだら出ない
+    # 逆向きの判定: 本口座の脚の USDJPY の上が 05:50 にまだ開いていれば見送り。本口座に無い脚(UJ02)・ほかの通貨・終わった契約は数えない
+    row = lambda leg, sym, t, dur, cid=1: {"leg": leg, "symbol": sym, "contract_type": "CALL", "duration_min": str(dur), "t_buy_utc": t, "contract_id": cid}
+    assert D.opposite_open([row("UJ0545", "frxUSDJPY", "2026-12-30 20:45:01", 60)], l) == "UJ0545" and D.opposite_open([row("UJ05#2", "frxUSDJPY", "2026-12-30 20:00:03", 60)], l) == "UJ05#2"
+    assert D.opposite_open([row("UJ02", "frxUSDJPY", "2026-12-30 17:00:01", 240), row("EJ04", "frxEURJPY", "2026-12-30 19:00:01", 120), row("UJ0445", "frxUSDJPY", "2026-12-30 19:45:01", 60), row("UJ0545", "frxUSDJPY", "", 60, cid="")], l) is None
+    # 通しの動き: 開いていなければ PUT を 1 本買う / 開いていれば見送りの行を残す
+    class CM:
+        def __init__(self, *a, **k): pass
+        async def __aenter__(self): return ws
+        async def __aexit__(self, *a): return False
+    async def fake(w, lg, o, log, **k): return await real_buy(w, lg, o, log, now_fn=lambda: lg["t"].astimezone(D.UTC), sleep=_nosleep)
+    real_buy = D.buy_leg; monkeypatch.setattr(D, "buy_leg", fake)
+    out = str(tmp_path / "a"); ws = WS(161.80, 0, ratio=1.785); assert asyncio.run(D.run_entries("wss://x", [l], out, D.Log(out), connect=CM)) == 0
+    r = D.read_rows(out); assert len(r) == 1 and r[0]["status"] == "open" and r[0]["contract_type"] == "PUT" and r[0]["duration_min"] == "240" and not any("ticks_history" in b for b in ws.sent)
+    out = str(tmp_path / "b"); os.makedirs(out); D.write_rows(out, [dict(row("UJ0545", "frxUSDJPY", "2026-12-30 20:45:01", 60), date="2026-12-31", status="open")]); ws = WS(161.80, 0)
+    assert asyncio.run(D.run_entries("wss://x", [l], out, D.Log(out), connect=CM)) == 0; r = D.read_rows(out); assert r[-1]["leg"] == "ROLL4H" and r[-1]["status"] == "見送り" and "UJ0545" in r[-1]["note"] and not ws.sent
+    out = str(tmp_path / "c"); ws = WS(161.80, 0, ratio=1.55); assert asyncio.run(D.run_entries("wss://x", [l], out, D.Log(out), connect=CM)) == 0 and "倍率" in D.read_rows(out)[0]["note"]   # 倍率が 1.60 未満なら見送り
