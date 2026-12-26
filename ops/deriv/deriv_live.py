@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, math, os, re, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.13"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.14"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -61,9 +61,12 @@ def roll4h_time(day_jst):
 #   裏づけは通貨で違う: GBPJPY は Q202 で通過 / AUDJPY は 2016 年以降の 4 時間の形だけ通過(2012〜16 年は 50.8% で通らず、Q206)/ EURJPY は直近の該当が無く未判定(Q202 の 75.9% は参考)/ EURUSD の上は Q206 で通過。
 #   読めた翌日物の線は通貨ごと(2017〜2026 の実測で、政策金利の差 2.0 を取りこぼさず、1.75 を通さない幅): ROLL4H_ADJ。USDJPY は 0.30 のまま。
 #   この塊(デモだけ)は何が起きても例外を出さない(POLICY の書きまちがいで本口座の発注を止めない)。
-ROLL4H_ADJ = {"ROLL4H_GJ": 0.18, "ROLL4H_AJ": 0.12, "ROLL4H_EJ": 0.20, "ROLL4H_EU": 0.18}
-POLICY = {"USD": 4.0, "JPY": 1.25, "GBP": 4.0, "AUD": 4.85, "EUR": 2.5}   # 2026-12 時点
-ROLL4H_MORE = (("ROLL4H_GJ", "frxGBPJPY", "PUT", "GBP", "JPY"), ("ROLL4H_AJ", "frxAUDJPY", "PUT", "AUD", "JPY"), ("ROLL4H_EJ", "frxEURJPY", "PUT", "EUR", "JPY"), ("ROLL4H_EU", "frxEURUSD", "CALL", "USD", "EUR"))
+# v0.14(追補400・Q208、ユーザー 2026-12-26「お願いします」): スイスフラン・NZ ドル・カナダドルの 16 組を計算し、通った組のうち Deriv にある 2 本を足す(デモだけ): USDCHF 下・GBPCHF 下。
+#   通らなかった組(AUDCHF・EURCHF・NZD の組など)は入れない。CADJPY は通ったが Deriv に無い。スイスの金利は OECD の系列が政策金利と別物なので、手で書いた POLICY だけで判定する。
+ROLL4H_ADJ = {"ROLL4H_GJ": 0.18, "ROLL4H_AJ": 0.12, "ROLL4H_EJ": 0.20, "ROLL4H_EU": 0.18, "ROLL4H_UC": 0.30, "ROLL4H_GC": 0.30}
+POLICY = {"USD": 4.0, "JPY": 1.25, "GBP": 4.0, "AUD": 4.85, "EUR": 2.5, "CHF": 0.0}   # 2026-12 時点
+ROLL4H_MORE = (("ROLL4H_GJ", "frxGBPJPY", "PUT", "GBP", "JPY"), ("ROLL4H_AJ", "frxAUDJPY", "PUT", "AUD", "JPY"), ("ROLL4H_EJ", "frxEURJPY", "PUT", "EUR", "JPY"), ("ROLL4H_EU", "frxEURUSD", "CALL", "USD", "EUR"),
+               ("ROLL4H_UC", "frxUSDCHF", "PUT", "USD", "CHF"), ("ROLL4H_GC", "frxGBPCHF", "PUT", "GBP", "CHF"))
 OECD_AREAS = {"JPN": "JPY", "USA": "USD", "GBR": "GBP", "AUS": "AUD", "EA20": "EUR"}
 def manual_gap(hi, lo):
     try: g = float(RATE_GAP if (hi, lo) == ("USD", "JPY") else POLICY[hi] - POLICY[lo]); return round(g, 3) if math.isfinite(g) else float("-inf")
