@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, math, os, re, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.12"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.13"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -55,11 +55,24 @@ def roll4h_time(day_jst):
 #   政策金利の差 2.0 は翌日物で 1.73〜1.92、1.75 は 1.48〜1.67 にあたるので、線は ROLL4H_MIN_GAP − RATE_GAP_ON_ADJ = 1.70 に置く。
 #   月の平均が翌月に出る統計なので、金利が動いてから 2〜9 週間遅れる。だから手で書いた RATE_GAP(政策金利の差)も残し、どちらかが線を割ったら出さない。
 #   ファイルが無い・RATE_GAP_MAX_AGE_D 日より古い・値がおかしい時は、手で書いた RATE_GAP だけで判定する(今までと同じ)。
-OECD_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_KEI@DF_KEI,4.0/JPN+USA.M.IRSTCI.PA._Z._Z._Z?lastNObservations=3&format=csvfile"
+# v0.13(追補399・ユーザー 2026-12-26「全て2パーセント以上はデモでお願いします」): 同じ形を、金利差が ROLL4H_MIN_GAP 以上のほかの通貨にも(デモだけ)。
+#   金利の高い方の通貨を、付け替えの前に売る向き: GBPJPY 下・AUDJPY 下・EURJPY 下・EURUSD 上(米国 − ユーロ圏)。AUDUSD は過去の計算で通らなかったので入れない(Q206)。
+#   POLICY は手で書いた政策金利(米国は上限)。金利が変わったら直す。USDJPY だけは今までどおり RATE_GAP を使う。読めた翌日物(rate_gap.json の rates)があれば、それも線(1.70)以上の時だけ。
+#   裏づけは通貨で違う: GBPJPY は Q202 で通過 / AUDJPY は 2016 年以降の 4 時間の形だけ通過(2012〜16 年は 50.8% で通らず、Q206)/ EURJPY は直近の該当が無く未判定(Q202 の 75.9% は参考)/ EURUSD の上は Q206 で通過。
+#   読めた翌日物の線は通貨ごと(2017〜2026 の実測で、政策金利の差 2.0 を取りこぼさず、1.75 を通さない幅): ROLL4H_ADJ。USDJPY は 0.30 のまま。
+#   この塊(デモだけ)は何が起きても例外を出さない(POLICY の書きまちがいで本口座の発注を止めない)。
+ROLL4H_ADJ = {"ROLL4H_GJ": 0.18, "ROLL4H_AJ": 0.12, "ROLL4H_EJ": 0.20, "ROLL4H_EU": 0.18}
+POLICY = {"USD": 4.0, "JPY": 1.25, "GBP": 4.0, "AUD": 4.85, "EUR": 2.5}   # 2026-12 時点
+ROLL4H_MORE = (("ROLL4H_GJ", "frxGBPJPY", "PUT", "GBP", "JPY"), ("ROLL4H_AJ", "frxAUDJPY", "PUT", "AUD", "JPY"), ("ROLL4H_EJ", "frxEURJPY", "PUT", "EUR", "JPY"), ("ROLL4H_EU", "frxEURUSD", "CALL", "USD", "EUR"))
+OECD_AREAS = {"JPN": "JPY", "USA": "USD", "GBR": "GBP", "AUS": "AUD", "EA20": "EUR"}
+def manual_gap(hi, lo):
+    try: g = float(RATE_GAP if (hi, lo) == ("USD", "JPY") else POLICY[hi] - POLICY[lo]); return round(g, 3) if math.isfinite(g) else float("-inf")
+    except Exception: return float("-inf")   # 読めない値 = 出さない
+OECD_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_KEI@DF_KEI,4.0/JPN+USA+GBR+AUS+EA20.M.IRSTCI.PA._Z._Z._Z?lastNObservations=3&format=csvfile"
 RATE_GAP_ON_ADJ = 0.30; RATE_GAP_MAX_AGE_D = 45; RATE_GAP_FILE = "rate_gap.json"
 def parse_oecd(text, today):
     """OECD の csv から、日米の両方がそろっている最新の月の翌日物金利を取り出す。おかしければ None。"""
-    v = {"JPN": {}, "USA": {}}
+    v = {a: {} for a in OECD_AREAS}
     for r in csv.DictReader(text.splitlines()):
         try:
             a, t = r["REF_AREA"], r["TIME_PERIOD"]
@@ -71,7 +84,8 @@ def parse_oecd(text, today):
     if not both: return None
     t = both[-1]; j, u = v["JPN"][t], v["USA"][t]; age = today.year * 12 + today.month - (int(t[:4]) * 12 + int(t[5:7]))
     if not (-1.0 <= j <= 15.0 and -1.0 <= u <= 15.0) or not (0 <= age <= 4): return None   # 範囲外・先の月・4 か月より古い
-    return {"gap": round(u - j, 3), "usd": round(u, 3), "jpy": round(j, 3), "period": t, "fetched": today.isoformat(), "source": "OECD KEI IRSTCI"}
+    rates = {OECD_AREAS[a]: round(m[t], 3) for a, m in v.items() if t in m and -1.0 <= m[t] <= 15.0}   # v0.13: 同じ月の値がある通貨だけ(日米のほかは無くてもよい)
+    return {"gap": round(u - j, 3), "usd": round(u, 3), "jpy": round(j, 3), "rates": rates, "period": t, "fetched": today.isoformat(), "source": "OECD KEI IRSTCI"}
 def read_rate_gap(out):
     try:
         with open(os.path.join(out, RATE_GAP_FILE), encoding="utf-8") as f: d = json.load(f)
@@ -96,11 +110,19 @@ def update_rate_gap(out, log, today, get=None):
     p = os.path.join(out, RATE_GAP_FILE); tmp = p + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f: json.dump(new, f, ensure_ascii=False)
     os.replace(tmp, p); log.write("rate_gap", dict(new, roll4h=roll4h_gate(out, today))); return new
-def roll4h_gate(out, today):
-    """ROLL4H を出すか。手で書いた RATE_GAP(政策金利の差)が線以上で、かつ、読めた金利差(翌日物)が新しければそれも線以上の時だけ。"""
-    if RATE_GAP < ROLL4H_MIN_GAP: return False
+def pair_gate(out, today, hi, lo, adj=RATE_GAP_ON_ADJ):
+    """その通貨の組でロールの脚を出すか。手で書いた政策金利の差が線以上で、かつ、読めた金利差(翌日物)が新しければそれも線以上の時だけ。"""
+    if manual_gap(hi, lo) < ROLL4H_MIN_GAP: return False
     d = read_rate_gap(out) if out else None
-    return float(d["gap"]) >= ROLL4H_MIN_GAP - RATE_GAP_ON_ADJ if fresh(d, today) else True
+    if not fresh(d, today): return True
+    if (hi, lo) == ("USD", "JPY"): g = float(d["gap"])
+    else:
+        r = d.get("rates"); ok = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and -1.0 <= x <= 15.0
+        if not isinstance(r, dict) or not ok(r.get(hi)) or not ok(r.get(lo)): return True   # その通貨が読めていない → 手で書いた値だけ
+        g = r[hi] - r[lo]
+    return round(g, 3) >= round(ROLL4H_MIN_GAP - adj, 3)
+def roll4h_gate(out, today): return pair_gate(out, today, "USD", "JPY")
+ROLL4H_MORE_OK = None   # v0.13: main が {脚の名前: 出すか} を入れる。None の間は手で書いた POLICY で判定
 ROLL4H_OK = None   # main が roll4h_gate の結果を入れる。None の間は手で書いた RATE_GAP で判定
 def opposite_open(rows, leg):
     """本口座の脚(REAL_LEGS)のうち、同じ通貨で向きが逆の契約が、この脚を建てる時刻にまだ開いているか。"""
@@ -165,6 +187,11 @@ def legs_on(day):
     if ROLL_ON and rt and not boj_week(day): out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
     r4 = roll4h_time(day)
     if r4 and (RATE_GAP >= ROLL4H_MIN_GAP if ROLL4H_OK is None else ROLL4H_OK): out.append(dict(id="ROLL4H", sym="frxUSDJPY", ct="PUT", dur=240, cond=None, rep=1, t=r4, before=540, no_opposite=True, min_ratio=ROLL4H_MIN_RATIO))
+    if r4:   # v0.13: ほかの通貨(デモだけ)
+        for lid, sym, ct, hi, lo in ROLL4H_MORE:
+            try: on = (manual_gap(hi, lo) >= ROLL4H_MIN_GAP) if ROLL4H_MORE_OK is None else ROLL4H_MORE_OK.get(lid, False) is True
+            except Exception: on = False
+            if on: out.append(dict(id=lid, sym=sym, ct=ct, dur=240, cond=None, rep=1, t=r4, before=540, no_opposite=True, min_ratio=ROLL4H_MIN_RATIO))
     return sorted(out, key=lambda l: l["t"])
 
 def due(now):
@@ -294,8 +321,11 @@ def main(argv=None):
     now = dt.datetime.now(JST); real = real_mode(load_cfg(), now.date())
     if real: a.out = a.out.rstrip("/\\") + "_real"   # v0.9: 本口座の記録はデモと分ける
     global ROLL4H_OK   # v0.12: 読めた金利差で ROLL4H を出すかを決める。何が起きても発注は止めない(None = 手で書いた値で判定)
+    global ROLL4H_MORE_OK
     try: ROLL4H_OK = roll4h_gate(a.out, now.date())
     except Exception: ROLL4H_OK = None
+    try: ROLL4H_MORE_OK = {lid: pair_gate(a.out, now.date(), hi, lo, ROLL4H_ADJ[lid]) for lid, _, _, hi, lo in ROLL4H_MORE}
+    except Exception: ROLL4H_MORE_OK = None
     if a.plan:
         if real: print(f"本口座: 1 本 {real['stake']} USD、落ち込みが {real['max_dd']} USD を超えたら止める、記録 = {a.out}")
         for d in (now.date(), now.date() + dt.timedelta(days=1)):
