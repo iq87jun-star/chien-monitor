@@ -7,8 +7,8 @@
 - 鍵: ユーザー環境変数 DERIV_PAT(個人アクセストークン、scope = trade)と DERIV_APP_ID。チャットやリポジトリには置かない。
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
-import argparse, asyncio, csv, datetime as dt, json, os, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.11"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+import argparse, asyncio, csv, datetime as dt, json, math, os, re, ssl, sys, time, urllib.request, urllib.error
+VERSION = "0.12"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -49,6 +49,59 @@ def roll4h_time(day_jst):
         t = (dt.datetime(nyd.year, nyd.month, nyd.day, 17, 0, tzinfo=dt.timezone(dt.timedelta(hours=-4 if us_dst(nyd) else -5))) - dt.timedelta(minutes=ROLL4H_BEFORE_MIN)).astimezone(JST)
         if t.date() == day_jst: return t
     return None
+# v0.12(追補397・ユーザー 2026-12-26「金利差を自動で読むようにできますか」): 金利差を OECD の公開の統計(日米の翌日物金利、月次)から読む。
+#   読むのは決済のタスク(--settle)の時だけ、1 日 1 回。発注の直前には読まない。結果は <out>/rate_gap.json に置き、発注の時はそのファイルを見る。
+#   翌日物の金利差は、政策金利の差(米国は上限)より 0.08〜0.27 小さい(2017〜2026 の金利が動かなかった 86 か月の実測、中央 0.16)。
+#   政策金利の差 2.0 は翌日物で 1.73〜1.92、1.75 は 1.48〜1.67 にあたるので、線は ROLL4H_MIN_GAP − RATE_GAP_ON_ADJ = 1.70 に置く。
+#   月の平均が翌月に出る統計なので、金利が動いてから 2〜9 週間遅れる。だから手で書いた RATE_GAP(政策金利の差)も残し、どちらかが線を割ったら出さない。
+#   ファイルが無い・RATE_GAP_MAX_AGE_D 日より古い・値がおかしい時は、手で書いた RATE_GAP だけで判定する(今までと同じ)。
+OECD_URL = "https://sdmx.oecd.org/public/rest/data/OECD.SDD.STES,DSD_KEI@DF_KEI,4.0/JPN+USA.M.IRSTCI.PA._Z._Z._Z?lastNObservations=3&format=csvfile"
+RATE_GAP_ON_ADJ = 0.30; RATE_GAP_MAX_AGE_D = 45; RATE_GAP_FILE = "rate_gap.json"
+def parse_oecd(text, today):
+    """OECD の csv から、日米の両方がそろっている最新の月の翌日物金利を取り出す。おかしければ None。"""
+    v = {"JPN": {}, "USA": {}}
+    for r in csv.DictReader(text.splitlines()):
+        try:
+            a, t = r["REF_AREA"], r["TIME_PERIOD"]
+            if a not in v or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", t) or r.get("FREQ") != "M" or r.get("MEASURE") != "IRSTCI" or r.get("UNIT_MEASURE") != "PA" or r.get("TRANSFORMATION") != "_Z": continue
+            x = float(r["OBS_VALUE"])
+        except (KeyError, ValueError, TypeError): continue
+        if math.isfinite(x): v[a].setdefault(t, x)
+    both = sorted(set(v["JPN"]) & set(v["USA"]))
+    if not both: return None
+    t = both[-1]; j, u = v["JPN"][t], v["USA"][t]; age = today.year * 12 + today.month - (int(t[:4]) * 12 + int(t[5:7]))
+    if not (-1.0 <= j <= 15.0 and -1.0 <= u <= 15.0) or not (0 <= age <= 4): return None   # 範囲外・先の月・4 か月より古い
+    return {"gap": round(u - j, 3), "usd": round(u, 3), "jpy": round(j, 3), "period": t, "fetched": today.isoformat(), "source": "OECD KEI IRSTCI"}
+def read_rate_gap(out):
+    try:
+        with open(os.path.join(out, RATE_GAP_FILE), encoding="utf-8") as f: d = json.load(f)
+        g = d["gap"]; dt.date.fromisoformat(d["fetched"])
+        if isinstance(g, bool) or not isinstance(g, (int, float)) or not math.isfinite(g) or not -16.0 <= g <= 16.0: return None
+        return d
+    except Exception: return None   # 壊れたファイルは「無い」と同じ扱い(発注を止めない)
+def fresh(d, today): return bool(d) and 0 <= (today - dt.date.fromisoformat(d["fetched"])).days <= RATE_GAP_MAX_AGE_D
+def update_rate_gap(out, log, today, get=None):
+    """1 日 1 回、OECD から読んでファイルを書き換える。失敗したら前のファイルを残す。"""
+    old = read_rate_gap(out)
+    if old and old.get("fetched") == today.isoformat(): return old
+    try:
+        if get is None:
+            ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
+            get = lambda: urllib.request.urlopen(urllib.request.Request(OECD_URL, headers={"User-Agent": "python-urllib"}), timeout=20, context=ctx).read().decode("utf-8", "replace")
+        new = parse_oecd(get(), today)
+    except Exception as e: log.write("rate_gap", {"error": repr(e)[:160]}); return old
+    if not new: log.write("rate_gap", {"error": "読めない・値がおかしい"}); return old
+    if fresh(old, today) and abs(new["gap"] - float(old["gap"])) > 1.5:   # 前の値が新しい間だけ、急な動きを疑う(古くなったら新しい値を採る = 固まらない)
+        log.write("rate_gap", {"error": "前の値から 1.5 を超えて動いた(採らない)", "new": new, "old": old}); return old
+    p = os.path.join(out, RATE_GAP_FILE); tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f: json.dump(new, f, ensure_ascii=False)
+    os.replace(tmp, p); log.write("rate_gap", dict(new, roll4h=roll4h_gate(out, today))); return new
+def roll4h_gate(out, today):
+    """ROLL4H を出すか。手で書いた RATE_GAP(政策金利の差)が線以上で、かつ、読めた金利差(翌日物)が新しければそれも線以上の時だけ。"""
+    if RATE_GAP < ROLL4H_MIN_GAP: return False
+    d = read_rate_gap(out) if out else None
+    return float(d["gap"]) >= ROLL4H_MIN_GAP - RATE_GAP_ON_ADJ if fresh(d, today) else True
+ROLL4H_OK = None   # main が roll4h_gate の結果を入れる。None の間は手で書いた RATE_GAP で判定
 def opposite_open(rows, leg):
     """本口座の脚(REAL_LEGS)のうち、同じ通貨で向きが逆の契約が、この脚を建てる時刻にまだ開いているか。"""
     for r in rows:
@@ -111,7 +164,7 @@ def legs_on(day):
     rt = roll_time(day)
     if ROLL_ON and rt and not boj_week(day): out.append(dict(id="ROLL", sym="frxUSDJPY", ct="PUT", dur=60, cond=None, t=rt))
     r4 = roll4h_time(day)
-    if r4 and RATE_GAP >= ROLL4H_MIN_GAP: out.append(dict(id="ROLL4H", sym="frxUSDJPY", ct="PUT", dur=240, cond=None, rep=1, t=r4, before=540, no_opposite=True, min_ratio=ROLL4H_MIN_RATIO))
+    if r4 and (RATE_GAP >= ROLL4H_MIN_GAP if ROLL4H_OK is None else ROLL4H_OK): out.append(dict(id="ROLL4H", sym="frxUSDJPY", ct="PUT", dur=240, cond=None, rep=1, t=r4, before=540, no_opposite=True, min_ratio=ROLL4H_MIN_RATIO))
     return sorted(out, key=lambda l: l["t"])
 
 def due(now):
@@ -240,6 +293,9 @@ def main(argv=None):
     ap.add_argument("--out", default=os.path.join(os.environ.get("THEOPTION_OUT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "out"), "deriv")); a = ap.parse_args(argv)
     now = dt.datetime.now(JST); real = real_mode(load_cfg(), now.date())
     if real: a.out = a.out.rstrip("/\\") + "_real"   # v0.9: 本口座の記録はデモと分ける
+    global ROLL4H_OK   # v0.12: 読めた金利差で ROLL4H を出すかを決める。何が起きても発注は止めない(None = 手で書いた値で判定)
+    try: ROLL4H_OK = roll4h_gate(a.out, now.date())
+    except Exception: ROLL4H_OK = None
     if a.plan:
         if real: print(f"本口座: 1 本 {real['stake']} USD、落ち込みが {real['max_dd']} USD を超えたら止める、記録 = {a.out}")
         for d in (now.date(), now.date() + dt.timedelta(days=1)):
@@ -257,7 +313,11 @@ def main(argv=None):
     url, acc, err = ws_url_real(pat, app) if real else ws_url(pat, app)
     if err: log.write("error", err); return 3
     if a.check: log.write("check", {"account_type": acc.get("account_type"), "currency": acc.get("currency"), ("balance" if real else "demo_balance"): acc.get("balance"), "ws": "real" if real else "demo", "stake": real["stake"] if real else STAKE}); return 0
-    if a.settle: return asyncio.run(run_settle(url, a.out, log))
+    if a.settle:
+        rc = asyncio.run(run_settle(url, a.out, log))
+        try: update_rate_gap(a.out, log, now.date())   # v0.12: 決済の後に金利差を読む(失敗しても決済の結果は変えない)
+        except Exception as e: log.write("rate_gap", {"error": repr(e)[:160]})
+        return rc
     if a.run: return asyncio.run(run_entries(url, legs, a.out, log))
     ap.print_help(); return 0
 if __name__ == "__main__": sys.exit(main())

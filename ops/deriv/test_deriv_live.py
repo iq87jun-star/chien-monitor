@@ -1,5 +1,9 @@
 import asyncio, datetime as dt, json, os
 import deriv_live as D
+import pytest
+@pytest.fixture(autouse=True)
+def _reset_gate():
+    D.ROLL4H_OK = None; yield; D.ROLL4H_OK = None   # v0.12: main が入れる判定をテストの間で持ち越さない
 
 def test_schedule(monkeypatch):
     J = D.JST; assert D.ROLL_ON is False; monkeypatch.setattr(D, "ROLL_ON", True)   # v0.4: 既定は止める。以下は仕組みの確認
@@ -77,7 +81,7 @@ def test_v06_repeat(tmp_path, monkeypatch):
 async def _nosleep(s): pass
 
 def test_v07_quarter_hour_legs(tmp_path):
-    J = D.JST; assert D.VERSION in ("0.7", "0.8", "0.9", "0.10", "0.11")
+    J = D.JST; assert D.VERSION in ("0.7", "0.8", "0.9", "0.10", "0.11", "0.12")
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 13, tzinfo=J))] == ["UJ0415"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 28, tzinfo=J))] == ["UJ0430"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 43, tzinfo=J))] == ["UJ0445"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 13, tzinfo=J))] == ["UJ0515"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 43, tzinfo=J))] == ["UJ0545"]
@@ -97,7 +101,7 @@ def test_v07_quarter_hour_legs(tmp_path):
     assert [r["leg"] for r in D.read_rows(out)] == ["UJ0430"]   # この 5 本は 1 本ずつ
 
 def test_v08_monday_audchf(tmp_path):
-    J = D.JST; assert D.VERSION in ("0.8", "0.9", "0.10", "0.11")
+    J = D.JST; assert D.VERSION in ("0.8", "0.9", "0.10", "0.11", "0.12")
     mon = dt.date(2026, 12, 21); legs = D.legs_on(mon); assert [(l["id"], l["sym"], l["ct"], l["dur"], l["cond"], l["t"].strftime("%H:%M")) for l in legs] == [("ACM10", "frxAUDCHF", "CALL", 180, None, "10:00")]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 21, 9, 58, tzinfo=J))] == ["ACM10"] and D.due(dt.datetime(2026, 12, 22, 9, 58, tzinfo=J)) == [] and D.due(dt.datetime(2026, 12, 21, 10, 13, tzinfo=J)) == []
     assert "ACM10" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 22))] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 20))] == []   # 月曜だけ
@@ -106,7 +110,7 @@ def test_v08_monday_audchf(tmp_path):
 
 def test_v09_real_mode_is_opt_in(tmp_path, monkeypatch, capsys):
     """v0.9(追補365): 既定はデモ。本口座は deriv_config.json に 3 つ(account・real_confirm・start)がそろい、開始日を過ぎた時だけ。"""
-    assert D.VERSION == "0.11"; ok = {"account": "real", "real_confirm": D.REAL_CONFIRM, "stake": 12, "max_dd": 900, "start": "2027-01-04"}; day = dt.date(2027, 1, 4)
+    assert D.VERSION == "0.12"; ok = {"account": "real", "real_confirm": D.REAL_CONFIRM, "stake": 12, "max_dd": 900, "start": "2027-01-04"}; day = dt.date(2027, 1, 4)
     assert D.real_mode({}, day) is None and D.real_mode(dict(ok, real_confirm="yes"), day) is None and D.real_mode(dict(ok, account="demo"), day) is None
     assert D.real_mode(ok, dt.date(2027, 1, 3)) is None and D.real_mode(ok, day) == {"stake": 12.0, "max_dd": 900.0}                      # 開始日の前はデモ
     assert D.real_mode(dict(ok, stake=56), day) is None and D.real_mode(dict(ok, stake=0.1), day) is None and D.real_mode(dict(ok, max_dd=0), day) is None and D.real_mode(dict(ok, start="x"), day) is None
@@ -146,7 +150,7 @@ def test_v010_real_account_buys_only_seven_legs():
 
 def test_v011_roll4h_demo_leg(tmp_path, monkeypatch):
     """v0.11(追補395): 木曜の日替わりをまたぐ USDJPY の下(4 時間)をデモで 1 本。本口座では買わない。逆向きが開いている朝は見送る。"""
-    J = D.JST; assert D.VERSION == "0.11" and "ROLL4H" not in D.REAL_LEGS and D.RATE_GAP >= D.ROLL4H_MIN_GAP
+    J = D.JST; assert D.VERSION in ("0.11", "0.12") and "ROLL4H" not in D.REAL_LEGS and D.RATE_GAP >= D.ROLL4H_MIN_GAP
     assert D.roll4h_time(dt.date(2026, 12, 31)).strftime("%a %H:%M") == "Thu 05:50" and D.roll4h_time(dt.date(2027, 7, 15)).strftime("%a %H:%M") == "Thu 04:50"   # 冬 05:50・夏 04:50(木曜の朝)
     assert all(D.roll4h_time(dt.date(2026, 12, 28) + dt.timedelta(days=i)) is None for i in (0, 1, 2, 4, 5, 6))                                               # 木曜だけ
     l = [x for x in D.legs_on(dt.date(2026, 12, 31)) if x["id"] == "ROLL4H"][0]; assert (l["ct"], l["dur"], l["rep"], l["cond"]) == ("PUT", 240, 1, None)
@@ -170,3 +174,44 @@ def test_v011_roll4h_demo_leg(tmp_path, monkeypatch):
     out = str(tmp_path / "b"); os.makedirs(out); D.write_rows(out, [dict(row("UJ0545", "frxUSDJPY", "2026-12-30 20:45:01", 60), date="2026-12-31", status="open")]); ws = WS(161.80, 0)
     assert asyncio.run(D.run_entries("wss://x", [l], out, D.Log(out), connect=CM)) == 0; r = D.read_rows(out); assert r[-1]["leg"] == "ROLL4H" and r[-1]["status"] == "見送り" and "UJ0545" in r[-1]["note"] and not ws.sent
     out = str(tmp_path / "c"); ws = WS(161.80, 0, ratio=1.55); assert asyncio.run(D.run_entries("wss://x", [l], out, D.Log(out), connect=CM)) == 0 and "倍率" in D.read_rows(out)[0]["note"]   # 倍率が 1.60 未満なら見送り
+
+OECD = """DATAFLOW,REF_AREA,FREQ,MEASURE,UNIT_MEASURE,ACTIVITY,ADJUSTMENT,TRANSFORMATION,TIME_PERIOD,OBS_VALUE,OBS_STATUS,UNIT_MULT,DECIMALS,BASE_PER
+X,JPN,M,IRSTCI,PA,_Z,_Z,_Z,2026-11,%s,A,0,1,
+X,JPN,M,IRSTCI,PA,_Z,_Z,_Z,2026-10,1.227,A,0,1,
+X,USA,M,IRSTCI,PA,_Z,_Z,_Z,2026-10,3.88,A,0,1,
+X,USA,M,IRSTCI,PA,_Z,_Z,_Z,2026-11,%s,A,0,1,
+"""
+def test_v012_rate_gap_is_read_automatically(tmp_path, monkeypatch):
+    """v0.12(追補397): 金利差を OECD の統計から読み、ROLL4H を出すかを決める。読めない時は手で書いた値で今までどおり。"""
+    assert D.VERSION == "0.12"; out = str(tmp_path); log = D.Log(out); day = dt.date(2026, 12, 26); thu = dt.date(2026, 12, 31); has = lambda: "ROLL4H" in [l["id"] for l in D.legs_on(thu)]
+    r = D.parse_oecd(OECD % ("1.228", "3.8803"), day); assert r["gap"] == 2.652 and r["period"] == "2026-11" and r["usd"] == 3.88 and r["jpy"] == 1.228   # 順番がばらばらでも最新の月を取る
+    assert D.parse_oecd("", day) is None and D.parse_oecd("<html>503</html>", day) is None and D.parse_oecd(OECD % ("99", "3.88"), day) is None   # 空・HTML・範囲外
+    r = D.parse_oecd(OECD % ("abc", "3.5"), day); assert r["period"] == "2026-10" and r["gap"] == 2.653                                      # 片方の最新の月が読めなければ、両方そろう月(混ぜない)
+    assert D.parse_oecd(OECD % ("1.228", "3.88"), dt.date(2027, 6, 1)) is None and D.parse_oecd(OECD.replace("USA", "DEU") % ("1.2", "3.8"), day) is None   # 4 か月より古い・片方が無い
+    assert D.parse_oecd(OECD.replace(",M,IRSTCI,PA,_Z,_Z,_Z,", ",M,IRSTCI,PA,_Z,_Z,G1,") % ("1.2", "3.8"), day) is None and D.parse_oecd(OECD.replace("2026-11", "2026-Q4").replace("2026-10", "2026-Q3") % ("1.2", "3.8"), day) is None   # 別の系列・四半期は採らない
+    assert ".M.IRSTCI.PA._Z._Z._Z?" in D.OECD_URL and D.ROLL4H_MIN_GAP - D.RATE_GAP_ON_ADJ == 1.7
+    # ファイルが無い間は手で書いた RATE_GAP で判定(今までと同じ)
+    assert D.read_rate_gap(out) is None and D.roll4h_gate(out, day) is True and has()
+    # 読めたら書く。同じ日は 2 回読まない
+    n = []; g = lambda v: (lambda: (n.append(1), OECD % v)[1])
+    d = D.update_rate_gap(out, log, day, get=g(("1.228", "3.88"))); assert d["gap"] == 2.652 and D.read_rate_gap(out)["fetched"] == "2026-12-26" and len(n) == 1
+    D.update_rate_gap(out, log, day, get=g(("1.228", "3.88"))); assert len(n) == 1 and D.roll4h_gate(out, day) is True
+    # 失敗・おかしな値・大きすぎる動きでは前のファイルを残す
+    def boom(): raise OSError("net")
+    nxt = day + dt.timedelta(days=1); assert D.update_rate_gap(out, log, nxt, get=boom)["gap"] == 2.652 and D.update_rate_gap(out, log, nxt, get=lambda: "junk")["gap"] == 2.652
+    assert D.update_rate_gap(out, log, nxt, get=g(("3.9", "3.88")))["gap"] == 2.652 and D.read_rate_gap(out)["fetched"] == "2026-12-26"
+    # 金利差が縮んだら(翌日物で 1.70 未満)ROLL4H は出ない。手で書いた値が 2.75 のままでも止まる
+    d = D.update_rate_gap(out, log, nxt, get=g(("2.25", "3.88"))); assert d["gap"] == 1.63 and D.roll4h_gate(out, nxt) is False
+    monkeypatch.setattr(D, "ROLL4H_OK", D.roll4h_gate(out, nxt)); assert not has(); monkeypatch.setattr(D, "ROLL4H_OK", True); assert has()
+    d2 = nxt + dt.timedelta(days=1); d = D.update_rate_gap(out, log, d2, get=g(("2.17", "3.88"))); assert d["gap"] == 1.71 and D.roll4h_gate(out, d2) is True   # 線は 1.70
+    # 手で書いた値が線を割っていれば、読めた値が大きくても出さない(金利が動いた直後は統計が遅れるので、手で止められる)
+    monkeypatch.setattr(D, "RATE_GAP", 1.75); assert D.roll4h_gate(out, d2) is False; monkeypatch.setattr(D, "RATE_GAP", 2.75)
+    # ファイルが 45 日より古くなったら、手で書いた値だけに戻る。古い値とは急な動きを比べない(固まらない)
+    old = d2 + dt.timedelta(days=60); open(os.path.join(out, D.RATE_GAP_FILE), "w").write(json.dumps({"gap": 0.37, "fetched": d2.isoformat()})); assert D.roll4h_gate(out, d2) is False and D.roll4h_gate(out, old) is True
+    assert D.update_rate_gap(out, log, d2 + dt.timedelta(days=1), get=g(("1.228", "3.88")))["gap"] == 0.37 and D.update_rate_gap(out, log, old, get=lambda: OECD.replace("2026-11", "2027-01").replace("2026-10", "2026-12") % ("1.228", "3.88"))["gap"] == 2.652
+    # 壊れたファイル・おかしな値は「無い」と同じ。main は何があっても落ちない
+    for bad in ("{broken", '{"gap": NaN, "fetched": "2026-12-26"}', '{"gap": Infinity, "fetched": "2026-12-26"}', '{"gap": true, "fetched": "2026-12-26"}', '{"gap": 1' + "0" * 400 + ', "fetched": "2026-12-26"}', "[" * 100000, '{"gap": "2.6", "fetched": "2026-12-26"}', '{"gap": 2.6, "fetched": 5}'):
+        open(os.path.join(out, D.RATE_GAP_FILE), "w").write(bad); assert D.read_rate_gap(out) is None and D.roll4h_gate(out, day) is True
+    assert D.main(["--plan", "--out", out]) == 0 and D.ROLL4H_OK is True
+    monkeypatch.setattr(D, "roll4h_gate", lambda *a: 1 / 0); assert D.main(["--plan", "--out", out]) == 0 and D.ROLL4H_OK is None
+    src = open(D.__file__, encoding="utf-8").read(); assert src.index("rc = asyncio.run(run_settle") < src.index("update_rate_gap(a.out, log, now.date())") and "update_rate_gap" not in src.split("async def buy_leg")[1].split("async def run_settle")[0]   # 読むのは決済の後だけ。発注の道筋では読まない
