@@ -35,7 +35,7 @@ rows = []; use = {"USDSGD": True, "SGDJPY": True}
 for sym in ["USDNOK", "USDSEK", "USDPLN", "USDHUF", "USDCZK"]:
     y = ych.get(sym); ok = bool(y is not None and y[0] >= 0.98); use[sym] = ok; rows.append(dict(symbol=sym, yahoo_weekly_corr=y[0] if y else np.nan, yahoo_weeks=y[1] if y else 0, cross_corr=np.nan, cross_weeks=0, use=ok))
 for sym, u in EUR.items():
-    y = ych.get(sym); c = ech[sym]; ok = bool(use[u] and c[0] >= 0.98 and (y is None or y[0] >= 0.98)); use[sym] = ok; rows.append(dict(symbol=sym, yahoo_weekly_corr=y[0] if y else np.nan, yahoo_weeks=y[1] if y else 0, cross_corr=c[0], cross_weeks=c[1], use=ok))
+    y = ych.get(sym); c = ech[sym]; ok = bool(c[0] >= 0.98 and (y is None or y[0] >= 0.98) and (y is not None or use[u])); use[sym] = ok   # 訂正(docs/244 12/28): 登録どおり、ユーロ建ては自分の 2 つの照合で判断する(相手の USD 建てが Yahoo との照合で落ちても、(2) を満たせば使う)。Yahoo が取れなかった時だけ相手の可否を見る; rows.append(dict(symbol=sym, yahoo_weekly_corr=y[0] if y else np.nan, yahoo_weeks=y[1] if y else 0, cross_corr=c[0], cross_weeks=c[1], use=ok))
 C = pd.DataFrame(rows); C.to_csv("results/q374_histdata_check.csv", index=False); print("== Q374 照合 =="); print(C.to_string(index=False)); SY = [s for s in COST if use[s]]; print("使う銘柄:", SY, flush=True)
 # ---------------- Q375: 火〜金 × 買い・売り ----------------
 WN = (("見ていなかった時期 2010-06〜2015-12", "2010-06-01", "2015-12-31"), ("前の窓 2016-01〜2021-09", "2016-01-01", "2021-09-30"), ("探索 2021-10〜2024-12", "2021-10-01", "2024-12-31"), ("OOS 2025-01〜2026-11", "2025-01-01", "2026-11-30"))
