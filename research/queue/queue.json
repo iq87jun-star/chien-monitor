@@ -6512,6 +6512,54 @@
    ],
    "note": "GS = GER40 2.0 倍に縮小(建てる時点の係数・下限 0.5)。基準 = GER40 なし。判定(104 週)= ev_ok かつ ③b の失格 ≤ 基準。N で満たせば「縮小つきで残す」、満たさなければ Q368 の「外す」のまま。照合 = Q368 の B2・Q362a の S1。",
    "result": "N(次の段階): 縮小つきでも ② 69.4 / 27.1(縮小なし 73.6 / 26.4・GER40 なし 88.9 / 0.0)→ 満たさない・GER40 は外すまま(Q368)。S1(いまの段階を 0 から・+10%): 縮小つきは ① 100.0 / 0.0 / 18・② 94.4 / 0.7 / 40(GER40 なし 100.0 / 0.0 / 33・90.3 / 0.0 / 50)で条件を満たす(材料)。いまの 0397 の位置では縮小つきも縮小なしも同じ動き。"
+  },
+  {
+   "id": "Q371",
+   "slug": "histdata_sgd_pairs_hourly",
+   "status": "registered",
+   "cells": 0,
+   "order": 205,
+   "registered": "2026-12-27",
+   "title": "HistData の 1 分足から USDSGD・SGDJPY の 1 時間足を作る(工学・セル 0)",
+   "program": "ユーザー「登録実行」(2026-12-27)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "research/fetch_histdata.py。2010〜2026。照合 = SGDJPY と USDJPY ÷ USDSGD の月曜 24 時間の相関 ≥ 0.98・Yahoo の日足との週次の相関 ≥ 0.98。満たさなければ使わない。"
+  },
+  {
+   "id": "Q372",
+   "slug": "sgdjpy_monday_fifth_yen_cross",
+   "status": "registered",
+   "cells": 2,
+   "order": 206,
+   "registered": "2026-12-27",
+   "title": "SGDJPY に月曜の円クロスと同じ決まりを当てる(新規 1 + 改良系 1・セル 2)",
+   "program": "ユーザー「登録実行」(2026-12-27)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "費用 往復 4 pips。改良系 = Mon5(4 本 × 0.8 + SGDJPY × 0.2)が ③②① すべてで Mon4 より Sharpe が高く最悪の月が悪化しない。照合 = Q333 の基準。"
+  },
+  {
+   "id": "Q373",
+   "slug": "sgd_wednesday_roll",
+   "status": "registered",
+   "cells": 2,
+   "order": 207,
+   "registered": "2026-12-27",
+   "title": "シンガポールドルの水曜ロール(USDSGD・SGDJPY の売り・新規・セル 2)",
+   "program": "ユーザー「登録実行」(2026-12-27)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "水曜 20:00 UTC 売り → 木曜 00:00 UTC 決済。費用 3 pips・4 pips。門なし。§1 の標準。Q323(USDCNH を含む束)はデータ待ちのまま。"
   }
  ],
  "runs": [
