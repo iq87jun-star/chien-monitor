@@ -6566,6 +6566,38 @@
    ],
    "note": "水曜 20:00 UTC 売り → 木曜 00:00 UTC 決済。費用 3 pips・4 pips。門なし。§1 の標準。Q323(USDCNH を含む束)はデータ待ちのまま。",
    "result": "2 本とも棄却。USDSGD の売りは全期間マイナス。SGDJPY の売りは 2023〜25 年だけ +3.53 bps で、ほかの円クロスのロールと同じ形(USDJPY のロールとの月次の相関 0.92)。"
+  },
+  {
+   "id": "Q374",
+   "slug": "histdata_nordic_cee_pairs_hourly",
+   "status": "pending",
+   "cells": 0,
+   "order": 208,
+   "registered": "2026-12-28",
+   "title": "HistData から北欧・東欧の 8 銘柄の 1 時間足を作る(工学・セル 0)",
+   "program": "ユーザー「登録」(2026-12-28)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "USDNOK・USDSEK・EURNOK・EURSEK・USDPLN・EURPLN・USDHUF・USDCZK。照合 = Yahoo の日足との週次の相関 ≥ 0.98(日付は Q371 の訂正のとおり)・ユーロ建て 3 本は EURUSD × 相手との月曜 24 時間の相関 ≥ 0.98。満たさない銘柄は使わない。実行はユーザーの「実行」の後。"
+  },
+  {
+   "id": "Q375",
+   "slug": "new_fx_symbols_tue_fri_grid",
+   "status": "pending",
+   "cells": 80,
+   "order": 209,
+   "registered": "2026-12-28",
+   "title": "公開データで取れる 10 銘柄 × 火〜金 × 買い・売り(新規・セル 80)",
+   "program": "ユーザー「登録」(2026-12-28)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "建て方は Q164 と同じ(4・6・8・10 UTC 建て・24 時間・4 本の平均)。費用は固定の置き(SGD 2.2 / 3.6 bps・NOK / SEK 4 bps・PLN 6 bps・HUF 8 bps・CZK 10 bps)。§1 の標準。Q374 の照合を満たした銘柄だけ。Q164 は残り 15 銘柄のデータ待ちとして残す。実行はユーザーの「実行」の後。"
   }
  ],
  "runs": [
