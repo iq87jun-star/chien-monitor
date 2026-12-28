@@ -60,7 +60,7 @@ while d <= dt.date(2026, 12, 18):
         kind = "T" if d in TARGET else "G" if d in TG else "X" if L.is_gotobi(d) else "C" if d in CTRL else "O"
         for p in CUR:
             a, e, j = px(p, d, "00:41"), px(p, d, "00:55"), px(p, d, "01:05")
-            if e and j: T.append((d, p, (j - e) * 100, (e - a) * 100 if a else None, kind))
+            if e and (j or a): T.append((d, p, (j - e) * 100 if j else None, (e - a) * 100 if a else None, kind))   # Q218 は 10:05 の足が無くても数える(検算で直した)
     d += dt.timedelta(days=1)
 f = lambda v: "%.1f%%(n%d)" % (100 * sum(v) / len(v), len(v)) if v else "—"
 def dayz(ws):   # ws = [(日, 勝ち)]
