@@ -120,7 +120,7 @@ wk = {tuple(r["d"].isocalendar())[:2] for r in G}; Cw = [r for r in has("move15"
 print("      比べる相手を「門の中の水曜と同じ週の月・火・木」に限った場合: %s → 差 %+.2fpt(8pt 以上か: %s)| 上の行の差は %+.2fpt" % (f(cww), 100 * (sum(w) / len(w) - sum(cww) / len(cww)), sum(w) / len(w) - sum(cww) / len(cww) >= 0.08, 100 * (sum(w) / len(w) - sum(cw) / len(cw))))
 print("      曜日ごと(同じ週の月・火・木。読み方の比較用。合否は上のまとめた差で決める): " + " / ".join("%s %s(水曜との差 %+.2fpt)" % (WD[k], f([win(r, 0.5) for r in Cw if r["wd"] == k]), 100 * (sum(w) / len(w) - sum(win(r, 0.5) for r in Cw if r["wd"] == k) / sum(r["wd"] == k for r in Cw))) for k in (0, 1, 3)))
 w0 = [win(r) for r in G]; c0 = [win(r) for r in C]; cw0 = [win(r) for r in Cw]; rt = lambda v: sum(v) / len(v)
-print("      不利 0 で数えた場合(読み方の比較用。合否は主の数え方で決める): 水曜 %s − 同じ門の月・火・木 %s = %+.2fpt / − 同じ週の月・火・木 %s = %+.2fpt → 8pt 以上か: %s" % (f(w0), f(c0), 100 * (rt(w0) - rt(c0)), f(cw0), 100 * (rt(w0) - rt(cw0)), rt(w0) - rt(cw0) >= 0.08))
+print("      不利 0 で数えた場合(読み方の比較用。合否は主の数え方で決める): 水曜 %s − 同じ門の月・火・木 %s = %+.2fpt(8pt 以上か: %s)/ − 同じ週の月・火・木 %s = %+.2fpt(8pt 以上か: %s)" % (f(w0), f(c0), 100 * (rt(w0) - rt(c0)), rt(w0) - rt(c0) >= 0.08, f(cw0), 100 * (rt(w0) - rt(cw0)), rt(w0) - rt(cw0) >= 0.08))
 pool = []; pool5 = []
 for nm, lab in (("pm", "1 時間前"), ("pp", "1 時間後")):
     g = [r for r in has("move15_" + nm) if r["wd"] == 2 and r["gap"] >= 2.0]; v0 = [win(r, 0.0, "move15_" + nm) for r in g]; pool += v0; pool5 += [win(r, 0.5, "move15_" + nm) for r in g]

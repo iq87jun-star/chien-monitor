@@ -329,10 +329,11 @@ print("  12 月 26 日(平日の年)に 00:55 UTC の USDJPY の足がある年:
 missd = lambda d: not (px("USDJPY", d, "00:55") and px("USDJPY", d, "01:05")); bym = collections.defaultdict(list)
 for d in ALLD: bym[(d.year, d.month)].append(d)
 l3 = {d for v in bym.values() for d in v[-3:]}; fm = lambda v: "%.1f%%(%d/%d)" % (100 * sum(map(missd, v)) / len(v), sum(map(missd, v)), len(v))
-print("  日本の営業日(%s〜%s)のうち、USDJPY の 09:55 か 10:05 JST の足が無い日: 全部 %s | 1〜11 月: 月の最後の 3 営業日 %s / ほかの日 %s(うち上の 6 つの穴の外は %d 日 / %d 日)| 12 月: 24〜30 日 %s / ほかの日 %s" % (
-    ALLD[0], ALLD[-1], fm(ALLD), fm([d for d in ALLD if d.month != 12 and d in l3]), fm([d for d in ALLD if d.month != 12 and d not in l3]),
+print("  日本の営業日(%s〜%s)のうち、USDJPY の 09:55 か 10:05 JST の足が無い日: 全部 %s(うち上の 6 つの穴の中 %d 日・外 %d 日)| 1〜11 月: 月の最後の 3 営業日 %s / ほかの日 %s(うち上の 6 つの穴の外は %d 日 / %d 日)| 12 月: 24〜30 日 %s / ほかの日 %s(うち穴の外は %d 日 / %d 日)" % (
+    ALLD[0], ALLD[-1], fm(ALLD), sum(missd(d) and inhole(d) for d in ALLD), sum(missd(d) and not inhole(d) for d in ALLD), fm([d for d in ALLD if d.month != 12 and d in l3]), fm([d for d in ALLD if d.month != 12 and d not in l3]),
     sum(missd(d) and not inhole(d) for d in ALLD if d.month != 12 and d in l3), sum(missd(d) and not inhole(d) for d in ALLD if d.month != 12 and d not in l3),
-    fm([d for d in ALLD if d.month == 12 and 24 <= d.day <= 30]), fm([d for d in ALLD if d.month == 12 and not 24 <= d.day <= 30])))
+    fm([d for d in ALLD if d.month == 12 and 24 <= d.day <= 30]), fm([d for d in ALLD if d.month == 12 and not 24 <= d.day <= 30]),
+    sum(missd(d) and not inhole(d) for d in ALLD if d.month == 12 and 24 <= d.day <= 30), sum(missd(d) and not inhole(d) for d in ALLD if d.month == 12 and not 24 <= d.day <= 30)))
 
 print("C2 週ごとのファイルの点検(全部の通貨。無 = ファイルが無い / 空 = 行が無い・開けない / 途中 = 途中で切れている / 少 = 1,000 行未満か、その週のほかの通貨の半分未満)。全部の通貨で正常な週は出さない:")
 FILES = {}
@@ -364,7 +365,7 @@ for yw in sorted(sus):
     medn = st.median([c[0] for c in cnt.values() if c and c[1] == "有"] or [0])
     for pp in PAIRS:
         c = cnt[pp]; stt["無" if c is None else "少" if c[1] == "有" and c[0] < medn / 2 else c[1]].append(pp)
-    note = "(年明けの足を別のファイルにしている通貨だけにある番号。「無」の通貨の年明けの足は、前の年の最後の番号のファイルに入っている。穴かどうかは、前の年の最後の番号の行で見る)" if yw[1] == 1 and len(stt["無"]) > len(PAIRS) / 2 else ""
+    note = "(年明けの足を別のファイルにしている通貨だけにある番号。「無」の通貨の年明けの足は、あれば前の年の最後の番号のファイルに入っている。穴かどうかは、前の年の最後の番号の行で見る)" if yw[1] == 1 and len(stt["無"]) > len(PAIRS) / 2 else ""
     if set(k for k, v in stt.items() if v) != {"有"}: rows.append((yw, " / ".join("%s %d%s" % (k, len(v), "" if len(v) > 13 else "(" + " ".join(v) + ")") for k, v in sorted(stt.items(), key=lambda kv: -len(kv[1])) if v) + note))
 i = 0
 while i < len(rows):   # 同じ中身がつづく週はまとめる
