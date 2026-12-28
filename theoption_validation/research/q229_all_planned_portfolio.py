@@ -2,13 +2,13 @@
 足す順: (1) ザオプション = 2027 年始からの本番の形(仲値だけ 30 万円版の額のまま、ほかは 50 万円版。落ち込みで半分にする決まり込み)→ (2) + Deriv 本口座の 7 本(ここまでが決定済み)
  → (3) + ロール(7 通貨、金利差 2.0 以上の週の NY 水曜だけ)→ (4) + 仲値の下を Deriv 16 分で(Q223)→ (5) + 月曜 10:00 の AUDUSD(1H の上)。
 1 日 = UTC の日付(その日の仲値 → その夜の脚)。Deriv は 1 本 28 USD、1 USD = 160 円、倍率は低い水準(4 時間 1.819・2 時間以下 1.786・ロールと 16 分 1.785)。(5) は夜の EURJPY と同じ額、倍率 1.90。
-使い方: python3 -I -B q229_all_planned_portfolio.py <FXCM(2016〜)> <FXCM(2012〜2016)> <to_live.py の場所> <q125 キャッシュ> <q204> <q207> <q208> <q209 EJ キャッシュ> <q223 のキャッシュ pickle> <出力 json(公開しない)>
+使い方: python3 -I -B q229_all_planned_portfolio.py <FXCM(2016〜)> <FXCM(2012〜2016)> <to_live.py の場所> <q125 キャッシュ> <q204> <q207> <q208> <q209 EJ キャッシュ> <q223 のキャッシュ pickle> <出力 json(公開しない)> [now]
 金額は画面と出力 json にだけ出す(リポジトリには置かない)。
 """
 import sys, os, io, csv, gzip, glob, json, contextlib, collections, datetime as dt
 import numpy as np
 sys.dont_write_bytecode = True
-F1, F0, OPS, QC, C204, C207, C208, CEJ, C223, OUT = sys.argv[1:11]
+F1, F0, OPS, QC, C204, C207, C208, CEJ, C223, OUT = sys.argv[1:11]; NOW = sys.argv[11:] == ["now"]   # now = ザオプションを今の 30 万円版(全部 1.34)のままにした別の形(登録の後に足した並べるだけの数字)
 RES = os.path.dirname(os.path.abspath(__file__)); CAL = os.path.join(RES, "calendars"); GSPC = os.path.join(CAL, "gspc_daily.json")
 D0, D1 = dt.date(2012, 1, 2), dt.date(2026, 8, 28); DAY = dt.timedelta(days=1); USD = 28 * 160.0
 def run(name, args, cut=None, sub=()):
@@ -24,7 +24,7 @@ ORIG = "def add(g,ds,stake,w,po): C[g][ds]+=stake*(po-1) if w else -stake"; asse
 import builtins; builtins.LOG229 = LOG; builtins.ORIG229 = ORIG
 e = run("q185_v161_leg_by_leg.py", [F1, F0, QC, GSPC, GSPC, OPS], '\nprint("== 群ごと',
         [('exec(src[:src.index("PER=((")])', 'src=src.replace(ORIG229,ORIG229+"; LOG229.append((g,ds,stake,bool(w),po))"); exec(src[:src.index("PER=((")])')])
-OFF = {"月曜", "EURGBP", "AUDJPY02 それ以外"}; NK, V50 = 1.34 / 2.67, 2.23 / 2.67
+OFF = {"月曜", "EURGBP", "AUDJPY02 それ以外"}; NK, V50 = 1.34 / 2.67, (1.34 if NOW else 2.23) / 2.67
 for g, ds, st, w, po in LOG:
     if g not in OFF: BETS.append((1, g, dt.date.fromisoformat(ds), st * (NK if g == "仲値" else V50), w, po - 1))
 for k in ("EU00", "EU02", "EU05", "GB00", "GB02", "GB05"):
@@ -56,7 +56,7 @@ while d <= D1:
 BETS = [b for b in BETS if D0 <= b[2] <= D1]
 days = [D0 + DAY * i for i in range((D1 - D0).days + 1)]; ix = {d: i for i, d in enumerate(days)}; N = len(days); YR = N / 365.25
 L = np.array([b[0] for b in BETS]); I = np.array([ix[b[2]] for b in BETS]); ST = np.array([b[3] for b in BETS]); WN = np.array([b[4] for b in BETS]); PY = np.array([b[5] for b in BETS]); GR = np.array([b[1] for b in BETS])
-HALF, REST = 272000.0, 136000.0
+HALF, REST = (163200.0, 81600.0) if NOW else (272000.0, 136000.0)
 def rule(x):      # 紙の上(等倍)の累計で判断、翌日から半分。ザオプションの分だけに当てる(q185 と同じ)
     c = pk = 0.0; h = False; o = np.empty(len(x))
     for i, v in enumerate(x): o[i] = v * (0.5 if h else 1.0); c += v; pk = max(pk, c); q_ = pk - c; h = True if q_ > HALF else False if q_ <= REST else h
