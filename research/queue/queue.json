@@ -6602,6 +6602,54 @@
    ],
    "note": "建て方は Q164 と同じ(4・6・8・10 UTC 建て・24 時間・4 本の平均)。費用は固定の置き(SGD 2.2 / 3.6 bps・NOK / SEK 4 bps・PLN 6 bps・HUF 8 bps・CZK 10 bps)。§1 の標準。Q374 の照合を満たした銘柄だけ。Q164 は残り 15 銘柄のデータ待ちとして残す。実行はユーザーの「実行」の後。",
    "result": "通過 0 / 64(USDNOK・USDSEK を除く 8 銘柄)。p < 0.05 の 4 セルはすべて金曜の売りで、売値だけのデータが週明けの最初の足で沈むことから出た見かけの利益(決済を月曜 4 時 UTC に替えると費用の前で −3〜+5 bps)。金曜の売りを除くと p < 0.05 は 0 / 56。火・水・木は買いも売りも全窓マイナス。"
+  },
+  {
+   "id": "Q376",
+   "slug": "histdata_index_hourly_and_checks",
+   "status": "pending",
+   "cells": 0,
+   "order": 210,
+   "registered": "2026-12-28",
+   "title": "HistData から指数 5 本の 1 時間足を作り、手元の足と照合する(工学・セル 0)",
+   "program": "ユーザー「登録実行」(2026-12-28)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "SPXUSD・NSXUSD・JPXJPY・UKXGBP 2010〜2020 年、GRXEUR 2010〜2014 年(始まりは 2010-11-15)。照合 D1 網羅・D2 時刻(ずれ 0 で最大かつ 0.80 以上・夏と冬)・D3 同じ決まりの再現(夜の指数: 相関 0.90 以上・平均の差 ±10 bps。GER40: 月ごとの相関 0.80 以上・合計の差 ±4 ポイント)。満たさない銘柄は使わない。"
+  },
+  {
+   "id": "Q377",
+   "slug": "night_index_unseen_2010_2012",
+   "status": "pending",
+   "cells": 1,
+   "order": 211,
+   "registered": "2026-12-28",
+   "title": "荒れた週の月曜の夜の指数を、見ていない 2010-11〜2012-05 で確かめる(確認・セル 1)",
+   "program": "ユーザー「登録実行」(2026-12-28)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "決まりは Q366・配備の形と同じ。束 = 使える銘柄 × 0.2。成立 = 束の平均がプラス・プラスの週が半分以上・銘柄の 4 分の 3 以上で平均がプラス。12 週に満たなければ判定できない。配備の提案はしない。"
+  },
+  {
+   "id": "Q378",
+   "slug": "ger40_breakout_unseen_2010_2013",
+   "status": "pending",
+   "cells": 2,
+   "order": 212,
+   "registered": "2026-12-28",
+   "title": "GER40 のブレイクを、見ていない 2010-11〜2013-09 で確かめる(確認・セル 2)",
+   "program": "ユーザー「登録実行」(2026-12-28)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "A(主)= q52 の計算を HistData の足(1 日 14 本)にそのまま当てる。B(副)= 長さを暦にそろえた読み替え(73 本・ATR 14 本・最長 146 本)。成立 = A の合計がプラスかつ 3 つの年のうち 2 つ以上がプラス。20 回に満たなければ判定できない。配備の提案はしない。"
   }
  ],
  "runs": [
