@@ -1,11 +1,13 @@
 """Q214〜Q219 の検算で出た指摘を、同じデータから確かめ直すための補足(合否には使わない。合否は各 Q の計算プログラムの出力で決まる)。
 A = NZDJPY のウェリントン 07:00(Q214・Q215)、B = スポ末の仲値(Q216〜Q219)、C = データの穴と、週ごとのファイルの点検(25 通貨)。
+買値(Bid)・売値(Ask)を分けた行、金曜との比べ、帯 × 時期の表(A12)、月末まわりの欠け(C の最後の行)は、記録の点検(2 回目)の指摘を自分の側で出し直すために足した。
 使い方: python3 -I -B q214_q219_kensan_hosoku.py <FXCM(2016〜)> <FXCM(2012〜2016)> <policy_rates.json> <policy_rates_chf_nzd_cad.json> <fomc_dates.json> <to_live.py のある場所> <キャッシュ json(無ければ作る)>
 FXCM の 1 分足: 列 0 = 足の始まりの時刻(UTC)、1 = 買値(Bid)の始値、5 = 売値(Ask)の始値、4・8 = それぞれの終値(A9 だけで使う)。中値 = 買値と売値の平均。同値は負け。
 """
 import sys, os, gzip, glob, json, math, calendar, datetime as dt, collections, statistics as st
 from zoneinfo import ZoneInfo
 F1, F0, RT, RT2, FOMC, OPS, CACHE = sys.argv[1:8]
+sys.dont_write_bytecode = True   # to_live.py のある場所に __pycache__ を作らない(-B を付け忘れても)
 sys.path.insert(0, OPS); import to_live as L
 SPOT = ("USDJPY", "EURJPY", "GBPJPY", "USDCHF", "USDCAD", "EURUSD"); CUR = ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")
 VER = 3   # キャッシュに入れる足の選び方を変えたら上げる(古いキャッシュは作り直す)
@@ -61,7 +63,9 @@ while d < D(2026, 12, 19):
             rec["xj"] = x5[1] < x5[0]; rec["xe"] = e[1] < e[0]; rec["width"] = g / 100 * mid(e) * days / 365 * 100
         P = {k: bar(R + k * M1) for k in (-10, -5, -1, 0, 1, 5, 10, 15)}
         for a, b in ((-5, -1), (-1, 1), (0, 1), (1, 5), (-1, 5), (5, 10), (-1, 10), (-5, 10)):
-            if P[a] and P[b]: rec["s%d_%d" % (a, b)] = (mid(P[b]) - mid(P[a])) * 100
+            if P[a] and P[b]: rec["s%d_%d" % (a, b)] = (mid(P[b]) - mid(P[a])) * 100; rec["b%d_%d" % (a, b)] = (P[b][0] - P[a][0]) * 100; rec["a%d_%d" % (a, b)] = (P[b][1] - P[a][1]) * 100   # s = 中値、b = 買値(Bid)、a = 売値(Ask)
+        for k in (-1, 1, 5):
+            if P[k]: rec["w%d" % k] = (P[k][1] - P[k][0]) * 100   # 売り買いの幅(pip)
         for k in (-60, 60):   # 1 時間ずれた同じ 1 分
             a, b = bar(R + k * M1), bar(R + (k + 1) * M1)
             if a and b: rec["h%d" % k] = (mid(b) - mid(a)) * 100
@@ -87,15 +91,29 @@ def shape(lab, g):
     g = [r for r in g if all(k in r for k in ("s-5_-1", "s-1_1", "s1_5", "s-1_5", "s5_10", "s-1_10", "width"))]
     print("     %s(n%d): %s | %s | %s | %s | %s | %s | %.2f" % (lab, len(g), ms([r["s-5_-1"] for r in g]), ms([r["s-1_1"] for r in g]), ms([r["s1_5"] for r in g]), ms([r["s-1_5"] for r in g]), ms([r["s5_10"] for r in g]), ms([r["s-1_10"] for r in g]), st.mean([r["width"] for r in g])))
     return g
+tstat = lambda v: st.mean(v) / (st.stdev(v) / math.sqrt(len(v))); up = lambda v: sum(x > 1e-9 for x in v)
+def sides(g):   # 同じ日を、買値(Bid)と売値(Ask)に分けて見る
+    b, a = [r["b1_5"] for r in g], [r["a1_5"] for r in g]
+    print("       → 買値と売値に分けると: 1 分前→1 分後 買値 %+.2f・売値 %+.2f | 売り買いの幅の平均 1 分前 %.2f → 1 分後 %.2f → 5 分後 %.2f pip(中央値 %.2f → %.2f → %.2f)| 1 分後→5 分後 買値 %+.2f(t %+.1f、上げた日 %d / %d)・売値 %+.2f(t %+.1f、上げた日 %d / %d)| 1 分前→5 分後 買値 %+.2f・売値 %+.2f | 1 分前→10 分後 買値 %+.2f・売値 %+.2f" % (
+        st.mean([r["b-1_1"] for r in g]), st.mean([r["a-1_1"] for r in g]), st.mean([r["w-1"] for r in g]), st.mean([r["w1"] for r in g]), st.mean([r["w5"] for r in g]), st.median([r["w-1"] for r in g]), st.median([r["w1"] for r in g]), st.median([r["w5"] for r in g]),
+        st.mean(b), tstat(b), up(b), len(b), st.mean(a), tstat(a), up(a), len(a), st.mean([r["b-1_5"] for r in g]), st.mean([r["a-1_5"] for r in g]), st.mean([r["b-1_10"] for r in g]), st.mean([r["a-1_10"] for r in g])))
+SH = {}
 W = [r for r in T if r["wd"] == 2]; O = [r for r in T if r["wd"] in (0, 1, 3)]
 for nm, a, b in (("水曜 2023-03〜2024-07", D(2023, 3, 1), D(2024, 7, 31)), ("水曜 2024-08〜2024-11", D(2024, 8, 1), D(2024, 11, 30)), ("水曜 2024-12〜2025-11", D(2024, 12, 1), D(2025, 11, 30)), ("水曜 2025-12〜2026-12", D(2025, 12, 1), D(2026, 12, 31)), ("水曜 2024-08 以降の全部", D(2024, 8, 1), D(2026, 12, 31)), ("水曜 2012-01〜2024-07", D(2012, 1, 1), D(2024, 7, 31))):
-    g = shape(nm, [r for r in W if a <= r["d"] <= b])
+    g = SH[nm] = shape(nm, [r for r in W if a <= r["d"] <= b])
     if nm.endswith("全部"):
         v = [r["s1_5"] for r in g]; print("       → 1 分後→5 分後の戻りの t %+.1f、上げた日 %d / %d" % (st.mean(v) / (st.stdev(v) / math.sqrt(len(v))), sum(x > 1e-9 for x in v), len(v)))
-shape("月火木 2024-08 以降", [r for r in O if r["d"] >= D(2024, 8, 1)])
+    if nm in ("水曜 2023-03〜2024-07", "水曜 2024-08 以降の全部"): sides(g)
+sides(shape("月火木 2024-08 以降", [r for r in O if r["d"] >= D(2024, 8, 1)]))
 print("A5 2024-08 以降の登録の形(門に関係なく): 水曜 %s / 月火木 %s | うち門の開いていた 2025-11 まで: 水曜 主 %s・厳しい側 %s / 月火木 %s" % (
     f([win(r) for r in W if "mv" in r and r["d"] >= D(2024, 8, 1)]), f([win(r) for r in O if "mv" in r and r["d"] >= D(2024, 8, 1)]),
     f([win(r) for r in W if "mv" in r and r["d"] >= D(2024, 8, 1) and r["gap"] >= 2.0]), f([r["strict"] for r in W if "mv" in r and r["d"] >= D(2024, 8, 1) and r["gap"] >= 2.0]), f([win(r) for r in O if "mv" in r and r["d"] >= D(2024, 8, 1) and r["gap"] >= 2.0])))
+e1 = lambda g: [r for r in g if "mv" in r and r["d"] < D(2024, 8, 1) and 2.0 <= r["gap"] < 4.5]; e2 = lambda g: [r for r in g if "mv" in r and r["d"] >= D(2024, 8, 1) and r["gap"] >= 2.0]; rt = lambda v: sum(v) / len(v)
+print("     比べる相手との差(登録の形、主の数え方): 2024-07 までの金利差 2.0〜4.5 の週 = 水曜 %s・厳しい側 %s / 月火木 %s → %+.1fpt | 門の開いていた 2024-08〜2025-11 = %+.1fpt" % (
+    f([win(r) for r in e1(W)]), f([r["strict"] for r in e1(W)]), f([win(r) for r in e1(O)]), 100 * (rt([win(r) for r in e1(W)]) - rt([win(r) for r in e1(O)])), 100 * (rt([win(r) for r in e2(W)]) - rt([win(r) for r in e2(O)]))))
+left = lambda g: -sum(r["s-1_5"] for r in g) / sum(r["width"] for r in g)
+print("     登録の判定の時刻(5 分後)に残っている下げ ÷ 理屈の幅(水曜、平均どうし。A4 と同じ日): 2012-01〜2024-07 %.2f / 2023-03〜2024-07 %.2f / 2024-08 以降 %.2f(うち門の開いていた 2025-11 まで %.2f)" % (
+    left(SH["水曜 2012-01〜2024-07"]), left(SH["水曜 2023-03〜2024-07"]), left(SH["水曜 2024-08 以降の全部"]), left([r for r in SH["水曜 2024-08 以降の全部"] if r["gap"] >= 2.0])))
 print("A6 売値が買値より下の気配(交差): 門の中の水曜で、判定の足が交差 %d 日(2012〜2016 に %d 日)、建ての足が交差 %d 日。厳しい側 %s → いちばん不利な側どうしに直すと %s(2012〜2016 だけ: %s → %s)" % (
     sum(r["xj"] for r in G), sum(r["xj"] for r in G if r["d"].year <= 2016), sum(r["xe"] for r in G), f([r["strict"] for r in G]), f([r["worst"] for r in G]), f([r["strict"] for r in G if r["d"].year <= 2016]), f([r["worst"] for r in G if r["d"].year <= 2016])))
 def fake_mv(off, days):
@@ -112,10 +130,28 @@ mvs = [(o, fake_mv(o, GATE)) for o in OFFS]; allm = [m for o, v in mvs for m in 
 bef = [x for o, x in zip(OFFS, pr) if o < 0]; aft = [x for o, x in zip(OFFS, pr) if o > 0]
 print("     %d 通りの合計 %d 回: 下げ %d(%.1f%%)/ 同値 %d(%.2f%%)/ 上げ %d(%.1f%%)。同値を除いた下げの割合 %.1f%% = 中心が 50%% より低いのは同値のせいではない" % (len(OFFS), len(allm), nd, 100 * nd / len(allm), nt, 100 * nt / len(allm), nu, 100 * nu / len(allm), 100 * nd / (nd + nu)))
 print("     07:00 より前の %d 通りの平均 %.1f%%(外 %d)/ 後の %d 通りの平均 %.1f%%(外 %d、50%% 未満 %d)" % (len(bef), st.mean(bef), sum(not 46 <= x <= 54 for x in bef), len(aft), st.mean(aft), sum(not 46 <= x <= 54 for x in aft), sum(x < 50 for x in aft)))
+ns = sorted((len(v), o) for o, v in pl); a11 = [x for o, x in zip(OFFS, pr) if 0 < o < 120]
+ej = lambda r, o: (bool(bar(r["R"] + (o - 1) * M1)), bool(first(r["R"] + (o + 5) * M1)))
+lost = [r for r in GATE if all(ej(r, -60)) and not all(ej(r, 120))]; lw = [ej(r, 120) for r in lost if r["R"].hour == 19]
+print("     回数: %d 通りが %d〜%d、%+d 分だけ %d。−60 分にあって %+d 分に無い %d 日のうち %d 日は NZ の冬時間の日(その時刻 = 21:00 UTC = NY 17:00。建ての 20:59 の足だけ無い %d 日・判定の 21:05〜07 の足だけ無い %d 日・両方無い %d 日)。%+d 分を除く後の %d 通り: 平均 %.1f%%(外 %d、50%% 未満 %d)" % (
+    len(ns) - 1, ns[1][0], ns[-1][0], ns[0][1], ns[0][0], ns[0][1], len(lost), len(lw), sum(not e and j for e, j in lw), sum(e and not j for e, j in lw), sum(not e and not j for e, j in lw), ns[0][1], len(a11), st.mean(a11), sum(not 46 <= x <= 54 for x in a11), sum(x < 50 for x in a11)))
 Phi = lambda x: 0.5 * (1 + math.erf(x / math.sqrt(2))); sdn = 100 * math.sqrt(0.25 / len(G)); pout = lambda c: 1 - (Phi((54 - c) / sdn) - Phi((46 - c) / sdn))
-p_out = sum(not 46 <= x <= 54 for x in pr) / len(pr)
-print("     2 つのにせの時刻のどちらかが帯(46〜54%%)の外に出る見込み: 偶然だけ(中心 50%%、ぶれ %.2fpt)なら %.0f%% / 前と後の実測の中心(%.1f%%・%.1f%%)を入れると %.0f%% / %d 通りの実測の割合(%d / %d)から %.0f%%" % (
-    sdn, 100 * (1 - (1 - pout(50)) ** 2), st.mean(bef), st.mean(aft), 100 * (1 - (1 - pout(st.mean(bef))) * (1 - pout(st.mean(aft)))), len(pr), sum(not 46 <= x <= 54 for x in pr), len(pr), 100 * (1 - (1 - p_out) ** 2)))
+p_out = sum(not 46 <= x <= 54 for x in pr) / len(pr); rest = [x for o, x in zip(OFFS, pr) if abs(o) != 60]; k_rest = sum(not 46 <= x <= 54 for x in rest)
+print("     2 つのにせの時刻のどちらかが帯(46〜54%%)の外に出る見込み: 偶然だけ(中心 50%%、ぶれ %.2fpt)なら %.0f%% / 前と後の実測の中心(%.1f%%・%.1f%%)を入れると %.0f%% / %d 通りの実測の割合(%d / %d)から %.0f%%(この %d つには登録した 2 つ自身が入っている。2 つを除く %d 通りでは %d / %d から %.0f%%)" % (
+    sdn, 100 * (1 - (1 - pout(50)) ** 2), st.mean(bef), st.mean(aft), 100 * (1 - (1 - pout(st.mean(bef))) * (1 - pout(st.mean(aft)))), len(pr), sum(not 46 <= x <= 54 for x in pr), len(pr), 100 * (1 - (1 - p_out) ** 2),
+    sum(not 46 <= x <= 54 for x in pr), len(rest), k_rest, len(rest), 100 * (1 - (1 - k_rest / len(rest)) ** 2)))
+AFT = [o for o in OFFS if o > 0]
+def after(days):   # 07:00 より後の 12 通り: 通りごとの割合の平均、日ごとの割合(その日の 12 通りのうち下げた割合)、+60 分だけ
+    dayv = []
+    for r in days:
+        v = [m < -1e-9 for o in AFT for m in fake_mv(o, [r])]
+        if v: dayv.append(100 * sum(v) / len(v))
+    return st.mean([100 * rt(fake(o, days)) for o in AFT]), dayv, fake(60, days)
+GRP = (("門の中の水曜", GATE), ("門の中の水曜(FOMC の日を除く)", [r for r in GATE if r["d"] not in FOMCD]), ("門の中の金曜(付け替えの無い日)", [r for r in T if r["wd"] == 4 and r["gap"] >= 2.0]), ("門の中の月火木", [r for r in T if r["wd"] in (0, 1, 3) and r["gap"] >= 2.0]), ("門の外の水曜", [r for r in T if r["wd"] == 2 and r["gap"] < 2.0]))
+AF = {nm: after(days) for nm, days in GRP}
+print("     07:00 より後の %d 通りを、付け替えの無い日と比べる(不利 0、同値は負け。通りごとの平均 / 日ごとの平均と 50%% との差の t / +60 分だけ): " % len(AFT) + " | ".join("%s %.1f%% / %.1f%%(%d 日、t %+.1f)/ %s" % (nm, AF[nm][0], st.mean(AF[nm][1]), len(AF[nm][1]), (st.mean(AF[nm][1]) - 50) / (st.stdev(AF[nm][1]) / math.sqrt(len(AF[nm][1]))), f(AF[nm][2])) for nm, _ in GRP))
+def welch(a, b): return st.mean(a) - st.mean(b), (st.mean(a) - st.mean(b)) / math.sqrt(st.variance(a) / len(a) + st.variance(b) / len(b))
+print("     日ごとの平均の差: " + " / ".join("%s − %s = %+.1fpt(t %+.1f)" % ((x, y) + welch(AF[x][1], AF[y][1])) for x, y in (("門の中の水曜", "門の中の金曜(付け替えの無い日)"), ("門の中の水曜(FOMC の日を除く)", "門の中の金曜(付け替えの無い日)"), ("門の中の水曜", "門の中の月火木"), ("門の中の水曜", "門の外の水曜"))))
 NF = [r for r in GATE if r["d"] not in FOMCD]; NFg = [r for r in NF if "mv" in r]
 print("A8 FOMC の日の水曜(暦で %d 日、うち記録のある %d 日)を除く: 主 %s / 不利 0 %s / 厳しい側 %s | にせの時刻 −60 分 %s・+60 分 %s" % (len(GATE) - len(NF), len(G) - len(NFg), f([win(r) for r in NFg]), f([win(r, 0.0) for r in NFg]), f([r["strict"] for r in NFg]), f(fake(-60, NF)), f(fake(60, NF))))
 print("A9 Q215(23 時間の形)の判定と建ての時刻を替えた場合(門の中の木曜 JST。中値 / 厳しい側):")
@@ -135,15 +171,15 @@ def q215(e_off=-70, judge="lead"):
 for lab, jd in (("登録の形(21:00 の足の始値。無い日は 20:59〜57 の終値)", "lead"), ("21:00 の足がある日だけ", "exact"), ("20:59〜57 の足の終値", "close"), ("20:55 の足の始値", "2055"), ("21:30〜21:40 の最初の足", "2130"), ("22:00〜22:10 の最初の足", "2200"), ("毎日 NY 17:00 の最初の足", "ny17")):
     w, sx = q215(judge=jd); print("     判定 = %s: %s / %s" % (lab, f(w), f(sx)))
 ev = [(o, q215(e_off=o)[0]) for o in range(-130, 31, 20)]; print("     建てをウェリントン 07:00 の " + " / ".join("%+d 分 %.1f%%" % (o, 100 * sum(w) / len(w)) for o, w in ev))
-print("A10 07:00 をはさむ 2 分(1 分前の足の始値 → 1 分後の足の始値)の動きと、理屈の幅(金利差 × 値 × 日数 / 365)に対する割合。中値、FOMC の日を除く、金利差 0.5 以上の日だけ。相場の動きは引いていないので粗い:")
+print("A10 07:00 をはさむ 2 分(1 分前の足の始値 → 1 分後の足の始値)の動きと、理屈の幅(金利差 × 値 × 日数 / 365)に対する割合。中値、FOMC の日を除く、金利差 0.5 以上の日だけ。相場の動きは引いていないので粗い。かっこの中の「買値だけ・売値だけ」は同じ 2 分を片側の値で数えた割合、「売り買いの幅」は 1 分前 → 1 分後の足の始値での平均:")
 for nm, a, b in (("2012〜13", 2012, 2013), ("2014〜16", 2014, 2016), ("2017〜19", 2017, 2019), ("2020〜21", 2020, 2021), ("2022", 2022, 2022), ("2023", 2023, 2023), ("2024", 2024, 2024), ("2025", 2025, 2025), ("2026", 2026, 2026)):
     cell = {}
     for lab, wds in (("水", (2,)), ("月火木", (0, 1, 3))):
         g = [r for r in T if r["wd"] in wds and a <= r["d"].year <= b and r["d"] not in FOMCD and r["gap"] >= 0.5 and all(k in r for k in ("s-1_1", "s-1_10", "th"))]
-        cell[lab] = (len(g), st.mean([r["s-1_1"] for r in g]), st.stdev([r["s-1_1"] for r in g]) / math.sqrt(len(g)), st.median([r["s-1_1"] for r in g]), st.mean([r["th"] for r in g]), -sum(r["s-1_1"] for r in g) / sum(r["th"] for r in g), -sum(r["s-1_10"] for r in g) / sum(r["th"] for r in g), -st.median([r["s-1_1"] for r in g]) / st.median([r["th"] for r in g])) if len(g) > 1 else None
+        cell[lab] = (len(g), st.mean([r["s-1_1"] for r in g]), st.stdev([r["s-1_1"] for r in g]) / math.sqrt(len(g)), st.median([r["s-1_1"] for r in g]), st.mean([r["th"] for r in g]), -sum(r["s-1_1"] for r in g) / sum(r["th"] for r in g), -sum(r["s-1_10"] for r in g) / sum(r["th"] for r in g), -st.median([r["s-1_1"] for r in g]) / st.median([r["th"] for r in g]), -sum(r["b-1_1"] for r in g) / sum(r["th"] for r in g), -sum(r["a-1_1"] for r in g) / sum(r["th"] for r in g), st.mean([r["w-1"] for r in g]), st.mean([r["w1"] for r in g])) if len(g) > 1 else None
     w, o = cell["水"], cell["月火木"]
-    if w and o: print("     %s: 水曜(n%d)平均 %+.2f(%.2f)・中央値 %+.2f pip、理屈 %.2f → 2 分で %.2f(中央値どうし %.2f)・10 分後まで %.2f | 月火木(n%d)平均 %+.2f(%.2f)・中央値 %+.2f、理屈 %.2f → 2 分で %.2f・10 分後まで %.2f | 水曜 ÷ 月火木(平均)%.2f・(中央値)%.2f" % (
-        nm, w[0], w[1], w[2], w[3], w[4], w[5], w[7], w[6], o[0], o[1], o[2], o[3], o[4], o[5], o[6], w[1] / o[1], w[3] / o[3]))
+    if w and o: print("     %s: 水曜(n%d)平均 %+.2f(%.2f)・中央値 %+.2f pip、理屈 %.2f → 2 分で %.2f(中央値どうし %.2f。買値だけ %.2f・売値だけ %.2f、売り買いの幅 %.2f → %.2f pip)・10 分後まで %.2f | 月火木(n%d)平均 %+.2f(%.2f)・中央値 %+.2f、理屈 %.2f → 2 分で %.2f・10 分後まで %.2f | 水曜 ÷ 月火木(平均)%.2f・(中央値)%.2f" % (
+        nm, w[0], w[1], w[2], w[3], w[4], w[5], w[7], w[8], w[9], w[10], w[11], w[6], o[0], o[1], o[2], o[3], o[4], o[5], o[6], w[1] / o[1], w[3] / o[3]))
 g = [r for r in G if "h-60" in r and "h60" in r and "s0_1" in r]
 print("     門の中の水曜(n%d)の 1 分の動きの中央値: 07:00 の足 %+.2f pip / 1 時間前の同じ 1 分 %+.2f / 1 時間後 %+.2f" % (len(g), st.median([r["s0_1"] for r in g]), st.median([r["h-60"] for r in g]), st.median([r["h60"] for r in g])))
 same = [r["d"] for r in T if r["wd"] == 2 and r["d"] in FOMCD and r["R"].hour == 18 and dt.datetime(r["d"].year, r["d"].month, r["d"].day, 14, 0, tzinfo=NY).astimezone(U).hour == 18 and r["d"].year >= 2013]
@@ -157,7 +193,17 @@ def form(days, eo, jo):
     return "%s / %s" % (f(w), f(sx))
 g61 = [r for r in GATE if r["d"] >= D(2024, 8, 1)]; new = [r for r in W if r["d"] >= D(2025, 12, 1)]
 print("     門の開いていた 2024-08〜2025-11 の水曜: 登録の形(1 分前 → 5 分後)%s | 10 分前 → 10 分後 %s | 1 分前 → 10 分後 %s" % (form(g61, -1, 5), form(g61, -10, 10), form(g61, -1, 10)))
-print("     直近(2025-12〜2026-12、門の外)の水曜、建て 1 分前で判定を動かす: " + " / ".join("%d 分後 %s" % (k, form(new, -1, k)) for k in (3, 4, 5, 6, 7, 10)) + " | 10 分前 → 10 分後 %s" % form(new, -10, 10))
+print("     直近(2025-12〜2026-12、門の外)の水曜、建て 1 分前で判定を動かす: " + " / ".join("%d 分後 %s" % (k, form(new, -1, k)) for k in (3, 4, 5, 6, 7, 8, 9, 10)) + " | 10 分前 → 10 分後 %s" % form(new, -10, 10))
+print("     10 分前 → 10 分後の形を、門の中の水曜でほかの時期にも当てる: 全部 %s(登録の形は %s)| 2012〜2016 %s | 2022-06〜2023-02 %s | 2023-03〜2024-07 %s | 2024-08〜2025-11 %s" % (
+    form(GATE, -10, 10), form(GATE, -1, 5), form([r for r in GATE if r["d"].year <= 2016], -10, 10), form([r for r in GATE if D(2022, 6, 1) <= r["d"] <= D(2023, 2, 28)], -10, 10), form([r for r in GATE if D(2023, 3, 1) <= r["d"] <= D(2024, 7, 31)], -10, 10), form(g61, -10, 10)))
+print("A12 07:00 の 1 分の動き(水曜、中値の中央値 pip)を、金利差の帯 × 時期で(Q214 の (7) で帯 1.0〜2.0 と 2.0〜3.0 が逆転している中身):")
+ER = (("2012〜16", 2012, 2016), ("2017〜21", 2017, 2021), ("2022〜25", 2022, 2025), ("2026", 2026, 2026))
+for lo_, hi_ in ((-9, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 4.5), (4.5, 99)):
+    g = [r for r in W if lo_ <= r["gap"] < hi_ and "s0_1" in r]
+    print("     金利差 %s〜%s: 全部 %+.2f(n%d)| " % (lo_ if lo_ > -9 else "", hi_ if hi_ < 99 else "", st.median([r["s0_1"] for r in g]), len(g)) + " / ".join("%s %+.2f(n%d)" % (en, st.median(v), len(v)) for en, v in ((en, [r["s0_1"] for r in g if a <= r["d"].year <= b]) for en, a, b in ER) if v))
+g = [r for r in W if 2.0 <= r["gap"] < 3.0 and "s0_1" in r and r["d"].year > 2016]; h = [r for r in W if 1.0 <= r["gap"] < 2.0 and "s0_1" in r and r["d"].year > 2016]
+print("     2012〜2016 年を除くと: 帯 1.0〜2.0 %+.2f(n%d)/ 帯 2.0〜3.0 %+.2f(n%d)" % (st.median([r["s0_1"] for r in h]), len(h), st.median([r["s0_1"] for r in g]), len(g)))
+print("     曜日ごと(1 分の動きの中央値): " + " | ".join("%s: " % en + " / ".join("%s %+.2f" % (WD[k], st.median([r["s0_1"] for r in T if r["wd"] == k and a <= r["d"].year <= b and "s0_1" in r])) for k in range(5)) for en, a, b in (("2012〜13", 2012, 2013), ("2014〜16", 2014, 2016))))
 
 # ======================================================================================================
 print("\n================ B. スポ末の仲値(Q216〜Q219 の補足)================")
@@ -274,10 +320,19 @@ def holes(keys):
     return out
 fmt = lambda h: str(h[0]) if len(h) == 1 else "%s〜%s" % (h[0], str(h[-1])[5:])
 for nm, keys in (("NZDJPY(13〜21 時 UTC)", [k for k in N if 13 <= int(k[11:13]) <= 21]), ("USDJPY(00:30〜01:10 UTC)", X["USDJPY"])):
-    hs = holes(keys); sh = [h for h in hs if len(h) < 3]
+    hs = holes(keys); sh = [h for h in hs if len(h) < 3]; BIG = [(h[0], h[-1]) for h in hs if len(h) >= 3]   # 最後に回る USDJPY の穴を、下の「月末まわりの欠け」で使う
     print("  %s: 3 営業日以上つづく穴 = %s | 1〜2 日の欠け %d 件・%d 日(%s)" % (nm, " / ".join("%s〜%s(%d 日)" % (h[0], h[-1], len(h)) for h in hs if len(h) >= 3), len(sh), sum(len(h) for h in sh), " ".join(fmt(h) for h in sh)))
+inhole = lambda d: any(a <= d <= b for a, b in BIG)
 d26 = [y for y in range(2012, 2026) if D(y, 12, 26).weekday() < 5 and D(y, 12, 26).strftime("%m/%d/%Y") + " 00:55" in X["USDJPY"]]
 print("  12 月 26 日(平日の年)に 00:55 UTC の USDJPY の足がある年: %s" % (" ".join(map(str, d26)) or "なし"))
+
+missd = lambda d: not (px("USDJPY", d, "00:55") and px("USDJPY", d, "01:05")); bym = collections.defaultdict(list)
+for d in ALLD: bym[(d.year, d.month)].append(d)
+l3 = {d for v in bym.values() for d in v[-3:]}; fm = lambda v: "%.1f%%(%d/%d)" % (100 * sum(map(missd, v)) / len(v), sum(map(missd, v)), len(v))
+print("  日本の営業日(%s〜%s)のうち、USDJPY の 09:55 か 10:05 JST の足が無い日: 全部 %s | 1〜11 月: 月の最後の 3 営業日 %s / ほかの日 %s(うち上の 6 つの穴の外は %d 日 / %d 日)| 12 月: 24〜30 日 %s / ほかの日 %s" % (
+    ALLD[0], ALLD[-1], fm(ALLD), fm([d for d in ALLD if d.month != 12 and d in l3]), fm([d for d in ALLD if d.month != 12 and d not in l3]),
+    sum(missd(d) and not inhole(d) for d in ALLD if d.month != 12 and d in l3), sum(missd(d) and not inhole(d) for d in ALLD if d.month != 12 and d not in l3),
+    fm([d for d in ALLD if d.month == 12 and 24 <= d.day <= 30]), fm([d for d in ALLD if d.month == 12 and not 24 <= d.day <= 30])))
 
 print("C2 週ごとのファイルの点検(全部の通貨。無 = ファイルが無い / 空 = 行が無い・開けない / 途中 = 途中で切れている / 少 = 1,000 行未満か、その週のほかの通貨の半分未満)。全部の通貨で正常な週は出さない:")
 FILES = {}
@@ -309,7 +364,7 @@ for yw in sorted(sus):
     medn = st.median([c[0] for c in cnt.values() if c and c[1] == "有"] or [0])
     for pp in PAIRS:
         c = cnt[pp]; stt["無" if c is None else "少" if c[1] == "有" and c[0] < medn / 2 else c[1]].append(pp)
-    note = "(年またぎの週を 2 つのファイルに分けている通貨だけにある番号。穴ではない)" if yw[1] == 1 and len(stt["無"]) > len(PAIRS) / 2 else ""
+    note = "(年明けの足を別のファイルにしている通貨だけにある番号。「無」の通貨の年明けの足は、前の年の最後の番号のファイルに入っている。穴かどうかは、前の年の最後の番号の行で見る)" if yw[1] == 1 and len(stt["無"]) > len(PAIRS) / 2 else ""
     if set(k for k, v in stt.items() if v) != {"有"}: rows.append((yw, " / ".join("%s %d%s" % (k, len(v), "" if len(v) > 13 else "(" + " ".join(v) + ")") for k, v in sorted(stt.items(), key=lambda kv: -len(kv[1])) if v) + note))
 i = 0
 while i < len(rows):   # 同じ中身がつづく週はまとめる

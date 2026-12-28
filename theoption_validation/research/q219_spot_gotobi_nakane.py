@@ -1,9 +1,11 @@
 """Q219(Q217 の派生 2 巡目): 直物の受け渡し日が、月末以外のゴトー日(5・10・15・20・25 日)になる日の 09:55 → 10:05 の HIGH。
 15 分の商品(1.85 倍、分岐 54.05%、合格線 57.05%)。その日自体がゴトー日の日・スポ末の日は除く。暦だけ・条件なし。型と合格条件は ideas.csv に先に登録済み。
-使い方: python3 -I q219_spot_gotobi_nakane.py <to_live.py のある場所> <q217 のキャッシュ json>
+使い方: python3 -I -B q219_spot_gotobi_nakane.py <to_live.py のある場所> <q217 のキャッシュ json>
 """
 import sys, json, math, calendar, datetime as dt, collections
-OPS, CACHE = sys.argv[1:3]; sys.path.insert(0, OPS); import to_live as L
+OPS, CACHE = sys.argv[1:3]
+sys.dont_write_bytecode = True   # to_live.py のある場所に __pycache__ を作らない(-B を付け忘れても)
+sys.path.insert(0, OPS); import to_live as L
 BE, PASS, H = 1 / 1.85, 1 / 1.85 + 0.03, dt.date(2021, 11, 30); X = json.load(open(CACHE)); CUR = ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")
 def px(p, d, hm):
     k = d.strftime("%m/%d/%Y") + " " + hm

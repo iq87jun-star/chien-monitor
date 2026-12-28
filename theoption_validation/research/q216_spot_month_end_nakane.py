@@ -1,11 +1,12 @@
 """Q216: 直物の受け渡し日が月の最終営業日になる日(いわゆるスポ末 = 月末の 2 営業日前)の、仲値の後の反落。
 USDJPY・EURJPY・GBPJPY・CHFJPY・CADJPY、09:55 JST の LOW → 10:05(15 分の商品の 09:50 開場の枠、1.85 倍、分岐 54.05%、合格線 57.05%)。暦だけ・値動きの条件なし。
 型と合格条件は ideas.csv に先に登録済み。ゴトー日に当たる日は除く(本番の仲値で既に買っている)。
-使い方: python3 -I q216_spot_month_end_nakane.py <FXCM(2016〜)> <FXCM(2012〜2016)> <to_live.py のある場所> <キャッシュ json(無ければ作る)> [該当日の一覧の出力先 json]
+使い方: python3 -I -B q216_spot_month_end_nakane.py <FXCM(2016〜)> <FXCM(2012〜2016)> <to_live.py のある場所> <キャッシュ json(無ければ作る)> [該当日の一覧の出力先 json]
 FXCM の 1 分足の中値(買値と売値の始値の平均)。CHFJPY・CADJPY は USDJPY ÷ USDCHF・USDCAD。同値は負け。同じ日の 5 通貨は 1 回と数える(日ごとの勝率の平均で z)。
 """
 import sys, os, csv, gzip, glob, json, math, calendar, datetime as dt, collections
 F1, F0, OPS, CACHE = sys.argv[1:5]; OUT = sys.argv[5] if len(sys.argv) > 5 else None
+sys.dont_write_bytecode = True   # to_live.py のある場所に __pycache__ を作らない(-B を付け忘れても)
 sys.path.insert(0, OPS); import to_live as L
 BE, PASS, H = 1 / 1.85, 1 / 1.85 + 0.03, dt.date(2021, 11, 30)
 SRC = ("USDJPY", "EURJPY", "GBPJPY", "USDCHF", "USDCAD"); CUR = ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")

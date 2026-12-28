@@ -1,11 +1,12 @@
 """Q217・Q218(Q216 の派生 1 巡目): スポ末(その日 + 2 営業日 = 月の最終営業日。ゴトー日を除く)の仲値の前後。
 Q217 = 09:55 → 10:05 の HIGH(Q216 の逆向き)。Q218 = 09:41 → 09:55 の LOW(仲値に向けた下げ)。どちらも 15 分の商品(1.85 倍、分岐 54.05%、合格線 57.05%)。
 向きは Q216 の結果を見た後に決めた形なので、通過しても紙上追跡まで。型と合格条件は ideas.csv に先に登録済み。
-使い方: python3 -I q217_q218_spot_month_end_reverse.py <FXCM(2016〜)> <FXCM(2012〜2016)> <to_live.py のある場所> <キャッシュ json(無ければ作る)>
+使い方: python3 -I -B q217_q218_spot_month_end_reverse.py <FXCM(2016〜)> <FXCM(2012〜2016)> <to_live.py のある場所> <キャッシュ json(無ければ作る)>
 FXCM の 1 分足の中値(買値と売値の始値の平均)。CHFJPY・CADJPY は USDJPY ÷ USDCHF・USDCAD。同値は負け。同じ日の 5 通貨は 1 回(日ごとの勝率の平均で z)。
 """
 import sys, os, csv, gzip, glob, json, math, calendar, datetime as dt, collections
 F1, F0, OPS, CACHE = sys.argv[1:5]
+sys.dont_write_bytecode = True   # to_live.py のある場所に __pycache__ を作らない(-B を付け忘れても)
 sys.path.insert(0, OPS); import to_live as L
 BE, PASS, H = 1 / 1.85, 1 / 1.85 + 0.03, dt.date(2021, 11, 30)
 SRC = ("USDJPY", "EURJPY", "GBPJPY", "USDCHF", "USDCAD"); CUR = ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")

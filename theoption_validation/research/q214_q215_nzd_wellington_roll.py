@@ -119,11 +119,13 @@ print("  (4) 水曜 − 月火木 = %+.1fpt(8pt 以上か: %s)/ 分岐との差�
 wk = {tuple(r["d"].isocalendar())[:2] for r in G}; Cw = [r for r in has("move15") if r["wd"] in (0, 1, 3) and tuple(r["d"].isocalendar())[:2] in wk]; cww = [win(r, 0.5) for r in Cw]
 print("      比べる相手を「門の中の水曜と同じ週の月・火・木」に限った場合: %s → 差 %+.2fpt(8pt 以上か: %s)| 上の行の差は %+.2fpt" % (f(cww), 100 * (sum(w) / len(w) - sum(cww) / len(cww)), sum(w) / len(w) - sum(cww) / len(cww) >= 0.08, 100 * (sum(w) / len(w) - sum(cw) / len(cw))))
 print("      曜日ごと(同じ週の月・火・木。読み方の比較用。合否は上のまとめた差で決める): " + " / ".join("%s %s(水曜との差 %+.2fpt)" % (WD[k], f([win(r, 0.5) for r in Cw if r["wd"] == k]), 100 * (sum(w) / len(w) - sum(win(r, 0.5) for r in Cw if r["wd"] == k) / sum(r["wd"] == k for r in Cw))) for k in (0, 1, 3)))
-pool = []
+w0 = [win(r) for r in G]; c0 = [win(r) for r in C]; cw0 = [win(r) for r in Cw]; rt = lambda v: sum(v) / len(v)
+print("      不利 0 で数えた場合(読み方の比較用。合否は主の数え方で決める): 水曜 %s − 同じ門の月・火・木 %s = %+.2fpt / − 同じ週の月・火・木 %s = %+.2fpt → 8pt 以上か: %s" % (f(w0), f(c0), 100 * (rt(w0) - rt(c0)), f(cw0), 100 * (rt(w0) - rt(cw0)), rt(w0) - rt(cw0) >= 0.08))
+pool = []; pool5 = []
 for nm, lab in (("pm", "1 時間前"), ("pp", "1 時間後")):
-    g = [r for r in has("move15_" + nm) if r["wd"] == 2 and r["gap"] >= 2.0]; v0 = [win(r, 0.0, "move15_" + nm) for r in g]; pool += v0
+    g = [r for r in has("move15_" + nm) if r["wd"] == 2 and r["gap"] >= 2.0]; v0 = [win(r, 0.0, "move15_" + nm) for r in g]; pool += v0; pool5 += [win(r, 0.5, "move15_" + nm) for r in g]
     print("  (5) にせの時刻(%s): 不利 0 %s / 0.5 pip %s → 不利 0 で 46〜54%% の中か: %s" % (lab, f(v0), f([win(r, 0.5, "move15_" + nm) for r in g]), 0.46 <= sum(v0) / len(v0) <= 0.54))
-print("      2 つのにせの時刻を合わせて数えた場合(読み方の比較用。合否は 2 つそれぞれで決める): 不利 0 %s" % f(pool))
+print("      2 つのにせの時刻を合わせて数えた場合(読み方の比較用。合否は 2 つそれぞれで決める): 不利 0 %s(%d 勝)→ 46〜54%% の中か: %s / 0.5 pip(主の数え方)%s(%d 勝)→ 46〜54%% の中か: %s" % (f(pool), sum(pool), 0.46 <= rt(pool) <= 0.54, f(pool5), sum(pool5), 0.46 <= rt(pool5) <= 0.54))
 yrs = collections.defaultdict(list)
 for r in G: yrs[r["d"].year].append(win(r, 0.5))
 print("  (6) 年ごと(主の数え方): " + " ".join("%d:%s" % (y, f(v)) for y, v in sorted(yrs.items())) + " → 分岐を下回る年 %d(3 以下か: %s)" % (sum(sum(v) / len(v) < BE15 for v in yrs.values()), sum(sum(v) / len(v) < BE15 for v in yrs.values()) <= 3))
@@ -184,6 +186,11 @@ print("  21:00 の足がある日だけで数えた場合: 中値 %s(z %+.2f)/ �
 print("      その場合の (f): %s → 下がらないか: %s" % ftab(go))
 gj = sorted([r for r in has("move23") if r["wd"] == 2 and r["gap_jst"] >= 2.0 and r["j_open"]], key=lambda r: r["d"]); lj = gj[-1]["d"]   # 門を JST の日付で読み、21:00 の足がある日だけ(検算の計算し直しの読み方)
 print("  門を JST の日付で読み、21:00 の足がある日だけで数えた場合: 中値 %s(z %+.2f)/ (d) 最後の 12 か月(〜%s)%s / (f) %s → 下がらないか: %s" % ((f([w23(r) for r in gj]), z([w23(r) for r in gj], BE23), lj, f([w23(r) for r in gj if r["d"] > lj - dt.timedelta(days=365)])) + ftab(gj, "gap_jst")))
+gjf = sorted([r for r in has("move23") if r["wd"] == 2 and r["gap_jst"] >= 2.0], key=lambda r: r["d"]); ljf = gjf[-1]["d"]   # 門を JST の日付で読み、足が無い日は直前の足で代える(4 つ目の組み合わせ)
+print("  門を JST の日付で読み、21:00 の足が無い日は直前の足で代えた場合: 中値 %s(z %+.2f)/ (d) 最後の 12 か月(〜%s)%s / (f) %s → 下がらないか: %s" % ((f([w23(r) for r in gjf]), z([w23(r) for r in gjf], BE23), ljf, f([w23(r) for r in gjf if r["d"] > ljf - dt.timedelta(days=365)])) + ftab(gjf, "gap_jst")))
+bnd = lambda x: sum(x >= t for t in (2.0, 3.0, 4.5)); fd = lambda r: "%s(金利差 %.2f → %.2f、21:00 の足%s)" % (r["d"], r["gap"], r["gap_jst"], "あり" if r.get("j_open") else "なし")
+dm = [r for r in T if r["wd"] == 2 and (r["gap"] >= 2.0) != (r["gap_jst"] >= 2.0)]; db = [r for r in T if r["wd"] == 2 and r["gap"] >= 2.0 and r["gap_jst"] >= 2.0 and bnd(r["gap"]) != bnd(r["gap_jst"])]
+print("  門を読む日付(UTC の水曜か、その翌日 = JST の木曜か)で変わる日(UTC の日付): 門の内外が変わる %d 日 = %s / 金利差の帯だけ変わる %d 日 = %s" % (len(dm), " ".join(fd(r) for r in dm), len(db), " ".join(fd(r) for r in db)))
 wk = {tuple(r["d"].isocalendar())[:2] for r in G}; Cw = [r for r in has("move23") if r["wd"] in (0, 1, 3) and tuple(r["d"].isocalendar())[:2] in wk]
 print("  比べる相手を「門の中の木曜と同じ週の火・水・金(JST)」に限った場合: %s" % f([w23(r) for r in Cw]))
 print("  NZ の夏時間(建て 16:50 UTC)%s / 冬時間(17:50 UTC)%s | 判定の買値売値の差の中央値 %.1f pip" % (f([w23(r) for r in G if r["hour"] == 18]), f([w23(r) for r in G if r["hour"] == 19]), st.median([r["spr23j"] for r in G])))
