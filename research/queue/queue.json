@@ -6692,6 +6692,38 @@
    ],
    "note": "型 = 基準 / L / LO / L+LO(すべて夜の指数 1.5 つき)。模型は Q379 と同じ。判定 = Q360 と同じ 3 条件(②① の失格が基準以下・③ の失格が 10 ポイント以上低い・②① の合格が基準 − 3 以上)。満たす型が無ければ Q360 の提案を取り下げる。配備はユーザーの「切替」の後。",
    "result": "夜の指数つきでは 3 条件を満たす型なし → Q360 の提案(7058 を L+LO に)は取り下げ・7058 は「いまのまま」。L+LO は ② の 104 週以内の合格が 70.1 → 58.3%(線 67.1)で遅くなりすぎる(失格は ② 4.9 → 0.0・③ 79.3 → 56.1)。夜の指数なしの再計算は Q360 を再現。LO は全部の窓でいまの形以上だが (ii) を満たさない(材料として伝える)。"
+  },
+  {
+   "id": "Q381",
+   "slug": "two_stage_sequential_with_night_index",
+   "status": "registered",
+   "cells": 0,
+   "order": 215,
+   "registered": "2026-12-29",
+   "title": "7058・FN 6201 の本口座に届く見込みを夜の指数つきで出し直す(診断・セル 0)",
+   "program": "毎朝の改良検証(I-52)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "Q367 と同じ作り + 夜の指数 1.5。報告用。"
+  },
+  {
+   "id": "Q382",
+   "slug": "next_stage_night_index",
+   "status": "registered",
+   "cells": 2,
+   "order": 216,
+   "registered": "2026-12-29",
+   "title": "次の段階の版に夜の指数 1.5 を入れるか(セル 2)",
+   "program": "毎朝の改良検証(I-53)",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ],
+   "note": "判定(104 週)= ev_ok かつ ③ の失格 ≤ 基準。満たさなければ入れない。"
   }
  ],
  "runs": [
