@@ -5,7 +5,7 @@
 import sys,csv,gzip,glob,collections,statistics,math,datetime as dt
 real,demo,M=sys.argv[1:4]
 fx=collections.defaultdict(dict)
-for f in glob.glob(f"{M}/*_2026_4[3-9].csv.gz")+glob.glob(f"{M}/*_2026_5?.csv.gz"):
+for f in glob.glob(f"{M}/*_2026_4[3-9].csv.gz")+glob.glob(f"{M}/*_2026_5?.csv.gz")+glob.glob(f"{M}/*_2027_*.csv.gz"):
     p=f.split("/")[-1][:6]
     try:
         for r in csv.reader(gzip.open(f,"rt")):
