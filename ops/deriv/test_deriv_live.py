@@ -314,3 +314,12 @@ def test_v016_limit_and_failures(tmp_path, monkeypatch):
     d = str(tmp_path / "d"); D.Log(d); D.write_rows(d, rows)
     asyncio.run(D.run_settle("wss://x", d, D.Log(d), connect=_CMOf(SpotWS(1, {"code": "InvalidContract"})))); assert [x.get("error") for x in _lines(d, "contract")] == ["InvalidContract"] * 3   # 読めない契約は印を付けて次から読まない
     src = open(D.__file__, encoding="utf-8").read(); assert "record_spots" not in src.split("async def buy_leg")[1].split("async def run_settle")[0].split("# v0.16")[0]   # 発注の道筋では読まない
+
+def test_v016_does_not_overwrite_rows_added_meanwhile(tmp_path):
+    out = str(tmp_path); D.write_rows(out, [{"date": "2026-12-17", "leg": "UJ02", "status": "open", "contract_id": "77"}])
+    class Late(SpotWS):   # 記録の読み取り(2 回目の問い合わせ)の間に、別の処理が 1 行足す
+        async def send(self, s):
+            if "proposal_open_contract" in json.loads(s) and self.n == 1: D.write_rows(out, D.read_rows(out) + [{"date": "2026-12-18", "leg": "UJ05", "status": "open", "contract_id": "88"}])
+            return await super().send(s)
+    assert asyncio.run(D.run_settle("wss://x", out, D.Log(out), connect=_CMOf(Late()))) == 0
+    assert [(r["contract_id"], r["status"]) for r in D.read_rows(out)] == [("77", "won"), ("88", "open")]

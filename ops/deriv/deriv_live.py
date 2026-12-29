@@ -339,10 +339,10 @@ async def run_settle(url, out, log, connect=None):
         bal = (await call(ws, {"balance": 1})).get("balance") or {}
         try: log.write("limits", (await call(ws, {"get_limits": 1})))   # v0.6: 口座の上限(持てる本数・払い戻しの合計など)が読めれば記録する。読めなくても続ける
         except Exception as e: log.write("limits", {"error": repr(e)[:160]})
-        write_rows(out, rows)   # v0.16: 決済の結果を先に書き終えてから、記録だけの読み取りをする
+        write_rows(out, rows)   # v0.16: 決済の結果を先に書き終えてから、記録だけの読み取りをする(書くのはここの 1 回だけ。読んでいる間にほかの処理が足した行を上書きしない)
         try: await asyncio.wait_for(record_spots(ws, out, rows, log), SPOT_TIMEOUT_S)
         except Exception as e: log.write("contract_error", {"error": repr(e)[:160]})
-    write_rows(out, rows); done = [r for r in rows if r.get("status") in ("won", "lost")]
+    done = [r for r in rows if r.get("status") in ("won", "lost")]
     log.write("settle", dict({"new": n, "won": sum(r["status"] == "won" for r in done), "lost": sum(r["status"] == "lost" for r in done), "balance": bal.get("balance")}, **dd_state(rows))); return 0
 
 def main(argv=None):
