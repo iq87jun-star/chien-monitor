@@ -6728,6 +6728,38 @@
    ],
    "note": "判定(104 週)= ev_ok かつ ③ の失格 ≤ 基準。満たさなければ入れない。",
    "result": "2 口座とも条件を満たさない → 次の段階の版に夜の指数は入れない(提案)。② が悪化(FTMO 合格 88.9 → 79.2・FN 失格 3.5 → 11.1)、③ の失格は減る。"
+  },
+  {
+   "id": "Q383",
+   "slug": "pearl_night_index_off_or_half",
+   "cells": 2,
+   "order": 217,
+   "title": "パールの夜の指数を外す形・半分にする形(セル 2)",
+   "program": "毎朝の改良検証(I-54)",
+   "note": "Q379 と同じ型と判定をパールに当てる。",
+   "status": "registered",
+   "registered": "2026-12-30",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ]
+  },
+  {
+   "id": "Q384",
+   "slug": "pearl_mon075_recheck_with_fixed_night",
+   "cells": 1,
+   "order": 218,
+   "title": "パールの月曜 × 0.75 の提案を夜の指数の大きさを変えずに確かめ直す(セル 1)",
+   "program": "毎朝の改良検証(I-55)",
+   "note": "Q348 と同じ 3 条件。満たさなければ提案を取り下げる。",
+   "status": "registered",
+   "registered": "2026-12-30",
+   "sessions_planned": 1,
+   "sessions_done": 0,
+   "docs": [
+    "docs/244_morning_research_queue.md"
+   ]
   }
  ],
  "runs": [
