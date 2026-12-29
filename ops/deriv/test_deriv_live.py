@@ -81,7 +81,7 @@ def test_v06_repeat(tmp_path, monkeypatch):
 async def _nosleep(s): pass
 
 def test_v07_quarter_hour_legs(tmp_path):
-    J = D.JST; assert D.VERSION in ("0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15")
+    J = D.JST; assert D.VERSION in ("0.7", "0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16")
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 13, tzinfo=J))] == ["UJ0415"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 28, tzinfo=J))] == ["UJ0430"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 4, 43, tzinfo=J))] == ["UJ0445"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 3, 58, tzinfo=J))] == ["UJ04", "EJ04", "GJ04"]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 13, tzinfo=J))] == ["UJ0515"] and [l["id"] for l in D.due(dt.datetime(2026, 12, 22, 5, 43, tzinfo=J))] == ["UJ0545"]
@@ -101,7 +101,7 @@ def test_v07_quarter_hour_legs(tmp_path):
     assert [r["leg"] for r in D.read_rows(out)] == ["UJ0430"]   # この 5 本は 1 本ずつ
 
 def test_v08_monday_audchf(tmp_path):
-    J = D.JST; assert D.VERSION in ("0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15")
+    J = D.JST; assert D.VERSION in ("0.8", "0.9", "0.10", "0.11", "0.12", "0.13", "0.14", "0.15", "0.16")
     mon = dt.date(2026, 12, 21); legs = D.legs_on(mon); assert [(l["id"], l["sym"], l["ct"], l["dur"], l["cond"], l["t"].strftime("%H:%M")) for l in legs] == [("ACM10", "frxAUDCHF", "CALL", 180, None, "10:00")]
     assert [l["id"] for l in D.due(dt.datetime(2026, 12, 21, 9, 58, tzinfo=J))] == ["ACM10"] and D.due(dt.datetime(2026, 12, 22, 9, 58, tzinfo=J)) == [] and D.due(dt.datetime(2026, 12, 21, 10, 13, tzinfo=J)) == []
     assert "ACM10" not in [l["id"] for l in D.legs_on(dt.date(2026, 12, 22))] and [l["id"] for l in D.legs_on(dt.date(2026, 12, 20))] == []   # 月曜だけ
@@ -110,7 +110,7 @@ def test_v08_monday_audchf(tmp_path):
 
 def test_v09_real_mode_is_opt_in(tmp_path, monkeypatch, capsys):
     """v0.9(追補365): 既定はデモ。本口座は deriv_config.json に 3 つ(account・real_confirm・start)がそろい、開始日を過ぎた時だけ。"""
-    assert D.VERSION in ("0.13", "0.14", "0.15"); ok = {"account": "real", "real_confirm": D.REAL_CONFIRM, "stake": 12, "max_dd": 900, "start": "2027-01-04"}; day = dt.date(2027, 1, 4)
+    assert D.VERSION in ("0.13", "0.14", "0.15", "0.16"); ok = {"account": "real", "real_confirm": D.REAL_CONFIRM, "stake": 12, "max_dd": 900, "start": "2027-01-04"}; day = dt.date(2027, 1, 4)
     assert D.real_mode({}, day) is None and D.real_mode(dict(ok, real_confirm="yes"), day) is None and D.real_mode(dict(ok, account="demo"), day) is None
     assert D.real_mode(ok, dt.date(2027, 1, 3)) is None and D.real_mode(ok, day) == {"stake": 12.0, "max_dd": 900.0}                      # 開始日の前はデモ
     assert D.real_mode(dict(ok, stake=56), day) is None and D.real_mode(dict(ok, stake=0.1), day) is None and D.real_mode(dict(ok, max_dd=0), day) is None and D.real_mode(dict(ok, start="x"), day) is None
@@ -150,7 +150,7 @@ def test_v010_real_account_buys_only_seven_legs():
 
 def test_v011_roll4h_demo_leg(tmp_path, monkeypatch):
     """v0.11(追補395): 木曜の日替わりをまたぐ USDJPY の下(4 時間)をデモで 1 本。本口座では買わない。逆向きが開いている朝は見送る。"""
-    J = D.JST; assert D.VERSION in ("0.11", "0.12", "0.13", "0.14", "0.15") and "ROLL4H" not in D.REAL_LEGS and D.RATE_GAP >= D.ROLL4H_MIN_GAP
+    J = D.JST; assert D.VERSION in ("0.11", "0.12", "0.13", "0.14", "0.15", "0.16") and "ROLL4H" not in D.REAL_LEGS and D.RATE_GAP >= D.ROLL4H_MIN_GAP
     assert D.roll4h_time(dt.date(2026, 12, 31)).strftime("%a %H:%M") == "Thu 05:50" and D.roll4h_time(dt.date(2027, 7, 15)).strftime("%a %H:%M") == "Thu 04:50"   # 冬 05:50・夏 04:50(木曜の朝)
     assert all(D.roll4h_time(dt.date(2026, 12, 28) + dt.timedelta(days=i)) is None for i in (0, 1, 2, 4, 5, 6))                                               # 木曜だけ
     l = [x for x in D.legs_on(dt.date(2026, 12, 31)) if x["id"] == "ROLL4H"][0]; assert (l["ct"], l["dur"], l["rep"], l["cond"]) == ("PUT", 240, 1, None)
@@ -183,7 +183,7 @@ X,USA,M,IRSTCI,PA,_Z,_Z,_Z,2026-11,%s,A,0,1,
 """
 def test_v012_rate_gap_is_read_automatically(tmp_path, monkeypatch):
     """v0.12(追補397): 金利差を OECD の統計から読み、ROLL4H を出すかを決める。読めない時は手で書いた値で今までどおり。"""
-    assert D.VERSION in ("0.12", "0.13", "0.14", "0.15"); out = str(tmp_path); log = D.Log(out); day = dt.date(2026, 12, 26); thu = dt.date(2026, 12, 31); has = lambda: "ROLL4H" in [l["id"] for l in D.legs_on(thu)]
+    assert D.VERSION in ("0.12", "0.13", "0.14", "0.15", "0.16"); out = str(tmp_path); log = D.Log(out); day = dt.date(2026, 12, 26); thu = dt.date(2026, 12, 31); has = lambda: "ROLL4H" in [l["id"] for l in D.legs_on(thu)]
     r = D.parse_oecd(OECD % ("1.228", "3.8803"), day); assert r["gap"] == 2.652 and r["period"] == "2026-11" and r["usd"] == 3.88 and r["jpy"] == 1.228   # 順番がばらばらでも最新の月を取る
     assert D.parse_oecd("", day) is None and D.parse_oecd("<html>503</html>", day) is None and D.parse_oecd(OECD % ("99", "3.88"), day) is None   # 空・HTML・範囲外
     r = D.parse_oecd(OECD % ("abc", "3.5"), day); assert r["period"] == "2026-10" and r["gap"] == 2.653                                      # 片方の最新の月が読めなければ、両方そろう月(混ぜない)
@@ -223,7 +223,7 @@ X,AUS,M,IRSTCI,PA,_Z,_Z,_Z,2026-12,9.9,A,0,1,
 """
 def test_v013_roll4h_other_pairs_demo(tmp_path, monkeypatch):
     """v0.13(追補399): 金利差 2.0 以上のほかの通貨にも同じ形(デモだけ)。今は GBPJPY・AUDJPY。EURJPY・EURUSD は金利差が足りず出ない。"""
-    assert D.VERSION in ("0.13", "0.14", "0.15"); out = str(tmp_path); log = D.Log(out); day = dt.date(2026, 12, 26); thu = dt.date(2026, 12, 31); wed = dt.date(2026, 12, 30)
+    assert D.VERSION in ("0.13", "0.14", "0.15", "0.16"); out = str(tmp_path); log = D.Log(out); day = dt.date(2026, 12, 26); thu = dt.date(2026, 12, 31); wed = dt.date(2026, 12, 30)
     ids = lambda d=thu: [l["id"] for l in D.legs_on(d) if l["id"].startswith("ROLL4H")]
     assert ids() == ["ROLL4H", "ROLL4H_GJ", "ROLL4H_AJ", "ROLL4H_UC", "ROLL4H_GC"] and ids(wed) == [] and not (set(i for i, *_ in D.ROLL4H_MORE) | {"ROLL4H"}) & D.REAL_LEGS   # 本口座では買わない
     L = {l["id"]: l for l in D.legs_on(thu)}; g = L["ROLL4H_GJ"]; assert (g["sym"], g["ct"], g["dur"], g["rep"], g["no_opposite"], g["min_ratio"], g["t"]) == ("frxGBPJPY", "PUT", 240, 1, True, 1.60, L["ROLL4H"]["t"]) and L["ROLL4H_AJ"]["sym"] == "frxAUDJPY"
@@ -256,7 +256,7 @@ def test_v013_roll4h_other_pairs_demo(tmp_path, monkeypatch):
     monkeypatch.setattr(D, "ROLL4H_MORE_OK", {"ROLL4H_GJ": "yes", "ROLL4H_AJ": 1}); assert not [i for i in ids() if i != "ROLL4H"]   # True 以外は出さない
 def test_v014_chf_pairs_demo(tmp_path, monkeypatch):
     """v0.14(追補400・Q208): USDCHF 下・GBPCHF 下 をデモに。スイスは手で書いた政策金利だけで判定(OECD の値は使わない)。"""
-    assert D.VERSION in ("0.14", "0.15"); thu = dt.date(2026, 12, 31); L = {l["id"]: l for l in D.legs_on(thu)}; out = str(tmp_path)
+    assert D.VERSION in ("0.14", "0.15", "0.16"); thu = dt.date(2026, 12, 31); L = {l["id"]: l for l in D.legs_on(thu)}; out = str(tmp_path)
     assert (L["ROLL4H_UC"]["sym"], L["ROLL4H_UC"]["ct"], L["ROLL4H_GC"]["sym"], L["ROLL4H_GC"]["ct"]) == ("frxUSDCHF", "PUT", "frxGBPCHF", "PUT") and L["ROLL4H_UC"]["dur"] == 240 and L["ROLL4H_UC"]["t"] == L["ROLL4H"]["t"]
     assert not {"ROLL4H_UC", "ROLL4H_GC"} & D.REAL_LEGS and "CHF" not in D.OECD_AREAS.values() and set(D.ROLL4H_ADJ) == {x[0] for x in D.ROLL4H_MORE}
     open(os.path.join(out, D.RATE_GAP_FILE), "w").write(json.dumps({"gap": 2.65, "fetched": "2026-12-30", "rates": {"USD": 3.88, "JPY": 1.23, "GBP": 3.95, "CHF": 3.0}}))   # ファイルに CHF があっても、線は手で書いた値で決まる形にはしない = 読めた値があれば使う
@@ -267,7 +267,50 @@ def test_v014_chf_pairs_demo(tmp_path, monkeypatch):
 
 def test_v015_policy_dec2026():
     """v0.15(追補406): 手で書いた政策金利を 2026-12 の決定に合わせた。USDJPY の差は 2.75 のまま、出る脚は v0.14 と同じ。"""
-    assert D.VERSION == "0.15" and D.POLICY == {"USD": 4.25, "JPY": 1.5, "GBP": 4.0, "AUD": 4.85, "EUR": 2.75, "CHF": 0.0}
+    assert D.VERSION in ("0.15", "0.16") and D.POLICY == {"USD": 4.25, "JPY": 1.5, "GBP": 4.0, "AUD": 4.85, "EUR": 2.75, "CHF": 0.0}
     assert D.RATE_GAP == round(D.POLICY["USD"] - D.POLICY["JPY"], 3) == 2.75 and D.manual_gap("USD", "JPY") == 2.75
     assert [D.manual_gap(h, l) for _, _, _, h, l in D.ROLL4H_MORE] == [2.5, 3.35, 1.25, 1.5, 4.25, 4.0]
     thu = dt.date(2026, 12, 31); assert [l["id"] for l in D.legs_on(thu) if l["id"].startswith("ROLL4H")] == ["ROLL4H", "ROLL4H_GJ", "ROLL4H_AJ", "ROLL4H_UC", "ROLL4H_GC"]
+
+
+class _CMOf:
+    def __init__(self, ws): self.ws = ws
+    def __call__(self, *a, **k): return self
+    async def __aenter__(self): return self.ws
+    async def __aexit__(self, *a): return False
+def _lines(out, kind):
+    return [json.loads(ln)["frame"] for fn in sorted(os.listdir(out)) if fn.endswith(".jsonl") for ln in open(os.path.join(out, fn), encoding="utf-8") if json.loads(ln)["kind"] == kind]
+class SpotWS(WS):
+    """建て値・判定値の欄つきの応答。fail_after 回目より後の契約の問い合わせで err を返す(例外なら投げる)。"""
+    def __init__(self, fail_after=10**9, err=None): super().__init__(1, 1); self.n = 0; self.fail_after, self.err = fail_after, err
+    async def send(self, s):
+        b = json.loads(s)
+        if "proposal_open_contract" not in b: return await super().send(s)
+        self.sent.append(b); self.n += 1
+        if self.n > self.fail_after:
+            if isinstance(self.err, Exception): raise self.err
+            self.q.append({"error": self.err}); return
+        self.q.append({"proposal_open_contract": {"status": "won", "profit": "40.95", "buy_price": 50, "payout": 90.95, "bid_price": 90.95, "is_expired": True, "entry_spot": "162.181", "entry_spot_time": 1766000003, "exit_spot": 162.2, "exit_spot_time": 1766014402, "date_start": 1766000002, "date_expiry": 1766014402, "purchase_time": 1766000002, "tick_stream": [1], "contract_type": "CALL"}})
+
+def test_v016_contract_spots(tmp_path):
+    assert D.VERSION in ("0.16",)
+    out = str(tmp_path); D.write_rows(out, [{"date": "2026-12-16", "leg": "UJ05", "status": "lost", "contract_id": "70"}, {"date": "2026-12-17", "leg": "UJ02", "status": "open", "contract_id": "77"}, {"date": "2026-12-17", "leg": "UJ05", "status": "見送り"}])
+    ws = SpotWS(); assert asyncio.run(D.run_settle("wss://x", out, D.Log(out), connect=_CMOf(ws))) == 0
+    c = _lines(out, "contract"); assert [x["contract_id"] for x in c] == ["77", "70"]                       # 新しい順。見送りの行は読まない
+    assert c[0]["entry_spot"] == "162.181" and c[0]["exit_spot_time"] == 1766014402 and c[0]["date_start"] == 1766000002 and c[0]["leg"] == "UJ02"
+    assert not {"profit", "buy_price", "payout", "bid_price", "tick_stream", "is_expired", "status"} & set(c[0])       # 金額の欄・入れ子の欄は残さない
+    n = ws.n; assert asyncio.run(D.run_settle("wss://x", out, D.Log(out), connect=_CMOf(ws))) == 0 and ws.n == n and len(_lines(out, "contract")) == 2   # 2 回目は読まない
+    assert D.read_rows(out)[1]["status"] == "won" and D.read_rows(out)[0]["profit"] == ""                             # 決済ずみの行は書き換えない
+
+def test_v016_limit_and_failures(tmp_path, monkeypatch):
+    rows = [{"date": "2026-12-17", "leg": "UJ02", "status": "won", "contract_id": str(100 + i), "profit": "1"} for i in range(5)] + [{"date": "2026-12-18", "leg": "UJ05", "status": "open", "contract_id": "200"}]
+    a = str(tmp_path / "a"); D.Log(a); D.write_rows(a, rows); monkeypatch.setattr(D, "SPOT_BACKFILL", 3)
+    asyncio.run(D.run_settle("wss://x", a, D.Log(a), connect=_CMOf(SpotWS()))); assert [x["contract_id"] for x in _lines(a, "contract")] == ["200", "104", "103"]     # 1 回の上限
+    b = str(tmp_path / "b"); D.Log(b); D.write_rows(b, rows)
+    assert asyncio.run(D.run_settle("wss://x", b, D.Log(b), connect=_CMOf(SpotWS(1, OSError("cut"))))) == 0                                                   # 読み取りの途中で切れても
+    assert D.read_rows(b)[-1]["status"] == "won" and _lines(b, "contract") == [] and _lines(b, "contract_error") and _lines(b, "settle")[-1]["new"] == 1       # 決済の結果は書けている
+    c = str(tmp_path / "c"); D.Log(c); D.write_rows(c, rows)
+    asyncio.run(D.run_settle("wss://x", c, D.Log(c), connect=_CMOf(SpotWS(2, {"code": "RateLimit"})))); assert [x["contract_id"] for x in _lines(c, "contract")] == ["200"]   # 混んでいる時は印を付けずに止める
+    d = str(tmp_path / "d"); D.Log(d); D.write_rows(d, rows)
+    asyncio.run(D.run_settle("wss://x", d, D.Log(d), connect=_CMOf(SpotWS(1, {"code": "InvalidContract"})))); assert [x.get("error") for x in _lines(d, "contract")] == ["InvalidContract"] * 3   # 読めない契約は印を付けて次から読まない
+    src = open(D.__file__, encoding="utf-8").read(); assert "record_spots" not in src.split("async def buy_leg")[1].split("async def run_settle")[0].split("# v0.16")[0]   # 発注の道筋では読まない

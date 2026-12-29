@@ -8,7 +8,7 @@
 使い方: python deriv_live.py --check | --plan | --run | --settle [--out DIR]
 """
 import argparse, asyncio, csv, datetime as dt, json, math, os, re, ssl, sys, time, urllib.request, urllib.error
-VERSION = "0.15"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
+VERSION = "0.16"; REST = "https://api.derivws.com"; JST = dt.timezone(dt.timedelta(hours=9)); UTC = dt.timezone.utc   # v0.2: zoneinfo を使わない(Windows には時間帯のデータが無く、起動できなかった)
 REPEAT = 3   # v0.6(ユーザー 2026-12-18「複数回かけてボリュームを高める事もできますか」): 1 契約の払い戻しの上限は 100 ドル(賭け金 約 55 ドル)。同じ脚を続けて REPEAT 本買えるかをデモで確かめる。断られたらその脚はそこで止める
 STAKE = 50.0; MIN_RATIO = 1.75; MAX_PAYOUT = 100.0; WINDOW_BEFORE_S = 240; WINDOW_AFTER_S = 150; ROLL_ON = False;   # v0.4(追補320): Deriv は 21:50〜23:00 UTC(冬の 06:50〜08:00 JST)に取引を受け付けない(2026-12-17 の実測)→ 木曜ロールは置けない
 ROLL_DELAY_MIN = 5
@@ -306,6 +306,28 @@ async def run_entries(url, legs, out, log, connect=None):
                 if row.get("status") != "open": break   # 見送り・拒否なら続きは買わない
     write_rows(out, rows); return 0
 
+# v0.16(Q225 の (k6)・Q232): 決済の後に、契約ごとの建て値・判定値と時刻(業者の記録)を jsonl に残す(kind = contract)。公開の 1 秒ごとの値と突き合わせて、業者の値が正しいかを確かめるため。
+#   記録だけで、発注と決済の結果は変えない(決済を書き終えてから読み、失敗しても続ける)。金額の欄は取らない。前の契約の分も、新しい順に 1 回 SPOT_BACKFILL 本まで読む。
+SPOT_KEY = re.compile(r"spot|tick|_time|date_|barrier"); SPOT_BACKFILL = 30; SPOT_TIMEOUT_S = 90
+def contract_spots(c): return {k: v for k, v in c.items() if SPOT_KEY.search(k) and isinstance(v, (int, float, str)) and not isinstance(v, bool)}
+def spots_done(out):
+    ids = set()
+    for fn in os.listdir(out):
+        if not re.fullmatch(r"deriv_\d{8}\.jsonl", fn): continue
+        with open(os.path.join(out, fn), encoding="utf-8", errors="replace") as f:
+            for ln in f:
+                if '"kind": "contract"' not in ln: continue
+                try: ids.add(str(json.loads(ln)["frame"]["contract_id"]))
+                except Exception: continue
+    return ids
+async def record_spots(ws, out, rows, log):
+    done = spots_done(out); todo = [r for r in reversed(rows) if r.get("status") in ("won", "lost") and r.get("contract_id") and str(r["contract_id"]) not in done][:SPOT_BACKFILL]
+    for r in todo:
+        j = await call(ws, {"proposal_open_contract": 1, "contract_id": int(r["contract_id"])}); e = j.get("error") or {}
+        if e.get("code") == "RateLimit": break   # 次の決済の時に続きから
+        got = contract_spots(j.get("proposal_open_contract") or {}) or {"error": str(e.get("code") or "建て値・判定値の欄が無い")[:80]}
+        log.write("contract", dict({"contract_id": str(r["contract_id"]), "leg": r.get("leg"), "date": r.get("date")}, **got))
+
 async def run_settle(url, out, log, connect=None):
     import websockets
     ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None); rows = read_rows(out); n = 0
@@ -317,6 +339,9 @@ async def run_settle(url, out, log, connect=None):
         bal = (await call(ws, {"balance": 1})).get("balance") or {}
         try: log.write("limits", (await call(ws, {"get_limits": 1})))   # v0.6: 口座の上限(持てる本数・払い戻しの合計など)が読めれば記録する。読めなくても続ける
         except Exception as e: log.write("limits", {"error": repr(e)[:160]})
+        write_rows(out, rows)   # v0.16: 決済の結果を先に書き終えてから、記録だけの読み取りをする
+        try: await asyncio.wait_for(record_spots(ws, out, rows, log), SPOT_TIMEOUT_S)
+        except Exception as e: log.write("contract_error", {"error": repr(e)[:160]})
     write_rows(out, rows); done = [r for r in rows if r.get("status") in ("won", "lost")]
     log.write("settle", dict({"new": n, "won": sum(r["status"] == "won" for r in done), "lost": sum(r["status"] == "lost" for r in done), "balance": bal.get("balance")}, **dd_state(rows))); return 0
 
