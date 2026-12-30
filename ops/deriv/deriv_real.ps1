@@ -9,7 +9,7 @@ if ($Off) {
   if (Test-Path $cfg) { Remove-Item $cfg -Force }
   Write-Host "REAL mode OFF (demo account only)" -ForegroundColor Green
 } elseif ($On) {
-  Write-Host "This turns on REAL-MONEY orders on Deriv from $Start : stake $Stake USD per contract, stop when drawdown reaches $MaxDD USD." -ForegroundColor Yellow
+  Write-Host "This turns on REAL-MONEY orders on Deriv from $Start : stake $Stake USD per contract, no new order if the drawdown could pass $MaxDD USD with every open contract lost." -ForegroundColor Yellow
   $a = Read-Host "Type REAL to confirm (anything else cancels)"
   if ($a -cne "REAL") { Write-Host "cancelled (still demo)"; Read-Host "Press Enter to close"; exit 1 }
   $json = '{"account": "real", "real_confirm": "REAL-MONEY-I-UNDERSTAND", "stake": ' + $Stake.ToString([Globalization.CultureInfo]::InvariantCulture) + ', "max_dd": ' + $MaxDD.ToString([Globalization.CultureInfo]::InvariantCulture) + ', "start": "' + $Start + '"}'

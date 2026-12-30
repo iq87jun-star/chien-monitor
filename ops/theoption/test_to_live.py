@@ -775,7 +775,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.63" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.64" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -835,7 +835,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.63" and L.UJ_SIZING
+    assert L.VERSION == "1.64" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1509,7 +1509,7 @@ def test_v152_dup_guard_blocks_orders(monkeypatch, tmp_path):
     _hb(tmp_path, "other-pc", 90); L.main(); assert called == ["e"]                          # 古い印なら発注へ進む
 
 def test_v152_claim(monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(L, "load_config", lambda: {}); monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--claim", "--out", str(tmp_path)])
+    monkeypatch.setattr(L, "load_config", lambda: {}); monkeypatch.setattr(L, "save_config", lambda c: None); monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--claim", "--out", str(tmp_path)])   # 設定のファイルを本当には書かない
     _hb(tmp_path, "other-pc", 5); assert L.main() == 0
     assert "WARNING" in capsys.readouterr().out and L.heartbeat_age_min(str(tmp_path))[1]["host"] == L.host_name()
     monkeypatch.setattr(L, "load_config", lambda: {"role": "standby"}); _hb(tmp_path, "other-pc", 5); assert L.main() == 0
@@ -1628,7 +1628,7 @@ def test_v159_fast_retry_until_plus_30s(monkeypatch):
 def test_v161_night_eurjpy_gbpjpy_half(monkeypatch):
     """v1.61(追補350): 夜の円の戻りを EURJPY・GBPJPY にも。USDJPY の半額、00:00・02:00・05:00、直前 4 時間にその通貨が下げた日だけ。強弱(下げの主因)は付けない。"""
     src = open(L.__file__, encoding="utf-8").read(); real_menu = [eval("dict(" + ln.strip()[5:].split("),")[0] + ")") for ln in src.splitlines() if ln.startswith(' dict(id="EURJPY_0') or ln.startswith(' dict(id="GBPJPY_0')]
-    assert L.VERSION == "1.63" and sorted(l["id"] for l in real_menu) == sorted(L.XJ_IDS) == ["EURJPY_00", "EURJPY_02", "EURJPY_05", "GBPJPY_00", "GBPJPY_02", "GBPJPY_05"]
+    assert L.VERSION == "1.64" and sorted(l["id"] for l in real_menu) == sorted(L.XJ_IDS) == ["EURJPY_00", "EURJPY_02", "EURJPY_05", "GBPJPY_00", "GBPJPY_02", "GBPJPY_05"]
     uj = next(l for l in L.MENU if l["id"] == "USDJPY_02")
     for l in real_menu: assert (l["sel"], l["judge"], l["wds"], l["kind"], l["next"], l["stake"] * 2) == ("HIGH", "06:00", [1, 2, 3, 4], "23H", False, uj["stake"]) and l["entry"] == l["id"][-2:] + ":00" and l["pair"] == l["id"][:6]
     assert '\nPREP_LEGS = {"USDJPY_05", "EURJPY_05", "GBPJPY_05"}; PREP_SECS = 45' in src and L.XJ_LEGS == set(L.XJ_IDS) and not (L.XJ_LEGS & L.UJ_LEGS) and L.NY_COND_LEGS == L.UJ_LEGS | L.XJ_LEGS
@@ -1664,7 +1664,7 @@ def test_v161_night_eurjpy_gbpjpy_half(monkeypatch):
 def test_v162_50man_from_new_year(monkeypatch, tmp_path):
     """v1.62(追補365): 2027-01-02 12:00 JST を過ぎた起動から 50 万円版(2.23、線 272,000 / 136,000)。それまでは 30 万円版のまま。落ち込みの累計は 2.23 / 1.34 倍で引き継ぐ。"""
     src = open(L.__file__, encoding="utf-8").read(); J = L.JST
-    assert L.VERSION == "1.63" and "\nSTAKE_SCALE = 1.34\n" in src and 'V50_ON = True; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000' in src
+    assert L.VERSION == "1.64" and "\nSTAKE_SCALE = 1.34\n" in src and 'V50_ON = True; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000' in src
     assert "    apply_schedule()   # v1.62" in src.split("def main(argv=None):")[1][:2500]
     for k, v in (("V50_ON", True), ("NK_HOLD", False), ("NK_SCALE", None), ("STAKE_SCALE", 1.34), ("DD_HALF_AT", 163200), ("DD_RESTORE_AT", 81600), ("DD_STATE_VER", 3), ("NK_MULT", 1.25), ("UJG_MULT", 1.25), ("MON_MULT", 0.28125), ("DD_RULE", True)): monkeypatch.setattr(L, k, v)
     uj = next(l for l in L.MENU if l["id"] == "USDJPY_02"); nk = next(l for l in L.MENU if l["id"] == "USDJPY_NK")
@@ -1699,3 +1699,305 @@ def test_v163_nakane_stays_at_30man(monkeypatch):
     assert L.shadow_amount({"stake": 11700, "dd_mult": 1.0}, nks[0]) == 23300                       # お試し口座の写しは変わらない(11,700 × 2.67 ÷ 1.34)
     assert L.shadow_amount({"stake": 27900, "dd_mult": 1.0}, uj) == 33400 and L.shadow_amount({"stake": 27900, "dd_mult": 1.0}) == 33400
     monkeypatch.setattr(L, "NK_HOLD", False); assert L.apply_schedule(dt.datetime(2027, 1, 5, 9, 53, tzinfo=J)) is True and L.NK_SCALE is None and L.base_stake(nks[0]) == 19500   # 戻す時
+
+
+# ---- v1.64: 同じ回が 2 つ起動した時に、発注するのを 1 つだけにする ----
+def _v164_env(monkeypatch, now):
+    """水曜 00:00 の USDJPY(直前 4 時間に下げた日)を、偽の業者で買う準備。"""
+    buys = []; ctl = {"health": 200, "balance": 900000}
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/health": return ctl["health"], {"status": "success" if ctl["health"] == 200 else "fail", "data": {"isActive": True}}
+        if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": ctl["balance"]}}
+        if path == "/trading/buy": buys.append(body["contract"]); return 200, {"status": "success", "data": {"trade": 100 + len(buys), "order_properties": {"strike": 160.1}}}
+        return 200, {"status": "success", "data": {}}
+    async def fake_scan(wss, key, secs, done=None): return [upd("USDJPY|FE|23H|HIGHLOW|HIGH", (now + dt.timedelta(days=1)).strftime("%Y-%m-%dT21:00:00.000Z") if now.hour < 6 else now.strftime("%Y-%m-%dT21:00:00.000Z"))]
+    monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "scan_contracts", fake_scan); monkeypatch.setattr(L.time, "sleep", lambda s: None); monkeypatch.setattr(L, "notify_fail", lambda *a, **k: None)
+    u = now.astimezone(dt.timezone.utc); H = lambda h, o, c: (dt.datetime(u.year, u.month, u.day, h), o, c)
+    monkeypatch.setattr(L, "fetch_hourly", lambda p, timeout=12: [H(11, 160.9, 160.8), H(15, 160.2, 160.1)]); monkeypatch.setattr(L, "record_uj_driver", lambda *a, **k: {"error": "x"})
+    return buys, ctl
+
+def test_v164_two_starts_of_one_slot_buy_once(monkeypatch, tmp_path):
+    """火曜 23:58 はタスクが 2 つある。1 つ目が定刻を待つ間に 2 つ目が起動しても、発注は 1 回だけ。"""
+    now = dt.datetime(2027, 1, 5, 23, 58, 2, tzinfo=L.JST); buys, _ = _v164_env(monkeypatch, now); out = str(tmp_path / "a"); os.makedirs(out); second = []
+    def wait_and_start_second(t):   # 1 つ目が定刻を待っている間に、2 つ目の起動が動く
+        if not second: second.append("started"); second[0] = L.run_entries("real", REAL, out, L.Log(os.path.join(out, "second.jsonl")), now)
+    monkeypatch.setattr(L, "sleep_until", wait_and_start_second)
+    assert L.run_entries("real", REAL, out, L.Log(os.path.join(out, "first.jsonl")), now) == 0
+    assert second == [L.RC_DUP] and buys == ["USDJPY|FE|23H|HIGHLOW|HIGH"]
+    rows = open(os.path.join(out, "live_entries_real.csv"), encoding="utf-8").read().splitlines()[1:]; assert len(rows) == 1 and rows[0].startswith("2027-01-06,USDJPY_00,USDJPY,HIGH,1.95,")
+    st = json.load(open(os.path.join(out, "_diag", "live_state.json"), encoding="utf-8")); assert st["2027-01-06"]["USDJPY_00"]["stake"] > 0
+    log2 = open(os.path.join(out, "second.jsonl"), encoding="utf-8").read(); assert '"dup_run": "real_2027-01-06_0000"' in log2 and '"scan"' not in log2 and '"buy"' not in log2
+    assert L.run_entries("real", REAL, out, L.Log(os.path.join(out, "third.jsonl")), now) == 0 and len(buys) == 1   # 終わった後に起動しても買わない(状態に残っている)
+    # 守りを切ると 2 回買う = この検査が 2 重の発注を本当に再現している
+    monkeypatch.setattr(L, "SLOT_GUARD", False); buys.clear(); second.clear(); out = str(tmp_path / "b"); os.makedirs(out)
+    assert L.run_entries("real", REAL, out, L.Log(os.path.join(out, "first.jsonl")), now) == 0 and second == [0] and len(buys) == 2
+
+def test_v164_slot_is_taken_only_when_ready_to_order(monkeypatch, tmp_path):
+    """稼働の確認・残高の確認に失敗した起動は印を取らない(もう 1 つの起動が発注できる)。口座・定刻が違えば別の印。印を作れない時は従来どおり進む。"""
+    now = dt.datetime(2027, 1, 5, 23, 58, 2, tzinfo=L.JST); buys, ctl = _v164_env(monkeypatch, now); monkeypatch.setattr(L, "sleep_until", lambda t: None)
+    out = str(tmp_path / "a"); os.makedirs(out); locks = os.path.join(out, "_diag", "locks"); run = lambda acc="real", key=REAL, t=now, o=out: L.run_entries(acc, key, o, L.Log(os.path.join(o, "l.jsonl")), t)
+    ctl["health"] = 503; assert run() == 1 and not buys and not os.path.exists(locks)
+    ctl["health"] = 200; ctl["balance"] = 100; assert run() == 1 and not buys and not os.path.exists(locks)
+    ctl["balance"] = 900000; assert run() == 0 and len(buys) == 1 and os.listdir(locks) == ["live_real_2027-01-06_0000.lock"]
+    assert L.take_slot(out, "demo", [dict(id="x", _day=dt.date(2027, 1, 6), entry="00:00")], L.Log(os.path.join(out, "l.jsonl"))) is True    # 口座が違う
+    assert L.take_slot(out, "real", [dict(id="x", _day=dt.date(2027, 1, 6), entry="02:00")], L.Log(os.path.join(out, "l.jsonl"))) is True    # 定刻が違う
+    assert L.take_slot(out, "real", [dict(id="x", _day=dt.date(2027, 1, 13), entry="00:00")], L.Log(os.path.join(out, "l.jsonl"))) is True   # 日が違う
+    assert L.take_slot(out, "real", [dict(id="x", _day=dt.date(2027, 1, 13), entry="00:00")], L.Log(os.path.join(out, "l.jsonl"))) is False
+    out2 = str(tmp_path / "b"); os.makedirs(os.path.join(out2, "_diag")); open(os.path.join(out2, "_diag", "locks"), "w").close(); buys.clear()                 # 置き場所が作れない(同じ名前のファイルがある)
+    assert run(o=out2) == 0 and len(buys) == 1 and "slot_lock dir" in open(os.path.join(out2, "l.jsonl"), encoding="utf-8").read()
+    out3 = str(tmp_path / "c"); os.makedirs(out3); buys.clear(); real_open = os.open
+    monkeypatch.setattr(L.os, "open", lambda p, *a, **k: (_ for _ in ()).throw(PermissionError(13, "denied")) if str(p).endswith(".lock") else real_open(p, *a, **k))
+    assert run(o=out3) == 0 and len(buys) == 1 and "slot_lock PermissionError" in open(os.path.join(out3, "l.jsonl"), encoding="utf-8").read()
+
+def test_v164_exactly_one_winner_under_contention(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    legs = [dict(id="USDJPY_00", _day=dt.date(2027, 1, 6), entry="00:00")]; log = L.Log(str(tmp_path / "l.jsonl"))
+    with ThreadPoolExecutor(16) as ex: got = list(ex.map(lambda i: L.take_slot(str(tmp_path), "real", legs, log), range(64)))
+    assert got.count(True) == 1 and got.count(False) == 63
+
+def test_v164_main_leaves_demo_mirrors_to_the_other_start(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "load_config", lambda: {"live_real": True}); monkeypatch.setenv("THEOPTION_API_KEY_REAL", "k"); monkeypatch.setenv("THEOPTION_API_KEY", "d")
+    monkeypatch.setattr(L, "key_matches_account", lambda acc, k: True); monkeypatch.setattr(L, "keep_awake", lambda: None); monkeypatch.setattr(L, "start_net_diag", lambda acc, log: None)
+    monkeypatch.setattr(L, "legs_for_slot", lambda now, **k: [dict(L.MENU[0], _day=now.date())]); monkeypatch.setattr(L, "DEMO_EXTRA", True); monkeypatch.setattr(L, "SHADOW_DEMO", True)
+    calls = []; rc = {"v": 0}
+    monkeypatch.setattr(L, "run_entries", lambda *a, **k: calls.append("e") or rc["v"]); monkeypatch.setattr(L, "run_demo_extra", lambda *a: calls.append("x")); monkeypatch.setattr(L, "run_shadow", lambda *a: calls.append("s"))
+    monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", str(tmp_path)])
+    assert L.main() == 0 and calls == ["e", "x", "s"]
+    calls.clear(); rc["v"] = L.RC_DUP; assert L.main() == 0 and calls == ["e"]        # 2 つ目: 発注もお試しの写しもしない。終了コードは正常
+    calls.clear(); rc["v"] = 1; assert L.main() == 1 and calls == ["e", "x", "s"]     # 発注できなかった時の扱いは今までどおり
+
+def test_v164_every_scheduled_start_sees_one_slot():
+    """印の名前は最初の脚の定刻から作る。どのタスクの起動も 2 つの定刻をまたがないこと、2 つのタスクが重なるのは火曜の夜と火曜 00:58 だけであることを、2027 年の全部の日で確かめる。"""
+    import to_probe as P
+    wd = {"MON": 0, "TUE": 1, "WED": 2, "THU": 3, "FRI": 4, "SAT": 5, "SUN": 6}; tasks = [(n, d if d is None else wd[d], at) for n, d, at, m in P.EXTRA_TASKS if m == "live"]; twice = set(); d = dt.date(2027, 1, 1)
+    while d.year == 2027:
+        seen = {}
+        for n, w, at in tasks:
+            if w is not None and w != d.weekday(): continue
+            legs = L.legs_for_slot(dt.datetime(d.year, d.month, d.day, int(at[:2]), int(at[3:]), 2, tzinfo=L.JST)); keys = {(l["_day"], l["entry"]) for l in legs}; assert len(keys) <= 1
+            for k in keys: seen[k] = seen.get(k, 0) + 1
+        twice |= {(d.weekday(), k[1]) for k, c in seen.items() if c > 1}; d += dt.timedelta(days=1)
+    assert twice and twice <= {(1, "00:00"), (1, "01:00")}
+
+# ---- v1.64: main() を、本番の脚の一覧と偽の業者で通す(点検で足した検査) ----
+_PROD = {k: getattr(L, k) for k in ("MENU", "DEMO_LEGS_FORCED", "PREP_LEGS", "AJ_MULT_OTHER", "AJ_MULT_ERR")}; _LFS = L.legs_for_slot
+_SLOTS = {"0000_two_tasks_on_tuesday": (2027, 1, 5, 23, 58), "0200": (2027, 1, 6, 1, 58), "0500_prepared": (2027, 1, 6, 4, 58), "0800": (2027, 1, 6, 7, 58), "0955_fixing": (2027, 1, 5, 9, 54),
+          "0000_month_end": (2027, 11, 30, 23, 58), "0100_month_end": (2028, 2, 1, 0, 58), "0700_monday_demo": (2027, 1, 18, 6, 58), "2300_month_end_demo_and_real": (2027, 8, 31, 22, 58)}
+def _v164_main(monkeypatch, out, t, starts, spx):
+    """時刻 t の起動。starts = 2 なら、1 つ目が定刻を待つ間に 2 つ目が最初から最後まで動く。"""
+    now = dt.datetime(*t, 2, tzinfo=L.JST); legs = _LFS(now); buys = []; rcs = []; second = []; out = str(out); os.makedirs(out)
+    for k, v in _PROD.items(): monkeypatch.setattr(L, k, v)
+    legs = _LFS(now); day = legs[0]["_day"]; e0 = L.jst(day, legs[0]["entry"]).astimezone(dt.timezone.utc).replace(tzinfo=None)
+    monkeypatch.setattr(L, "legs_for_slot", lambda n, *a, **k: _LFS(now, *a, **k)); monkeypatch.setattr(L, "SHADOW_DEMO", False); monkeypatch.setattr(L, "load_config", lambda: {"live_real": True})
+    monkeypatch.setenv("THEOPTION_API_KEY_REAL", REAL); monkeypatch.setenv("THEOPTION_API_KEY", DEMO); monkeypatch.setattr(L, "keep_awake", lambda: None); monkeypatch.setattr(L.time, "sleep", lambda s: None); monkeypatch.setattr(L, "notify_fail", lambda *a, **k: None)
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/trading/buy": buys.append(("demo" if "demo" in base else "real", body["contract"], body["amount"])); return 200, {"status": "success", "data": {"trade": 100 + len(buys), "order_properties": {"strike": 1.1}}}
+        return 200, {"status": "success", "data": {"isActive": True, "balance": 900000}}
+    async def fake_scan(wss, key, secs, done=None): return [upd(f"{l['pair']}|FE|{l['kind']}|HIGHLOW|{s}", L.judge_utc(l, day).strftime("%Y-%m-%dT%H:%M:%S.000Z")) for l in legs for s in ("HIGH", "LOW")]
+    lv = lambda p, h: 1.5 * (1 + (0.002 if p == "EURAUD" else -0.002) * min(1.0, max(0.0, (h + 4) / 4)))      # どの通貨も直前 4 時間に下げ、EURAUD だけ上げる
+    monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "scan_contracts", fake_scan); monkeypatch.setattr(L, "fetch_hourly", lambda p, timeout=12: [(e0 + dt.timedelta(hours=h), lv(p, h), lv(p, h)) for h in range(-12, 1)])
+    def wait(t_=None):      # 1 つ目が定刻か S&P500 を待つ → ここで 2 つ目が動く
+        if starts == 2 and not second: second.append(1); rcs.append(L.main())
+        return []
+    monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: wait()); monkeypatch.setattr(L, "spx_mtd_state", lambda bars, ldn: {"up": spx > 0, "mtd_pct": spx}); monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", out])
+    monkeypatch.setattr(L, "sleep_until", wait); rcs.append(L.main()); files = {}
+    for q, _, fs in os.walk(out):
+        for f in fs:
+            if f.endswith(".csv") or f == "live_state.json": files[os.path.relpath(os.path.join(q, f), out)] = open(os.path.join(q, f), encoding="utf-8").read()
+    return {"buys": buys, "files": files, "rc": rcs, "want": sorted((L.account_for_leg(l, "real", {"live_real": True}), l["pair"], l["kind"]) for l in legs)}
+
+@pytest.mark.parametrize("spx", [3.0, -2.0])
+@pytest.mark.parametrize("name", list(_SLOTS))
+def test_v164_two_starts_leave_the_same_orders_and_files_as_one(monkeypatch, tmp_path, name, spx):
+    """2 つ起動しても、注文と記録(csv・状態のファイル)が 1 つの時とまったく同じ。"""
+    one = _v164_main(monkeypatch, tmp_path / "1", _SLOTS[name], 1, spx); two = _v164_main(monkeypatch, tmp_path / "2", _SLOTS[name], 2, spx)
+    if spx > 0: assert sorted((a, c.split("|")[0], c.split("|")[2]) for a, c, _ in one["buys"]) == one["want"]      # 1 つの起動は、その回の脚を 1 回ずつ、決めた口座で買う
+    assert one["rc"] == [0] and two["rc"] == [0, 0] and two["buys"] == one["buys"] and two["files"] == one["files"]
+
+@pytest.mark.parametrize("where", ["open", "makedirs"])
+def test_v164_any_error_of_the_marker_does_not_stop_the_order(monkeypatch, tmp_path, where):
+    legs = [dict(id="x", _day=dt.date(2027, 1, 6), entry="00:00")]; log = L.Log(str(tmp_path / "l.jsonl")); real = getattr(os, where)
+    def bad(p, *a, **k):
+        if str(p).endswith(".lock") or os.path.basename(str(p)) == "locks": raise OSError(22, "Invalid argument")      # 2026-12-19 に Drive の上の実行フォルダで起きた形
+        return real(p, *a, **k)
+    monkeypatch.setattr(L.os, where, bad); assert L.take_slot(str(tmp_path / "o"), "real", legs, log) is True
+
+def test_v164_marker_is_atomic(monkeypatch, tmp_path):
+    """「あるか見てから作る」形では、見た後に別の起動が作ると両方が取れてしまう。見る処理に頼っていないこと。"""
+    legs = [dict(id="x", _day=dt.date(2027, 1, 6), entry="00:00")]; log = L.Log(str(tmp_path / "l.jsonl")); assert L.take_slot(str(tmp_path), "real", legs, log) is True
+    monkeypatch.setattr(L.os.path, "exists", lambda p: False); assert L.take_slot(str(tmp_path), "real", legs, log) is False
+
+def test_v164_loser_keeps_an_earlier_error_code_and_the_heartbeat(monkeypatch, tmp_path):
+    monkeypatch.setattr(L, "load_config", lambda: {"live_real": True}); monkeypatch.setenv("THEOPTION_API_KEY_REAL", REAL); monkeypatch.setenv("THEOPTION_API_KEY", DEMO); monkeypatch.setattr(L, "keep_awake", lambda: None); monkeypatch.setattr(L, "SHADOW_DEMO", False)
+    for k, v in _PROD.items(): monkeypatch.setattr(L, k, v)
+    now = dt.datetime(2027, 8, 31, 22, 58, 2, tzinfo=L.JST); monkeypatch.setattr(L, "legs_for_slot", lambda n, *a, **k: _LFS(now, *a, **k)); hb = []; monkeypatch.setattr(L, "write_heartbeat", lambda *a, **k: hb.append(a[1])); seen = []
+    monkeypatch.setattr(L, "run_entries", lambda acc, *a, **k: seen.append(acc) or (1 if acc == "demo" else L.RC_DUP)); monkeypatch.setattr(L.sys, "argv", ["to_live.py", "--out", str(tmp_path)])
+    assert L.main() == 1 and seen == ["demo", "real"] and hb == ["entries"]
+
+# ---- v1.64: 返事が届かなかった注文は出し直さない・知らせる ----
+@pytest.mark.parametrize("st,resp,unsure", [
+    (200, {"status": "success", "data": {"trade": 1}}, False), (200, {"status": "fail", "errors": [{"errorCode": 213}]}, False), (200, {"status": "fail", "errors": [{"errorCode": 101}]}, False),
+    (None, {"error": "URLError(ConnectionRefusedError(111, 'Connection refused'))"}, False), (None, {"error": "URLError(TimeoutError('timed out'))"}, False), (429, {"raw": "Too Many Requests"}, False), (400, {"message": "Bad Request"}, False),
+    (None, {"error": "TimeoutError('The read operation timed out')"}, True), (None, {"error": "RemoteDisconnected('Remote end closed connection without response')"}, True), (None, {"error": "ConnectionResetError(104, 'reset')"}, True),
+    (None, {"error": "JSONDecodeError('Expecting value')"}, True), (502, {"raw": "<html>Bad Gateway</html>"}, True), (504, {"message": "Endpoint request timed out"}, True), (500, {"error": "IncompleteRead(3 bytes read)"}, True),
+    (200, {}, True), (200, None, True), (200, {"status": "fail", "errors": []}, True), (None, None, True)])
+def test_v164_no_answer_is_told_apart_from_a_refusal(st, resp, unsure):
+    assert L.no_answer(st, resp) is unsure
+
+def test_v164_rest_over_a_real_socket():
+    """本物の通信で、返事の形ごとに「買えたか不明」の見分けが合うこと(接続できない = 送れていない、受け取った後に切れる・時間切れ・途中で切れる = 不明)。"""
+    import socket, threading
+    def serve(reply, hold=0.0):
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1); got = []
+        def run():
+            c, _ = s.accept(); data = b""
+            while b"\r\n\r\n" not in data or len(data.split(b"\r\n\r\n", 1)[1]) < 2: data += c.recv(65536)
+            got.append(data)
+            if hold: ev.wait(hold)
+            if reply: c.sendall(reply)
+            c.close(); s.close()
+        ev = threading.Event(); th = threading.Thread(target=run, daemon=True); th.start(); return f"http://127.0.0.1:{s.getsockname()[1]}", got, ev
+    http = lambda code, body, extra=0: f"HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {len(body) + extra}\r\nConnection: close\r\n\r\n{body}".encode()
+    for reply, hold, unsure in ((b"", 0, True), (http(200, "{", 0), 0, True), (http(200, '{"status":', 50), 0, True), (http(502, "<html>"), 0, True), (http(502, "<ht", 90), 0, True), (http(200, '{"status":"fail","errors":[{"errorCode":213}]}'), 0, False),
+                                (http(200, '{"status":"success","data":{"trade":7}}'), 0, False), (http(400, '{"status":"fail","errors":[{"errorCode":101}]}'), 0, False), (b"", 5, True)):
+        base, got, ev = serve(reply, hold); st, resp = L.rest(base, "/trading/buy", "k", {"a": 1}, timeout=0.5 if hold else 5); ev.set()
+        assert len(got) == 1 and L.no_answer(st, resp) is unsure, (reply, st, resp)
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
+    st, resp = L.rest(f"http://127.0.0.1:{port}", "/trading/buy", "k", {"a": 1}, timeout=2); assert st is None and "URLError" in resp["error"] and L.no_answer(st, resp) is False
+
+@pytest.mark.parametrize("lost,again", [((None, {"error": "TimeoutError('The read operation timed out')"}), False), ((504, {"message": "timeout"}), False), ((None, {"error": "URLError(gaierror(11001, 'getaddrinfo failed'))"}), True),
+                                        ((200, {"status": "fail", "errors": [{"errorCode": 213}]}), True)])
+def test_v164_fixing_order_without_an_answer_is_not_sent_again(monkeypatch, tmp_path, lost, again):
+    """仲値の 1 回目の返事が届かなかった脚は出し直さない(1.63 までは次の巡でもう一度出していた)。拒否された脚・送れていない脚は今までどおり出し直す。知らせは発注が終わってから 1 回だけ。"""
+    clock = {"t": 5000.0}; seq = []; n = {}
+    monkeypatch.setattr(L.time, "time", lambda: clock["t"]); monkeypatch.setattr(L.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s)); monkeypatch.setattr(L, "sleep_until", lambda t: None)
+    monkeypatch.setattr(L, "notify_fail", lambda out, kind, text: seq.append(("tell", kind, text))); monkeypatch.setattr(L, "DD_RULE", True)
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path == "/wallet/balance": return 200, {"status": "success", "data": {"balance": 300000}}
+        if path == "/trading/buy":
+            p = body["contract"][:6]; n[p] = n.get(p, 0) + 1; seq.append(("buy", p)); clock["t"] += 0.9
+            if p in ("USDJPY", "GBPJPY") and n[p] == 1: return lost
+            return 200, {"status": "success", "data": {"trade": 9, "order_properties": {"strike": 1.5}}}
+        return 200, {"status": "success", "data": {"isActive": True}}
+    monkeypatch.setattr(L, "rest", fake_rest)
+    async def fake_scan(wss, key, secs, done=None): return [upd(f"{p}|FE|15M|HIGHLOW|LOW", "2026-11-20T01:05:00.000Z", "1.85", status="Unknown") for p in ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")]
+    monkeypatch.setattr(L, "scan_contracts", fake_scan); out = str(tmp_path)
+    assert L.run_entries("real", REAL, out, L.Log(os.path.join(out, "l.jsonl")), dt.datetime(2026, 11, 20, 9, 54, tzinfo=L.JST)) == 0
+    two = 2 if again else 1; assert n == {"USDJPY": two, "EURJPY": 1, "GBPJPY": two, "CHFJPY": 1, "CADJPY": 1}
+    rows = open(os.path.join(out, "live_entries_real.csv"), encoding="utf-8").read().splitlines()[1:]; st = json.load(open(os.path.join(out, "_diag", "live_state.json"), encoding="utf-8"))["2026-11-20"]
+    tells = [x for x in seq if x[0] == "tell"]; bal = json.load(open(L.bal_path(out), encoding="utf-8"))["real"]["balance"]; assert len(rows) == 5 and bal == 300000 - 5 * 7000    # 残高の控えは、買えたか不明の分も引いておく
+    if again: assert not tells and sum(",7000,9,1.5," in r for r in rows) == 5 and all(v["stake"] == 7000 for v in st.values())
+    else:
+        assert sum(",7000,9,1.5," in r for r in rows) == 3 and sum("buy 拒否 返事なし(買えたか不明)" in r for r in rows) == 2 and st["USDJPY_NK"]["stake"] == 0 and st["EURJPY_NK"]["stake"] == 7000
+        assert len(tells) == 1 and seq[-1] is tells[0] and "USDJPY_NK(7,000 円)" in tells[0][2] and "GBPJPY_NK(7,000 円)" in tells[0][2] and "EURJPY" not in tells[0][2]
+        assert st["USDJPY_NK"]["note"].startswith(L.SKIP_MIRROR_EXCLUDE)      # お試し口座の「見送った脚の写し」には回さない
+        assert len(json.load(open(L.dd_path(out), encoding="utf-8"))["mults"]) == 5   # 買えていた時に、掛けた倍率が分かる
+
+def test_v164_night_order_without_an_answer(monkeypatch, tmp_path):
+    """夜の脚は 1.63 でも出し直していない。記録を「拒否 []」から「返事なし」に変え、知らせる。"""
+    now = dt.datetime(2027, 1, 5, 23, 58, 2, tzinfo=L.JST); _v164_env(monkeypatch, now); real_rest = L.rest; buys = []; tells = []
+    def lost(base, path, key, body=None, timeout=15):
+        if path == "/trading/buy": buys.append(1); return None, {"error": "TimeoutError('The read operation timed out')"}
+        return real_rest(base, path, key, body, timeout)
+    monkeypatch.setattr(L, "rest", lost); monkeypatch.setattr(L, "sleep_until", lambda t: None); monkeypatch.setattr(L, "notify_fail", lambda out, kind, text: tells.append((kind, text))); out = str(tmp_path)
+    assert L.run_entries("real", REAL, out, L.Log(os.path.join(out, "l.jsonl")), now) == 0 and len(buys) == 1 and [k for k, _ in tells] == ["no_answer_USDJPY_00"]
+    assert "返事なし(買えたか不明)" in open(os.path.join(out, "live_entries_real.csv"), encoding="utf-8").read()
+
+def test_v164_tells_when_the_list_or_the_marker_fails(monkeypatch, tmp_path):
+    now = dt.datetime(2027, 1, 5, 23, 58, 2, tzinfo=L.JST); buys, _ = _v164_env(monkeypatch, now); monkeypatch.setattr(L, "sleep_until", lambda t: None); tells = []; good = L.scan_contracts; n = {"v": 0}
+    monkeypatch.setattr(L, "notify_fail", lambda out, kind, text: tells.append((kind, text)))
+    async def bad(*a, **k):
+        n["v"] += 1
+        if n["v"] <= n["fail"]: raise OSError("getaddrinfo failed")
+        return await good(*a, **k)
+    monkeypatch.setattr(L, "scan_contracts", bad); run = lambda o, acc="real", key=REAL: L.run_entries(acc, key, str(o), L.Log(str(tmp_path / "l.jsonl")), now)
+    n["fail"] = L.SCAN_RETRIES; assert run(tmp_path / "a") == 0 and len(buys) == 1 and tells == []                                       # 取り直しで読めた → 知らせない
+    n.update(v=0, fail=99); assert run(tmp_path / "b") == 0 and len(buys) == 1 and n["v"] == L.SCAN_RETRIES + 1 and [k for k, _ in tells] == ["scan_real"] and "USDJPY_00" in tells[0][1]
+    n.update(v=0, fail=0); tells.clear(); os.makedirs(tmp_path / "c" / "_diag"); open(tmp_path / "c" / "_diag" / "locks", "w").close()                    # 印の置き場所が作れない
+    assert run(tmp_path / "c") == 0 and len(buys) == 2 and [k for k, _ in tells] == ["slot_lock"]
+    tells.clear(); os.makedirs(tmp_path / "d" / "_diag"); open(tmp_path / "d" / "_diag" / "locks", "w").close(); assert run(tmp_path / "d", "demo", DEMO) == 0 and tells == []     # お試し口座では知らせない
+
+# ---- v1.64: 返事が届かなかった注文と知らせの検査(点検で足した分) ----
+def _v164_run(monkeypatch, out, t, reply, account="real", half=False, scan=None):
+    """時刻 t の起動で run_entries を 1 回。reply(通貨, 何回目) = 返事(None なら約定)。出来事の順・csv の行・記録の行を返す。時計は仮(出し直しの打ち切りの時刻まで本物の計算が動く)。"""
+    import types, csv as _csv
+    now = dt.datetime(*t, 2, tzinfo=L.JST); clk = {"t": now.timestamp()}; seq = []; n = {}; out = str(out); os.makedirs(os.path.join(out, "_diag"), exist_ok=True)
+    class FDT(dt.datetime):
+        @classmethod
+        def now(cls, tz=None): x = dt.datetime.fromtimestamp(clk["t"], tz); return cls(x.year, x.month, x.day, x.hour, x.minute, x.second, x.microsecond, tzinfo=x.tzinfo)
+    for k, v in _PROD.items(): monkeypatch.setattr(L, k, v)
+    legs = _LFS(now); day = legs[0]["_day"]; e0 = L.jst(day, legs[0]["entry"]).astimezone(dt.timezone.utc).replace(tzinfo=None)
+    monkeypatch.setattr(L, "dt", types.SimpleNamespace(datetime=FDT, timedelta=dt.timedelta, timezone=dt.timezone, date=dt.date, time=dt.time))
+    monkeypatch.setattr(L.time, "time", lambda: clk["t"]); monkeypatch.setattr(L.time, "sleep", lambda s: clk.__setitem__("t", clk["t"] + max(0.0, s)))
+    monkeypatch.setattr(L, "notify_fail", lambda o, kind, text: seq.append(("tell", kind, text))); monkeypatch.setattr(L, "DD_RULE", True)
+    if half: json.dump({"ver": L.DD_STATE_VER, "cum": -9e6, "peak": 0.0, "half": True, "mults": {}, "seen": []}, open(L.dd_path(out), "w", encoding="utf-8"))
+    def fake_rest(base, path, key, body=None, timeout=15):
+        if path != "/trading/buy": return 200, {"status": "success", "data": {"isActive": True, "balance": 900000}}
+        p = body["contract"][:6]; n[p] = n.get(p, 0) + 1; seq.append(("buy", p, body["amount"])); clk["t"] += 0.5; r = reply(p, n[p])
+        return r if r else (200, {"status": "success", "data": {"trade": 9, "order_properties": {"strike": 1.5}}})
+    async def good(wss, key, secs, done=None): return [upd(f"{l['pair']}|FE|{l['kind']}|HIGHLOW|{s}", L.judge_utc(l, day).strftime("%Y-%m-%dT%H:%M:%S.000Z")) for l in legs for s in ("HIGH", "LOW")]
+    lv = lambda p, h: 1.5 * (1 - 0.002 * min(1.0, max(0.0, (h + 4) / 4)))
+    monkeypatch.setattr(L, "rest", fake_rest); monkeypatch.setattr(L, "scan_contracts", scan or good); monkeypatch.setattr(L, "fetch_hourly", lambda p, timeout=12: [(e0 + dt.timedelta(hours=h), lv(p, h), lv(p, h)) for h in range(-12, 1)])
+    log = os.path.join(out, "l.jsonl"); rc = L.run_entries(account, REAL if account == "real" else DEMO, out, L.Log(log), now); p = os.path.join(out, f"live_entries_{account}.csv")
+    rows = {r["strategy_id"]: r for r in _csv.DictReader(open(p, encoding="utf-8"))} if os.path.exists(p) else {}
+    return dict(rc=rc, seq=seq, n=n, rows=rows, tells=[x[1:] for x in seq if x[0] == "tell"], log=[json.loads(x) for x in open(log, encoding="utf-8")], out=out)
+_LOST = (None, {"error": "TimeoutError('The read operation timed out')"}); _NO = lambda c: (200, {"status": "fail", "errors": [{"errorCode": c}]}); _FIX = (2027, 1, 5, 9, 54); _NIGHT = (2027, 1, 5, 23, 58); _UNSURE = "buy 拒否 返事なし(買えたか不明)"
+
+@pytest.mark.parametrize("odd", [(200, [1]), (200, "ok"), (200, {"status": "fail", "errors": {}}), (302, {"raw": ""}), (502, {"error": "IncompleteRead(3 bytes read)"}),
+                                 (200, {"status": "fail", "errors": None}), (200, {"status": "fail", "errors": [{"description": "x"}]}), (500, {"errors": [{"errorCode": None}]}), (200, {"errors": 5}), (200, {"errors": [{"errorCode": [213]}]})])
+def test_v164_odd_reply_stops_neither_the_leg_twice_nor_the_others(monkeypatch, tmp_path, odd):
+    r = _v164_run(monkeypatch, tmp_path, _FIX, lambda p, k: odd if (p, k) == ("USDJPY", 1) else None)
+    assert r["rc"] == 0 and set(r["n"].values()) == {1} and len(r["n"]) == 5 and r["rows"]["USDJPY_NK"]["note"] == _UNSURE and sum(x["stake"] != "0" for x in r["rows"].values()) == 4 and [k for k, _ in r["tells"]] == ["no_answer_USDJPY_NK"]
+    assert L.err_codes({"errors": [{"errorCode": "x1"}, {"errorCode": None}, 3]}) == ["x1"] and L.err_codes([1]) == [] and L.err_codes(None) == []
+    assert L.no_answer(200, [1]) is True and L.no_answer(302, {}) is True and L.no_answer(None, {"error": "ValueError('URLError(')"}) is True
+
+def test_v164_lost_legs_are_told_once_each_round_and_counted(monkeypatch, tmp_path):
+    lost = lambda p, k: _LOST if p in ("USDJPY", "GBPJPY") else None
+    r = _v164_run(monkeypatch, tmp_path / "a", _FIX, lost, half=True); s = r["seq"][0][2]
+    assert [k for k, _ in r["tells"]] == ["no_answer_USDJPY_NK_GBPJPY_NK"] and set(json.load(open(L.dd_path(r["out"]), encoding="utf-8"))["mults"].values()) == {0.5}      # 半分の時の倍率も残す
+    assert [(x["frame"]["leg"], x["frame"]["stake"]) for x in r["log"] if x["kind"] == "no_answer"] == [("USDJPY_NK", s), ("GBPJPY_NK", s)]
+    monkeypatch.setattr(L, "DAILY_STAKE_CAP", 4 * s); c = _v164_run(monkeypatch, tmp_path / "b", _FIX, lost, half=True); assert "日次ベット上限" in c["rows"]["CADJPY_NK"]["note"] and "CADJPY" not in c["n"]      # 買えたか不明の分も 1 日の上限に入れる
+    monkeypatch.setattr(L, "DAILY_STAKE_CAP", 600000); e = _v164_run(monkeypatch, tmp_path / "d", _FIX, lost, account="demo"); assert e["n"]["USDJPY"] == 1 and len(e["tells"]) == 1 and "(demo)" in e["tells"][0][1] and not os.path.exists(L.dd_path(e["out"]))      # お試し口座は倍率を残さない
+    monkeypatch.setattr(L, "dd_note_trade", lambda *a: 1 / 0); d = _v164_run(monkeypatch, tmp_path / "c", _FIX, lost); assert d["rc"] == 0 and len(d["rows"]) == 5 and len(d["tells"]) == 1      # 倍率を残せなくても落ちない
+
+def test_v164_lost_in_the_parked_loop(monkeypatch, tmp_path):
+    """1 本目の返事が届かず、2 本目は 213 が 3 回続いた後の 4 回目で返事が届かない。1 本目は出し直しの前に、2 本目は終わりに知らせる。どちらも出し直さない。"""
+    r = _v164_run(monkeypatch, tmp_path, _NIGHT, lambda p, k: _LOST if p == "USDJPY" or (p, k) == ("EURJPY", 4) else _NO(213) if p == "EURJPY" else None); s = [x[1] for x in r["seq"]]
+    assert r["n"] == {"USDJPY": 1, "EURJPY": 4, "GBPJPY": 1} and [k for k, _ in r["tells"]] == ["no_answer_USDJPY_00", "no_answer_EURJPY_00"] and r["rows"]["EURJPY_00"]["note"] == _UNSURE
+    assert s.index("GBPJPY") < s.index("no_answer_USDJPY_00") < len(s) - 1 - s[::-1].index("EURJPY") < s.index("no_answer_EURJPY_00") == len(s) - 1
+    q = _v164_run(monkeypatch, tmp_path / "2", _NIGHT, lambda p, k: (_NO(216) if k == 1 else _LOST) if p == "USDJPY" else None); assert q["n"]["USDJPY"] == 2 and q["rows"]["USDJPY_00"]["note"] == _UNSURE and len(q["tells"]) == 1      # 2 回目の注文の返事が届かない
+
+def test_v164_scan_alert_names_every_leg_and_only_on_failure(monkeypatch, tmp_path):
+    async def bad(*a, **k): raise OSError("getaddrinfo failed")
+    async def empty(*a, **k): return [{"type": "ready"}]
+    r = _v164_run(monkeypatch, tmp_path / "a", _NIGHT, lambda p, k: None, scan=bad); assert [k for k, _ in r["tells"]] == ["scan_real"] and all(i in r["tells"][0][1] for i in ("USDJPY_00", "EURJPY_00", "GBPJPY_00")) and len(r["rows"]) == 3 and not r["n"]
+    r = _v164_run(monkeypatch, tmp_path / "b", (2027, 1, 18, 6, 58), lambda p, k: None, account="demo", scan=bad); assert [k for k, _ in r["tells"]] == ["scan_demo"]
+    r = _v164_run(monkeypatch, tmp_path / "c", _NIGHT, lambda p, k: None, scan=empty); assert r["tells"] == [] and len(r["rows"]) == 3      # 一覧は読めたが商品が無い日(祝日)は知らせない
+
+def test_v164_cut_error_body_keeps_the_http_number():
+    import socket, threading
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(1)
+    def run():
+        c, _ = s.accept(); d = b""
+        while not d.endswith(b'{"a": 1}'): d += c.recv(65536)
+        c.sendall(b"HTTP/1.1 502 X\r\nContent-Length: 90\r\nConnection: close\r\n\r\n<ht"); c.close()
+    threading.Thread(target=run, daemon=True).start(); st, resp = L.rest(f"http://127.0.0.1:{s.getsockname()[1]}", "/trading/buy", "k", {"a": 1}, timeout=5); s.close()
+    assert st == 502 and "IncompleteRead" in resp["error"]
+
+def test_v164_redirect_is_not_followed():
+    """注文を受け取った後に別の頁へ転送されても追わない(追った先の失敗が「送れていない・拒否」に見えて、もう一度出してしまう)。"""
+    import socket, threading
+    for page in (404, 0):      # 転送先が 404 / つながらない
+        s = socket.socket(); s.bind(("127.0.0.1", 0)); s.listen(4); port = s.getsockname()[1]; d = socket.socket(); d.bind(("127.0.0.1", 0)); dead = d.getsockname()[1]; d.close(); got = []
+        def run():
+            while True:
+                try: c, _ = s.accept()
+                except OSError: return
+                x = c.recv(65536); got.append(x[:4]); c.sendall((f"HTTP/1.1 302 X\r\nLocation: http://127.0.0.1:{port if page else dead}/m\r\n" if x.startswith(b"POST") else f"HTTP/1.1 {page} X\r\n").encode() + b"Content-Length: 0\r\nConnection: close\r\n\r\n"); c.close()
+        threading.Thread(target=run, daemon=True).start(); st, resp = L.rest(f"http://127.0.0.1:{port}", "/trading/buy", "k", {"a": 1}, timeout=5); s.close(); assert st == 302 and got == [b"POST"] and L.no_answer(st, resp) is True
+
+def test_v164_short_deadline_legs_are_retried_before_the_alert(monkeypatch, tmp_path):
+    """月末の値決めの直後(締め切り 2 分)は、出し直しが終わってから知らせる。"""
+    monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: []); monkeypatch.setattr(L, "spx_mtd_state", lambda bars, ldn: {"up": True, "mtd_pct": 3.0})
+    r = _v164_run(monkeypatch, tmp_path, (2027, 1, 30, 0, 58), lambda p, k: _LOST if p == "EURUSD" else _NO(216) if p == "GBPUSD" and k < 4 else None); s = [x[1] for x in r["seq"]]
+    assert r["n"]["GBPUSD"] == 4 and r["rows"]["GBPUSD_MP"]["stake"] != "0" and s[-1] == "no_answer_EURUSD_MP" and len(r["tells"]) == 1

@@ -33,12 +33,14 @@
       v1.36(追補201): 条件を読む外部の価格を、業者のレートと突き合わせる。20bp を超えて食い違う日は「取得失敗」と同じ扱い(USDJPY 3 本・EURAUD は見送り、AUDJPY 02:00 と USDJPY の強弱は ×1.0)。
       v1.37(追補203・204): 仲値の発注の開始を定刻の 4 秒前 → 8 秒前に(FAST_BUY_DELAY −8.0)。5 本とも定刻の約 3 秒前までに出し終える。間隔・再試行・賭け金は変えない。
       v1.38(追補208・209): USDJPY 05:00 を定刻ちょうどに発注する(定刻の 30 秒前から契約と条件を読んでおく)。これまでは定刻の +30〜45 秒。他の脚は変えない。
+      v1.64(追補420): 同じ回が 2 つ起動した時に、発注するのを 1 つだけにする(火曜 23:58 はタスクが 2 つあり、水曜 00:00 の脚を 2 回買う形だった)。
+              あわせて、仲値の注文で返事が届かなかった時に同じ注文を出し直さない(買えているかもしれない)。返事が無い・商品の一覧が読めない・印を作れない時は知らせる。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.63"
+VERSION = "1.64"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -174,10 +176,12 @@ def rest(base, path, key, body=None, timeout=15):
     data = json.dumps(body or {}).encode("utf-8")
     req = urllib.request.Request(base + path, data=data, method="POST",
                                  headers={"Authorization": "Bearer " + key, "Content-Type": "application/json", "Accept": "application/json"})
+    if path == "/trading/buy": req.redirect_dict = dict.fromkeys(range(10))   # v1.64: 注文だけは転送(302 など)を追わない(追った先の失敗が「送れていない・拒否」に見えて、届いた注文をもう一度出してしまうため)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r: return r.status, json.loads(r.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
-        b = e.read().decode("utf-8", "ignore")
+        try: b = e.read().decode("utf-8", "ignore")
+        except Exception as x: return e.code, {"error": repr(x)}   # v1.64: 本文の途中で切れても、起動ごと落とさない
         try: return e.code, json.loads(b)
         except ValueError: return e.code, {"raw": b[:500]}
     except Exception as e: return None, {"error": repr(e)}
@@ -453,6 +457,25 @@ def other_primary_active(base_out):
     if age is None or not isinstance(hb, dict): return None
     other = str(hb.get("host", ""))
     return (other, age) if other and other != host_name() and age < DUP_GUARD_MIN else None
+# v1.64(追補420): 1 台の中での二重の発注の防止。火曜の 23:58 には同じ回のタスクが 2 つある(chien_theoption_live_0000 = 火曜だけ、chien_theoption_live_0000_daily = 毎日)。
+#   2 つとも水曜 00:00 の脚(USDJPY・EURJPY・GBPJPY)を見るので、条件がそろった水曜は同じ注文を 2 回出す形だった(12/9〜12/30 の水曜は条件・商品・通信のどれかで発注が無く、2 重に買ったことは無い)。
+#   業者の稼働と残高の確認が通った後、発注の準備に入る前に、回(口座・建てる日・定刻)ごとの印のファイルを「無ければ作る」。作れなければ別の起動が先に受け持っている → 発注しない。
+#   お試し口座だけの脚(v1.47)と同じ仕組み。印を作れない(フォルダに書けない等)時は、従来どおり進む(発注を止めない)。
+SLOT_GUARD = True; RC_DUP = 5
+def take_slot(out_dir, account, legs, log):
+    """この回を受け持つなら True。同じ回を別の起動が先に受け持っていれば False(発注してはいけない)。"""
+    if not SLOT_GUARD: return True
+    slot = f"{account}_{legs[0]['_day']}_{legs[0]['entry'].replace(':', '')}"; d = os.path.join(out_dir, "_diag", "locks")
+    def go_on(what, e):   # 印を作れない → 守りが効かないまま進む。知らせる(実口座だけ)
+        log.write("error", what + repr(e)[:200])
+        if account == "real": notify_fail(out_dir, "slot_lock", f"二重の発注を防ぐ印のファイルを作れませんでした({slot})。発注はそのまま進めます")
+        return True
+    try: os.makedirs(d, exist_ok=True)
+    except Exception as e: return go_on("slot_lock dir ", e)
+    try: os.close(os.open(os.path.join(d, f"live_{slot}.lock"), os.O_CREAT | os.O_EXCL | os.O_WRONLY)); return True
+    except FileExistsError: pass
+    except Exception as e: return go_on("slot_lock ", e)
+    log.say(f"同じ回({slot})を別の起動が受け持っている → この起動は発注しない(二重の発注の防止)"); log.write("guard", {"dup_run": slot, "legs": [l["id"] for l in legs]}); return False
 def discord_notify(text, out_dir=None, kind=None):
     """Discord のウェブフックに送る。同じ kind は DISCORD_DEDUP_MIN 分に 1 回まで。設定が無い・送れない時は False(発注には影響させない)。"""
     url = os.environ.get(DISCORD_ENV, "").strip()
@@ -549,7 +572,17 @@ def ensure_tasks_v151():
     except Exception: pass
     return made
 
-def err_codes(resp): return [e.get("errorCode") for e in (resp or {}).get("errors", []) if isinstance(e, dict)]
+def err_codes(resp):   # v1.64: 番号の無い errors・一覧でない errors は「番号なし」とみなす(1.63 までは、番号なしを拒否と数えてもう一度出す・errors が null だと起動ごと落ちる形だった)
+    e = resp.get("errors") if isinstance(resp, dict) else None
+    return [x["errorCode"] for x in (e if isinstance(e, list) else []) if isinstance(x, dict) and isinstance(x.get("errorCode"), (int, str))]
+# v1.64(追補420): 注文は送ったのに、買えたかどうかが分からない返事か(時間切れ・途中で切れた・業者の側の障害 5xx・読めない返事)。
+#   業者の拒否の番号がある時と、HTTP 4xx(受け付けていない)、接続できずに送れていない時(URLError)は「買えていない」と分かる → False。
+#   これまでに実口座へ出した注文の返事は全部、約定か拒否の番号のどちらかだった(この場面はまだ起きていない)。
+def no_answer(st, resp):
+    r = resp if isinstance(resp, dict) else {}
+    if r.get("status") == "success" or err_codes(r): return False
+    if isinstance(st, int) and 400 <= st < 500: return False
+    return not str(r.get("error") or "").startswith("URLError(")
 
 # ---- v1.11 (追補59): SKEW 門の「記録のみ」----
 # 前金曜(建て日 − 3 日、無ければ直前営業日)の CBOE SKEW 終値が直近 252 営業日の 80 分位「超」かどうかを、月曜 07:00 の 3 本を建てる前に記録する。
@@ -1376,6 +1409,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     if bal is None or float(bal) < need:
         log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need})
         notify_fail(out_dir, "guard_" + account, f"残高{'が読めず' if bal is None else f' {float(bal):,.0f} 円が必要額 {need:,.0f} 円に足りず'}、{', '.join(l['id'] for l in legs)} を発注できませんでした({account})"); return 1
+    if not take_slot(out_dir, account, legs, log): return RC_DUP   # v1.64: 同じ回が 2 つ起動しても、発注するのは 1 つだけ(状態のファイルも書かない)
     today_total = sum(v.get("stake", 0) for v in done.values())
     me = [l for l in legs if l.get("month_end")]
     if me:   # v1.18: 月末脚の向きを決める。S&P500 が月間プラスなら HIGH、マイナス・取得失敗なら見送り(発注しない側に倒す)
@@ -1412,12 +1446,13 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         stop_when = lambda fr: all(pick_contract(fr, l, day) for l in legs)
     else:
         sleep_until(entry0 + dt.timedelta(seconds=10)); scan_secs = SCAN_SECS; stop_when = None
-    frames = []
+    frames = []; scan_err = None
     for scan_try in range(SCAN_RETRIES + 1):   # v1.45(追補229): 12/8 02:00 は契約の購読が getaddrinfo failed で失敗し、AUDJPY_02・USDJPY_02 を買えなかった。通信の失敗は 2 秒おいて取り直す
-        try: frames = asyncio.run(scan_contracts(wss, key, scan_secs, stop_when)); break
+        try: frames = asyncio.run(scan_contracts(wss, key, scan_secs, stop_when)); scan_err = None; break
         except Exception as e:
-            log.write("error", repr(e)); log.say("contracts 購読に失敗:", repr(e), f"({scan_try + 1} 回目)")
+            scan_err = e; log.write("error", repr(e)); log.say("contracts 購読に失敗:", repr(e), f"({scan_try + 1} 回目)")
             if scan_try < SCAN_RETRIES: time.sleep(2)
+    if scan_err is not None: notify_fail(out_dir, "scan_" + account, f"商品の一覧が読めず、{', '.join(l['id'] for l in legs)} を発注できませんでした({account})")   # v1.64: これまでは「契約なし」の記録だけで、知らせが無かった
     log.write("scan", {"n": len(frames), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
     ru_rows = record_runup(wss, key, day, entry0 + dt.timedelta(seconds=FAST_BUY_DELAY), out_dir, log) if fast and any(l.get("gotobi") for l in legs) else None   # v1.12: 記録(余裕が無ければ飛ばす → 倍率 1.0)
     if prep:   # v1.38: 条件を定刻の前に読んでおき、定刻まで待つ
@@ -1443,8 +1478,13 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
     def try_buy(leg, c, stake, attempt):
         st, resp = rest(base, "/trading/buy", key, buy_body(c["name"], c["expiration_time"], stake), timeout=8 if fast else 15)
         log.write("buy", {"leg": leg["id"], "http": st, "req": buy_body(c["name"], c["expiration_time"], stake), "body": resp, "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3], "attempt": attempt})
-        return resp or {}
+        resp = resp if isinstance(resp, dict) else {}
+        return dict(resp, unsure=True) if no_answer(st, resp) else resp   # v1.64: unsure = 買えたかどうかが分からない
     ddm = {}   # v1.49: 脚ごとに掛けた「落ち込みの決まり」の倍率
+    lost = []   # v1.64: 返事が無かった注文(まとめて知らせる。発注の合間には送らない = 残りの脚を遅らせない)
+    def tell_lost():
+        if not lost: return
+        notify_fail(out_dir, "no_answer_" + "_".join(i for i, _ in lost), f"注文を送りましたが、返事が届きませんでした: {', '.join(f'{i}({s:,} 円)' for i, s in lost)}。買えているかもしれないので出し直していません。業者の画面で確かめてください({account})"); lost.clear()
     def finalize(leg, c, stake, resp):
         nonlocal today_total
         if resp and resp.get("status") == "success":
@@ -1458,6 +1498,12 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], stake, d.get("trade"), op.get("strike"), c["name"], ""])
         else:
             rec = {"stake": 0, "note": "buy 拒否 " + str(err_codes(resp))}
+            if resp and resp.get("unsure"):   # v1.64: 買えているかもしれない → 出し直さず、この起動の中の 1 日の上限と、残高の控えでは買えたものとして数え、人に知らせる
+                rec["note"] = "buy 拒否 返事なし(買えたか不明)"; today_total += stake; bal_note(out_dir, account, spent=stake)
+                if account == "real" and DD_RULE:
+                    try: dd_note_trade(out_dir, c["name"], c["expiration_time"], ddm.get(leg["id"], 1.0))
+                    except Exception as e: log.write("error", "dd_note " + repr(e)[:200])
+                log.write("no_answer", {"leg": leg["id"], "contract": c["name"], "exp": c["expiration_time"], "stake": stake}); lost.append((leg["id"], stake))
             append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
         done[leg["id"]] = rec; state[str(day)] = done
         json.dump(state, open(state_path, "w", encoding="utf-8"), ensure_ascii=False)
@@ -1519,7 +1565,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
         resp = None; attempt = 0; park = False
         if fast:   # v1.16(追補77): 15M は 1 巡目で全脚を 1 回ずつ試し、拒否された脚だけ後の巡回で再試行する(11/20: 前の脚の再試行で CADJPY の 1 回目が 09:55:22 まで遅れた)
             pace(); resp = try_buy(leg, c, stake, 1)
-            if resp.get("status") == "success": finalize(leg, c, stake, resp)
+            if resp.get("status") == "success" or resp.get("unsure"): finalize(leg, c, stake, resp)   # v1.64: 返事が無かった注文は出し直さない(1.63 までは約 5〜13 秒後にもう一度出していた = 二重に買うおそれ)
             else: log.say(leg["id"], "buy 拒否", err_codes(resp), str(resp)[:160]); pending.append([leg, c, stake, 1, resp])
             continue
         while True:
@@ -1549,6 +1595,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             if not (set(codes) & TRANSIENT_CODES) or item[3] >= FAST_RETRY_HARD_MAX or (item[3] >= FAST_MAX_ATTEMPTS and time.time() >= fast_deadline):
                 finalize(leg, c, stake, resp); pending.remove(item)
         if pending and rounds >= FAST_MAX_ATTEMPTS and time.time() - r0 < FAST_RETRY_ROUND_S: time.sleep(FAST_RETRY_ROUND_S - (time.time() - r0))
+    if not any(x[0].get("me_post") for x in pending): tell_lost()   # 締め切りが 2 分の脚(月末の値決めの直後)を出し直している間は、知らせを後にする
     # v1.5a/v1.14: 保留の脚を STALE_RETRY_SECS おきに一巡ずつ再試行し、配信が戻った脚から約定させる。定刻 +STALE_RETRY_DEADLINE_MIN 分で打ち切り
     while pending:
         for item in list(pending):   # v1.43: 打ち切りは脚ごと(23H 30 分 / 1H 10 分 / 月末の値決めの直後 2 分)
@@ -1568,6 +1615,7 @@ def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
             if not ok: log.say(leg["id"], "buy 拒否", codes, str(resp)[:160])
             if ok or not (set(codes) & TRANSIENT_CODES): finalize(leg, c, stake, resp); pending.remove(item)
             if pending and item is not pending[-1]: time.sleep(FAST_GAP)
+    tell_lost()
     state[str(day)] = done; json.dump(state, open(state_path, "w", encoding="utf-8"), ensure_ascii=False)
     return 0
 
@@ -1672,7 +1720,7 @@ def main(argv=None):
             log = Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl")); log.say(f"別の機械({o[0]})が {o[1]:.0f} 分前に本番として動いている → 発注しない(二重の発注の防止)"); log.write("guard", {"dup_primary": o[0], "age_min": o[1], "legs": ids_all})
             if ids_all: discord_notify(f"🚨 theoption({host_name()}): 本番の機械が 2 台あります(もう 1 台 = {o[0]}、{o[1]:.0f} 分前)。二重の発注を防ぐため {', '.join(ids_all)} を発注しませんでした。片方で to_role_standby.bat を実行してください。", a.out, "dup_primary")
             return 4
-    rc = 0; keep_awake(); diag_threads = []
+    rc = 0; dup = False; keep_awake(); diag_threads = []
     for acc, ids in groups.items():
         k = key_for(acc); log = Log(os.path.join(a.out, f"live_{acc}_{now:%Y%m%d}.jsonl"))
         if not k: log.say(f"API キーが無い({acc})"); rc = max(rc, 2); continue
@@ -1684,11 +1732,12 @@ def main(argv=None):
                 if wait_network(acc, log) is False and ids: notify_fail(a.out, "netwait_" + acc, f"通信がつながらないまま {', '.join(sorted(ids))} の発注に進みます({acc})")   # v1.51
             except Exception as e: log.write("error", "netwait " + repr(e)[:200])
         r = run_settle(acc, k, a.out, log) if a.settle else run_entries(acc, k, a.out, log, now, only_ids=ids)
+        if not a.settle and r == RC_DUP: dup = True; break   # v1.64: この回は別の起動が受け持っている。お試しの写しも向こうに任せる
         rc = max(rc, r or 0)
-    if not a.settle and DEMO_EXTRA and cfg.get("shadow_demo") is not False:   # v1.42: お試し口座だけの脚(実口座の発注の後。失敗は無視)
+    if not a.settle and not dup and DEMO_EXTRA and cfg.get("shadow_demo") is not False:   # v1.42: お試し口座だけの脚(実口座の発注の後。失敗は無視)
         try: run_demo_extra(a.out, Log(os.path.join(a.out, f"live_demo_{now:%Y%m%d}.jsonl")), now)
         except Exception as e: print("demo_extra:", repr(e)[:200])
-    if not a.settle and SHADOW_DEMO and cfg.get("shadow_demo") is not False and groups.get("real"):   # v1.23: 実口座の発注の後で、同じ商品をお試し口座でも買う(失敗は無視)
+    if not a.settle and not dup and SHADOW_DEMO and cfg.get("shadow_demo") is not False and groups.get("real"):   # v1.23: 実口座の発注の後で、同じ商品をお試し口座でも買う(失敗は無視)
         try: run_shadow(a.out, Log(os.path.join(a.out, f"live_demo_{now:%Y%m%d}.jsonl")), now, groups["real"])
         except Exception as e: print("shadow:", repr(e)[:200])
     for th in diag_threads:   # v1.50: 診断の記録が書き終わるのを少しだけ待つ(発注はすべて済んだ後)
