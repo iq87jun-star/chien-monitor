@@ -1,6 +1,7 @@
 """実口座の脚を「約定した / 条件は合ったが買えなかった / 条件で見送った」に分け、買えなかった脚と見送った脚は「買っていたら」を外部の値(Deriv の公開 API の 1 分足)で出す。
 見送りが当たったか(買っていたら負け = 条件が効いた)、外れたか(買っていたら勝ち = 条件が裏目)も数える。発注の記録が無い回(回線の不通で起動が止まった回)も、その日の予定の脚と突き合わせて拾う。
 使い方: SSL_CERT_FILE=... python3 entry_split.py <live_entries_real.csv> <live_trades_real.csv> <開始日 YYYY-MM-DD> <to_live.py のある場所> [終了日]
+返事が届かなかった注文(to_live 1.64 の「返事なし」)は、業者の約定の一覧に同じ日・同じ契約の、番号の結び付いていない取引があれば「約定」、無ければ「返事なし(買えたか不明)」として分けて数える。
 注意: 外部の値は業者の値とわずかにずれる。1 pip 未満の差は「僅差」と書く。仲値の条件(上げ幅など)は外部の値では再現しないので、記録の無い仲値の回は「条件は不明」とする。
 """
 import sys, csv, json, ssl, asyncio, datetime as dt, os, collections
@@ -28,6 +29,10 @@ async def main():
     ents = load(ENT); trs = {r["trade_action_id"]: r for r in load(TRD)}
     rows = collections.defaultdict(list)
     for r in ents: rows[(r["date"], r["strategy_id"])].append(r)
+    known = {r["trade_id"].strip() for r in ents if (r.get("trade_id") or "").strip()}   # 番号の分かっている取引。残りは、返事の届かなかった注文のものかもしれない
+    free = {}
+    for k, t in trs.items():
+        if k.strip() not in known: j = dt.datetime.strptime(t["start_time"][:19].replace("T", " "), "%Y-%m-%d %H:%M:%S") + dt.timedelta(hours=9); free.setdefault((str(j.date()), t["asset"], t["contract"]), t)
     today = END or dt.datetime.now(L.JST).date(); now = dt.datetime.now(UTC)
     legs = [l for l in L.MENU if l["id"] not in L.DEMO_LEGS_FORCED]
     out = []
@@ -46,7 +51,13 @@ async def main():
                     t = trs.get(r["trade_id"]); cat = "約定"
                     res = None if not t or t.get("status") not in ("Closed", "closed") else ("勝ち" if float(t.get("income") or 0) > 0 else "負け")
                     out.append((str(d), l["id"], cat, "合った", res or "結果待ち", "", float(r["stake"]))); continue
+                if r and "返事なし" in note:
+                    t = free.get((str(d), l["pair"], r.get("contract")))
+                    if t:
+                        res = None if t.get("status") not in ("Closed", "closed") else ("勝ち" if float(t.get("income") or 0) > 0 else "負け")
+                        out.append((str(d), l["id"], "約定", "合った", res or "結果待ち", "返事は届かなかったが買えていた", 0)); continue
                 if r and "見送り" in note: cat, cond = "条件で見送り", "合わなかった"
+                elif r and "返事なし" in note: cat, cond = "返事なし(買えたか不明)", "合った"
                 elif r: cat, cond = "買えなかった", "合った"
                 else: cat, cond = "買えなかった(記録なし)", "不明"
                 if jud_t > now: out.append((str(d), l["id"], cat, cond, "結果待ち", note[:30], 0)); continue
@@ -64,7 +75,7 @@ async def main():
     for o in out: print(" | ".join(str(x) for x in o[:6]))
     def wl(xs): w = sum(1 for x in xs if x.startswith("勝ち")); lo = sum(1 for x in xs if x.startswith("負け")); return f"{w} 勝 {lo} 敗" + (f"(勝率 {100*w/(w+lo):.0f}%)" if w + lo else "")
     print("\n== まとめ")
-    for cat in ("約定", "買えなかった", "買えなかった(記録なし)", "条件で見送り"):
+    for cat in ("約定", "返事なし(買えたか不明)", "買えなかった", "買えなかった(記録なし)", "条件で見送り"):
         xs = [o for o in out if o[2] == cat]
         if not xs: continue
         if cat == "買えなかった(記録なし)":
