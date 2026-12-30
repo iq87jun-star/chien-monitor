@@ -52,10 +52,11 @@ def today(s, p, sch):      # 今の決まりでも買うか(None = 分からな�
     if s.endswith("_NK"): d = sch.date().isoformat(); return None if (d, p) not in up else up[(d, p)] or spx(d)
     return True
 sid = {r["trade_id"].strip(): r["strategy_id"] for r in csv.DictReader(open(E, encoding="utf-8-sig")) if r["trade_id"].strip()}
+lost = {(r["date"], r["pair"], r["contract"]): r["strategy_id"] for r in csv.DictReader(open(E, encoding="utf-8-sig")) if "返事なし" in (r["note"] or "")}   # to_live 1.64: 返事が届かず番号の無い注文
 rows, miss, unknown = [], [], []
 for r in csv.DictReader(open(T, encoding="utf-8-sig")):
     if r["status"] != "Closed": continue
-    s = sid.get(r["trade_action_id"].strip(), ""); t0, t1 = P(r["start_time"]), P(r["expiration_time"]); p = r["asset"]; j = t0 + dt.timedelta(hours=9); at = next((v for k, v in LEG.items() if is_(s, k)), None)
+    t0, t1 = P(r["start_time"]), P(r["expiration_time"]); p = r["asset"]; j = t0 + dt.timedelta(hours=9); s = sid.get(r["trade_action_id"].strip()) or lost.get((j.date().isoformat(), p, r["contract"]), ""); at = next((v for k, v in LEG.items() if is_(s, k)), None)
     if at is None and not s.endswith(("_ME", "_MP")): unknown.append((s or "脚の名前なし", r["start_time"][:16])); continue
     h, m = map(int, at.split(":")) if at else ((j + dt.timedelta(minutes=30)).hour, 0); sch = j.replace(hour=h, minute=m, second=0)
     if sch > j + dt.timedelta(minutes=5): sch -= dt.timedelta(days=1)

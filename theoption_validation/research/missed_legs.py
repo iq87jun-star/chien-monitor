@@ -16,7 +16,7 @@ fx=collections.defaultdict(dict)
 def load(p):
     if p in fx: return
     fx[p]={}
-    for f in glob.glob(f"{M}/{p}_2026_*.csv.gz"):
+    for f in glob.glob(f"{M}/{p}_202[67]_*.csv.gz"):
         try:
             for r in csv.reader(gzip.open(f,"rt")):
                 if r[0][:1].isdigit(): fx[p][dt.datetime.strptime(r[0][:16],"%m/%d/%Y %H:%M")]=(float(r[1])+float(r[5]))/2
