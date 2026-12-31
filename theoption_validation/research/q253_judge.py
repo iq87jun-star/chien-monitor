@@ -80,7 +80,7 @@ def main():
     if any(bad.values()) or min(len(days[n]) for n in (5, 3)) < 5: print('まだ計算しない(両方の長さが 5 日ずつと、それを覆う値の表が要る)'); return
     if '--go' not in ARG: print('そろっている。値は出していない(--go を付けるのは 1 回だけ)'); return
     files = lambda: [ARG[1], ARG[2]] + sorted(glob.glob(os.path.join(root, 'short_fast_demo_*_fix*.csv')) + glob.glob(os.path.join(root, 'short_payouts_demo_*_fix*.csv')))
-    with F.once('q253_spread', D(2027, 1, 1), files, '--try' in ARG) as start:
+    with F.once('q253_spread', D(2027, 1, 29), files, '--try' in ARG) as start:
         start(); real = payouts(root, sorted({d for d, _ in H}))
         for n in (5, 3):
             q = [(d, H[(d, n)][0], size(d, n)) for d in days[n]]; k = st.median(a / m for d, a, m in q); print('\n== USDJPY %d 分 %.1f 倍: ' % (n, PAY[n]) + ' '.join('%s ずれ %.2f・値動き %.2f' % (d, a, m) for d, a, m in q) + ' → k = %.3f' % k); M = {d: size(d, n) for d, _ in S}; print('  直前 60 の平日がそろわず外した回: %d' % sum(m is None for m in M.values()))
