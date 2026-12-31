@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """週次突合の紙上追跡(Q032・Q037・Q082・Q087・Q135・Q151)を、FXCM の 1 分足の中値で 2026-09-01 から数え直す。発注はしない。
-使い方: python3 -I weekly_tracking.py <FXCM の置き場({PAIR}_2026_週.csv.gz)> <記録のリポジトリ(nk_runup_log.csv と live_trades_real.csv のある所)>
+使い方: python3 -I weekly_tracking.py <FXCM の置き場({PAIR}_年_週.csv.gz。2026 年からを読む)> <記録のリポジトリ(nk_runup_log.csv と live_trades_real.csv のある所)>
+最後に q303_forward.py(Q303 = 2027-01-04 からの値だけの見張り。EURUSD と USDCAD のファイルが要る)も呼ぶ
 決まり(登録の文面のとおり。時刻は UTC、JST − 9 時間):
   値 = その分の始値の中値(無ければ 5 分後までの最初の足)。判定 06:00 JST = 20:59 の終値(無ければ 5 分前まで)。同値は負け。
   Q032 月曜 07:00 JST の EURJPY・AUDJPY・NZDJPY の上(判定は翌 06:00)。建ては 07:07(市場が開いた後)。RSI(14) は平日 20:59 の終値の日足、金曜の終値まで(Wilder、2026-08 から助走)
@@ -15,7 +16,7 @@ sys.dont_write_bytecode = True
 F, REC = sys.argv[1:3]; START = dt.date(2026, 9, 1); H = dt.timedelta(hours=1); M = dt.timedelta(minutes=1)
 def load(p):
     o, c = {}, {}
-    for f in glob.glob(f"{F}/{p}_2026_*.csv.gz"):
+    for f in glob.glob(f"{F}/{p}_202[6-9]_*.csv.gz"):
         try:
             for r in csv.reader(gzip.open(f, "rt")):
                 try: t = dt.datetime.strptime(r[0][:16], "%m/%d/%Y %H:%M")
@@ -89,3 +90,5 @@ for d in days:
             s = [u for u in (up(d - dt.timedelta(i), h) for i in range(1, 31) if (d - dt.timedelta(i)).weekday() < 4) if u is not None]
             if len(s) >= 12: q151["割合 0.40 未満" if sum(s) / len(s) < 0.40 else "割合 0.40 以上"].append(x > e)
 show("Q135", q135); show("Q151(12 月から)", q151)
+import subprocess
+r = subprocess.run([sys.executable, "-I", "-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "q303_forward.py"), F, "-"], capture_output=True, text=True); print("== Q303", r.stdout or r.stderr[-400:], sep="\n")
