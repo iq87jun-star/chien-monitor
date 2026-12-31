@@ -1,6 +1,6 @@
 """Deriv の公開の配信(鍵なし・読むだけ)から、窓の一覧(SYMBOL start end)のティックを保存する。発注しない。口座に触れない。値は画面に出さない。
 使い方: python3 -I -B tick_fetch2.py WINDOWS.txt OUTDIR PACE_SEC [QUIET.txt]
-保存: OUTDIR/<SYMBOL>.jsonl(1 行 = {"s","a","b","times","prices"}。もうある窓は飛ばす)。
+保存: OUTDIR/<SYMBOL>.jsonl(1 行 = {"s","a","b","times","prices"}。もうある窓は飛ばす。断られた窓と空だった窓は、動かし直すと取り直す)。
 """
 import asyncio, json, ssl, os, sys, datetime as dt
 import websockets
@@ -14,15 +14,19 @@ def quiet_wait(path):
         except Exception: continue
         if a <= sec < b: return b - sec + 1
     return 0
-async def run(wpath, out, pace, quiet):
-    ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE")); os.makedirs(out, exist_ok=True)
-    wins = [(x.split()[0], int(x.split()[1]), int(x.split()[2])) for x in open(wpath).read().splitlines() if x.strip()]
+def have(out):
+    """もう取れている窓。断られた窓と空だった窓は入れない(動かし直すと、もう一度取る)"""
     done = set()
     for fn in os.listdir(out):
         if fn.endswith(".jsonl"):
             for ln in open(os.path.join(out, fn)):
-                try: o = json.loads(ln); done.add((o["s"], o["a"], o["b"]))
+                try: o = json.loads(ln); o["times"] and done.add((o["s"], o["a"], o["b"]))
                 except Exception: pass
+    return done
+async def run(wpath, out, pace, quiet):
+    ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE")); os.makedirs(out, exist_ok=True)
+    wins = [(x.split()[0], int(x.split()[1]), int(x.split()[2])) for x in open(wpath).read().splitlines() if x.strip()]
+    done = have(out)
     todo = [w for w in wins if w not in done]; print("windows", len(wins), "todo", len(todo), "pace", pace, flush=True)
     i = 0; nfail = 0; nrl = 0; short = 0
     while i < len(todo):

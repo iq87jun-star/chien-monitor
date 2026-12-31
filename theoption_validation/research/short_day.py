@@ -3,7 +3,7 @@
 使い方: python3 -B short_day.py <記録の standby フォルダー> <日付 YYYY-MM-DD>
 出すもの: 動くはずの窓と終わりの番号、値の行数、通信の失敗、買わなかった理由、時計の差、倍率(素の上下の真ん中の値)、注文の本数・断られた番号・返事なし、履歴にまだ無い取引の数。
   「気になる所」には、次のものも出す: 起動しなかった・遅れて起動した・途中で終わった窓(PC が止まっていた日や、再起動の後にサインインしていない日に気づくため)、値や倍率の記録が無い窓、決まりの本数に届かなかった日、
-  前後の値がそろわない取引の数、注文の表に無いのに履歴にある短期の取引の数、途中で切れた行。
+  前後の値がそろわない取引の数、注文の表に無いのに履歴にある短期の取引の数、途中で切れた行、値が途切れている窓(10 秒ごとの行が 8 割に届かない)。
   入れた日は、入れる前の時刻の窓も「記録が無い」と出る。業者の休みの日は、終わりの番号 4 で正しい。土日の窓は翌朝 4:50 に終わるので、その後に見る。
 出さないもの: 勝ち負け、建値のずれ。台帳 Q253・Q256・Q257 で「数えるのは 1 回だけ」と決めてあるので、途中では見ない。
 """
@@ -13,8 +13,9 @@ import short_files as F, q257_judge as J
 from short_files import num
 CODE = {"0": "読めた", "2": "鍵が無い", "3": "お試しの鍵でない", "4": "つながったが値が無い", "5": "つながらない", "6": "自宅の PC でない", "7": "期間が終わった", "8": "値が 1 つも読めない", "9": "Python が動かなかった", "10": "機械の役割が読めない"}
 D = dt.date; END = {"ldn": D(2027, 2, 27), "fix": D(2027, 2, 26), "noon": D(2027, 2, 26), "crypto": D(2027, 1, 31), "wk": D(2027, 3, 28)}   # to_short.py の LAST(wk は始まりの日)
-FIX = {D(2027, 1, 8), D(2027, 1, 15), D(2027, 1, 29), D(2027, 2, 5), D(2027, 2, 19), D(2027, 2, 25), D(2027, 2, 26)}; READ = {D(2027, 1, 20), D(2027, 1, 25), D(2027, 2, 10), D(2027, 2, 15)}; COIN0 = D(2027, 1, 6)   # 仲値で 6 本買う日 / 読むだけのゴトー日(月曜と水曜)/ 暗号資産を 2 本買い始める日
+FIX = {D(2027, 1, 8), D(2027, 1, 15), D(2027, 1, 29), D(2027, 2, 5), D(2027, 2, 19), D(2027, 2, 25), D(2027, 2, 26)}; READ = {D(2027, 1, 5), D(2027, 1, 20), D(2027, 1, 25), D(2027, 2, 10), D(2027, 2, 15)}; COIN0 = D(2027, 1, 6)   # 仲値で 6 本買う日 / 読むだけのゴトー日(買い始める前の 1/5 と、月曜・水曜)/ 暗号資産を 2 本買い始める日
 SPAN = {"ldn": ("00:57", "01:05:00"), "fix": ("09:45", "09:59:30"), "noon": ("12:20", "12:24:00"), "crypto": ("20:00", "20:15:00"), "wk": ("08:00", "04:50:00")}   # 窓の始まりと終わり(ldn は 2 月まで。wk の終わりは翌朝)
+LONG = {"ldn": 480, "fix": 870, "noon": 240, "crypto": 900}   # 窓の長さ(秒)
 COIN = ("XBTUSD", "ETHUSD"); PAY = {"fix": [(p, d) for p in J.YEN for d in ("1M", "3M")], "crypto": [(p, "5M") for p in COIN], "wk": [(p, "5M") for p in COIN]}   # 倍率の一覧に要る商品
 IDLE = ("時間を過ぎている", "始まりまで 30 分より長い", "曜日が違う")   # 終わりの番号は 0 でも、何も残していない回の言葉
 def planned(d):
@@ -37,8 +38,10 @@ def main(root, day):
         have = {(r["asset"], r["dur"]) for r in F.both(root, f"short_payouts_demo_{ymd}_{k}") if r["type"] == "HIGHLOW" and num(r["payout_low"])}; gone = [" ".join(z) for z in PAY.get(k, []) if z not in have]
         if gone: bad.append(f"{k}: 倍率の記録が無い({'・'.join(gone)})")
         if k == "wk": continue
-        q = collections.Counter(r["contract"].split("|")[0] for r in F.both(root, f"short_quotes_demo_{ymd}_{k}")); gone = [p for p in (COIN if k == "crypto" else J.YEN) if not q[p]]
+        q = collections.defaultdict(set); [q[r["contract"].split("|")[0]].add(r["t_jst"]) for r in F.both(root, f"short_quotes_demo_{ymd}_{k}")]; gone = [p for p in (COIN if k == "crypto" else J.YEN) if not q[p]]   # 10 秒ごとの行がある時刻
         if gone: bad.append(f"{k}: 値の記録が無い({'・'.join(gone)})")
+        thin = [f"{p} {1000 * len(q[p]) // LONG[k]}%" for p in (COIN if k == "crypto" else J.YEN) if q[p] and 10 * len(q[p]) < .8 * LONG[k]]
+        if thin: bad.append(f"{k}: 値が途切れている(10 秒ごとの行がある割合 {'・'.join(thin)})")
     bad += [f"{r[2]} の終わりの番号 {r[4]}({CODE.get(r[4], '?')})" for r in R if r[4] not in ("0", "7")]   # 4 は業者の休みの日なら正しい
     for p in sorted(glob.glob(os.path.join(root, f"short_*_demo_{ymd}*.csv"))): print("  ", os.path.basename(p), len(F.read(p)), "行")
     if d0 in FIX | READ and "fix" in {r[2] for r in R if r[4] == "0"}:   # ゴトー日の 9:55:00〜20 に届いた、USDJPY のスプレッド型の線(Q253 の材料)。数だけ
@@ -50,7 +53,7 @@ def main(root, day):
         if min(n[p] for p in COIN) < 1000: bad.append("wk: 分ごとの記録が少ない(" + " ".join(f"{p} {n[p]}" for p in COIN) + "。1,250 行ずつほどあるはず)")
     K = collections.Counter(); why = []
     try: lines = open(os.path.join(root, f"short_demo_{ymd}.jsonl"), encoding="utf-8", errors="replace").read().splitlines()
-    except OSError: lines = []
+    except OSError: lines = []; R and bad.append("その日の記録(jsonl)が無い(通信の失敗と、買わなかった理由が分からない)")
     for l in lines:
         try: r = json.loads(l); K[r.get("kind")] += 1
         except (ValueError, AttributeError, TypeError): K["読めない行"] += 1; continue
