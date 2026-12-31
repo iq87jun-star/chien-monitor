@@ -68,7 +68,7 @@ def test_periods_end(S, tmp_path, capsys):
     for w, a in (("fix", (2027, 2, 27, 9, 44)), ("noon", (2027, 2, 27, 12, 19)), ("ldn", (2027, 2, 28, 0, 56)), ("crypto", (2027, 2, 1, 19, 58)), ("wk", (2027, 4, 3, 7, 58))): S.now = Clock(*a).now; assert S.main(["--window", w]) == 7
 def test_windows(S):
     assert S.window("fix", T(2027, 1, 8, 9, 43)) == (T(2027, 1, 8, 9, 45), T(2027, 1, 8, 9, 59, 30)) and S.window("fix", T(2027, 1, 8, 10, 0)) is None
-    assert S.window("ldn", T(2027, 1, 8, 0, 55)) == (T(2027, 1, 8, 0, 57), T(2027, 1, 8, 1, 5)); assert S.window("ldn", T(2027, 7, 8, 23, 55)) == (T(2027, 7, 8, 23, 57), T(2027, 7, 9, 0, 5)); assert S.window("ldn", T(2027, 7, 9, 0, 1)) == (T(2027, 7, 8, 23, 57), T(2027, 7, 9, 0, 5))
+    assert S.window("ldn", T(2027, 1, 8, 0, 55)) == (T(2027, 1, 8, 0, 57), T(2027, 1, 8, 1, 8)); assert S.window("ldn", T(2027, 7, 8, 23, 55)) == (T(2027, 7, 8, 23, 57), T(2027, 7, 9, 0, 8)); assert S.window("ldn", T(2027, 7, 9, 0, 1)) == (T(2027, 7, 8, 23, 57), T(2027, 7, 9, 0, 8))
     assert S.uk_summer(dt.date(2027, 3, 28)) and not S.uk_summer(dt.date(2027, 3, 27)) and S.uk_summer(dt.date(2027, 10, 30)) and not S.uk_summer(dt.date(2027, 10, 31))
     assert S.window("wk", T(2027, 1, 9, 7, 58)) == (T(2027, 1, 9, 8, 0), T(2027, 1, 10, 4, 50)) == S.window("wk", T(2027, 1, 10, 3, 0)) and S.window("wk", T(2027, 1, 10, 4, 55)) is None
 def test_buy_days_and_opposite_side_with_the_real_calendar(S):
@@ -221,7 +221,7 @@ def test_distance_buckets_and_missing_line(S, tmp_path):
     F = "USDJPY|FD|5M|SPREAD|"; q.on(frame(F + "HIGH", 150.000, 150.050), t); q.on(frame(F + "LOW", 150.010, 149.950), t + s); r = {x[3]: x for x in q.rows()}; assert r[F + "LOW"][6] == 6.0 and r[F + "LOW"][9] == 5.0   # 値だけ先に動いても、間隔の半分は 5.0
 def test_every_quote_is_kept_around_buying_and_judging(S, tmp_path):
     g = lambda q, h, m, x, names: [q.on(frame(n, 150, 150), T(2027, 1, 8, h, m, x)) for n in names] and len(q.fast); q = S.Quotes("crypto", S.Log(str(tmp_path / "l.jsonl")), fast=True); N = ["XBTUSD|FD|5M|HIGHLOW|LOW", "XBTUSD|FD|1M|HIGHLOW|HIGH", "XBTUSD|FD|5M|SPREAD|LOW"]
-    assert [g(q, 20, m, x, N) for m, x in ((4, 49), (4, 50), (5, 39), (5, 40), (9, 49), (9, 50), (10, 44), (10, 45))] == [0, 1, 2, 2, 2, 3, 4, 4]; q = S.Quotes("fix", q.log, fast=True); assert [g(q, 9, m, x, S.NAMES["fix"]) for m, x in ((54, 49), (54, 50), (57, 19), (57, 20), (59, 27), (59, 28))] == [0, 14, 28, 31, 34, 34]
+    assert [g(q, 20, m, x, N) for m, x in ((4, 49), (4, 50), (5, 39), (5, 40), (9, 49), (9, 50), (10, 44), (10, 45))] == [0, 1, 2, 2, 2, 3, 4, 4]; q = S.Quotes("fix", q.log, fast=True); assert [g(q, 9, m, x, S.NAMES["fix"]) for m, x in ((54, 29), (54, 30), (57, 19), (57, 20), (59, 27), (59, 28))] == [0, 14, 28, 31, 34, 34]
     q = S.Quotes("fix", q.log); assert g(q, 9, 55, 0, S.NAMES["fix"]) == 0 and g(S.Quotes("ldn", q.log, fast=True), 9, 55, 0, S.NAMES["ldn"]) == 0
 def test_quotes_in_other_shapes(S, tmp_path):
     f = frame("USDJPY|FD|1M|HIGHLOW|LOW", 150.0, 150.0); v = f["values"]; j = json.loads
@@ -271,6 +271,8 @@ def test_main_buys_only_on_the_right_days(S, tmp_path):
     assert B == [(D, "fix"), (dt.date(2027, 2, 26), "fix")]; f = set(os.listdir(o)); assert "short_quotes_demo_20270107_fix.csv" in f and "short_ticks_demo_20270107_fix.csv" not in f and "short_ticks_demo_20270108_fix.csv" in f and "short_payouts_demo_20270108_fix.csv" in f and "short_quotes_demo_20270109_fix.csv" not in f
     B.clear(); open(tmp_path / "o" / "short_off", "w").close(); clk = Clock(2027, 1, 15, 9, 44); run(S, clk, w); assert S.main(["--window", "fix"]) == 0 and not B; clk = Clock(2027, 1, 15, 19, 58); run(S, clk, w); assert S.main(["--window", "crypto"]) == 0 and not B; os.remove(tmp_path / "o" / "short_off")
     for a, k in (((2027, 1, 12, 12, 18), "noon"), ((2027, 1, 12, 0, 55), "ldn")): clk = Clock(*a); run(S, clk, w); assert S.main(["--window", k]) == 0 and not B
+    f = set(os.listdir(o)); assert "short_ticks_demo_20270112_ldn.csv" in f and "short_ticks_demo_20270112_noon.csv" not in f   # ロンドンは 7 通貨の値を毎秒残す
+    x = [l.split(",") for l in open(o / "short_ticks_demo_20270112_ldn.csv", encoding="utf-8-sig").read().splitlines()[1:]]; P = {"USDJPY", "EURJPY", "GBPJPY", "AUDJPY", "NZDJPY", "EURUSD", "AUDUSD"}; assert {r[1] for r in x} == P and len(x) == 7 * len({r[0][:19] for r in x}) == 77 and all(n.split("|")[2:] in (["1M", "HIGHLOW", "LOW"], ["5M", "HIGHLOW", "LOW"]) for n in S.NAMES["ldn"]) and len(S.NAMES["ldn"]) == 14
 def test_fix_morning_from_start_to_end(S, tmp_path):
     nkd(tmp_path); clk = Clock(2027, 1, 8, 9, 53, 0); P = []; f1, f2 = S.buy_all, S.results; o = tmp_path / "o" / "standby"
     def rest(p, k, b=None, timeout=10): P.append((clk.t, p, b)); return ok(len(P)) if p == "/trading/buy" else (200, {"data": {"results": [{"trade_action_id": 100 + i, "contract": ALL[i - 1], "status": "Closed", "income": 0} for i in range(1, 7)]}})

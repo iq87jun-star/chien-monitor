@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""theoption 短期の商品(買った時から 30 秒〜5 分で判定)の実測 v0.6(お試し口座専用。本番の口座・本番の設定・to_live.py には触れない)。
+"""theoption 短期の商品(買った時から 30 秒〜5 分で判定)の実測 v0.7(お試し口座専用。本番の口座・本番の設定・to_live.py には触れない)。
 目的(検証 README 追補425・427・428、台帳 Q239・Q253・Q256・Q257):
-  1. いまの倍率と、スプレッド型の線が値から何 pip 離れているかを、仲値の前後・昼・ロンドン 16:00 の前後に読んで残す。
+  1. いまの倍率と、スプレッド型の線が値から何 pip 離れているかを、仲値の前後と昼に読んで残す。ロンドン 16:00 の前後は、短期のある 7 通貨の値を毎秒残す(値決めの直後の戻り = 台帳 Q245・Q265 を、業者の値で数え直すため)。
   2. ゴトー日の仲値の直後に、1 分と 3 分の「下」を 3 通貨ずつ 1,000 円で買い、建値・判定の時刻・断られ方を残す。
   3. 暗号資産の業者の値を残す(土日は 1 日中・毎分、毎日 20 時は 15 分だけ・毎秒)。公開の取引所の値と比べるため。20:05 に 5 分の「下」を 2 本だけ買う。
 使い方(タスクから to_short.ps1 が呼ぶ):
   --window fix     9:45:00〜9:59:30(平日。ゴトー日で月曜・水曜でない日だけ、9:55:08 から 6 本買う)
-  --window noon    12:20〜12:24(平日、読むだけ)     --window ldn  ロンドン 15:57〜16:05(平日、読むだけ)
+  --window noon    12:20〜12:24(平日、読むだけ)     --window ldn  ロンドン 15:57〜16:08(平日、読むだけ)
   --window crypto  20:00〜20:15(毎日・1/31 まで。20:05:00 から 2 本買う)
   --window wk      土日の 8:00〜翌 4:50(読むだけ)   --check  20 秒だけつなぎ、いまの倍率を画面に出す(買わない)
 安全:
@@ -18,7 +18,7 @@
   * 名前が short_off で始まるファイルがフォルダーにあれば、買わない(記録だけ)。
 終わりの番号: 0 = 読めた、2 = 鍵が無い、3 = お試しの鍵でない、4 = つながったが値が無い(業者が閉まっている)、5 = つながらない、6 = 自宅の PC でない、7 = 期間が終わった、8 = 値が 1 つも読めない(形が違う、または倍率の一覧だけ届いた)、10 = 機械の役割が読めない(to_live.py か設定が壊れている)。9 は to_short.ps1 が付ける(Python が動かなかった)"""
 import argparse, asyncio, base64, datetime as dt, json, os, re, socket, statistics, sys, threading, time
-VERSION = "0.6"
+VERSION = "0.7"
 HERE = os.path.dirname(os.path.abspath(__file__)); UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 BASE = "https://apidemo.theoption.com/v1"; WSS = "wss://gatewaydemo.theoption.com/v1/ws"   # お試し固定
 FIRST_BUY = dt.date(2027, 1, 6)   # これより前は買わない(年明け最初の本番の発注を確かめてから)
@@ -28,10 +28,10 @@ YEN, COIN = ("USDJPY", "EURJPY", "GBPJPY"), ("XBTUSD", "ETHUSD"); SECS = {"30S":
 PLAN = {"fix": ([(p, d) for d in ("1M", "3M") for p in YEN], (9, 55, 8), (9, 56, 15)), "crypto": ([(p, "5M") for p in COIN], (20, 5, 0), (20, 5, 30))}
 ORDER_DUR = {"1M": ["60S", "1M"]}   # 1 分の商品は、配信では 1M、注文では 60S(同じ API を使う人の記録)。名前が通らなければ 1M でも出してみる
 RETRY = {213, 214, 216, 224, 999}; GIVE_UP = {13, 209, 210}   # 出し直すと通ることがある断り / 出し直しても無駄な断り(鍵・最低額・取引量の上限)。ほかの番号(227 も)は、名前違いか一時の断りか分からない
-QUICK = {"fix": [((9, 54, 50), (9, 57, 20), None), ((9, 57, 20), (9, 59, 28), "3M")], "crypto": [((20, 4, 50), (20, 5, 40), "5M"), ((20, 9, 50), (20, 10, 45), "5M")]}   # 届いた値を全部残す時間(買う前後と、判定の前後)。長さがある所は、その長さの素の上下だけ
+QUICK = {"fix": [((9, 54, 30), (9, 57, 20), None), ((9, 57, 20), (9, 59, 28), "3M")], "crypto": [((20, 4, 50), (20, 5, 40), "5M"), ((20, 9, 50), (20, 10, 45), "5M")]}   # 届いた値を全部残す時間(買う前後と、判定の前後)。長さがある所は、その長さの素の上下だけ
 both = lambda p, d, ty: [f"{p}|FD|{d}|{ty}|{s}" for s in ("HIGH", "LOW")]
 FIX = [f"{p}|FD|{d}|HIGHLOW|LOW" for d in ("1M", "3M") for p in YEN] + both("USDJPY", "1M", "SPREAD") + both("USDJPY", "3M", "SPREAD") + both("USDJPY", "5M", "SPREAD") + both("EURJPY", "1M", "SPREAD")
-NAMES = {"fix": FIX, "ldn": FIX, "noon": FIX + both("USDJPY", "30S", "SPREAD") + both("USDJPY", "1M", "TOUCH") + both("GBPJPY", "1M", "SPREAD"),
+NAMES = {"fix": FIX, "ldn": [f"{p}|FD|{d}|HIGHLOW|LOW" for p in YEN + ("AUDJPY", "NZDJPY", "EURUSD", "AUDUSD") for d in ("1M", "5M")], "noon": FIX + both("USDJPY", "30S", "SPREAD") + both("USDJPY", "1M", "TOUCH") + both("GBPJPY", "1M", "SPREAD"),
          "crypto": [n for p in COIN for n in both(p, "5M", "HIGHLOW") + both(p, "5M", "SPREAD") + [f"{p}|FD|1M|HIGHLOW|HIGH"]], "wk": [f"{p}|FD|5M|HIGHLOW|HIGH" for p in COIN]}
 NAMES["check"] = FIX[:8] + NAMES["wk"]; assert max(map(len, NAMES.values())) == 20   # 購読は 20 本まで(2026-10-26 の記録で 20 本を 4 時間保てた)。仲値の時は、ほかの脚の接続と重なるので 14 本に抑える
 now = lambda: dt.datetime.now(JST)
@@ -69,7 +69,7 @@ def window(kind, t):
     elif kind == "crypto": w = (at(20, 0), at(20, 15))
     elif kind == "wk": d0 = d if t.hour >= 5 else d - dt.timedelta(days=1); w = (at(8, 0, 0, d0), at(4, 50, 0, d0 + dt.timedelta(days=1)))   # 夜中に起動し直した時は、前の日の続き
     else:   # ロンドンの日付 L の 16:00 = 夏は翌日 0:00 JST、冬は翌日 1:00 JST。0 時台に動く時は前の日のロンドン
-        L = d if t.hour >= 12 else d - dt.timedelta(days=1); m = dt.datetime(L.year, L.month, L.day, 15 if uk_summer(L) else 16, tzinfo=UTC).astimezone(JST); w = (m - dt.timedelta(minutes=3), m + dt.timedelta(minutes=5))
+        L = d if t.hour >= 12 else d - dt.timedelta(days=1); m = dt.datetime(L.year, L.month, L.day, 15 if uk_summer(L) else 16, tzinfo=UTC).astimezone(JST); w = (m - dt.timedelta(minutes=3), m + dt.timedelta(minutes=8))
     return w if t < w[1] else None
 def live():
     sys.path.insert(0, HERE) if HERE not in sys.path else None; import to_live; return to_live   # 読むだけの部品(暦・機械の役割・返事の見分け)を借りる
@@ -369,7 +369,7 @@ def main(argv=None):
     fixday = kind == "fix" and is_fix_day(day); buy = day >= FIRST_BUY and not stopped(HERE, base, out) and (kind == "crypto" or fixday and day.weekday() not in (0, 2)); log.say(f"to_short v{VERSION} {kind} {w[0]:%H:%M:%S}〜{w[1]:%H:%M:%S}", "買う日" if buy else "読むだけ")
     while now() < w[0]: time.sleep(min(5, max(0.05, (w[0] - now()).total_seconds())))
     if kind == "wk": q = Minutes(kind, log, out, day); q.finish()
-    else: q = Quotes(kind, log, out, day, ticks=buy or kind == "crypto", fast=kind == "fix" and fixday or kind == "crypto" and buy)
+    else: q = Quotes(kind, log, out, day, ticks=buy or kind in ("crypto", "ldn"), fast=kind == "fix" and fixday or kind == "crypto" and buy)
     R = []; th = threading.Thread(target=buy_all, args=(key, q, log, out, day), kwargs=dict(kind=kind, res=R), daemon=True) if buy else None; th and th.start()
     asyncio.run(watch(key, q, log, w[1], NAMES[kind])); th and th.join(60); pays = q.pays()
     if kind == "wk": q.finish(); log.say("分ごとの記録", q.wrote, "行")
