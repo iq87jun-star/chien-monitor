@@ -78,6 +78,7 @@
 - `spx_extend.py`: `calendars/gspc_daily.json` を、セントルイス連銀の公開の表(SP500 の csv)で新しい日まで伸ばした写しを作る。元のファイルは書き換えない(指紋を確かめるプログラムがあるため)。重なりの新しいほうの 250 日で、終値が 0.05 より違うか、片方にしか無い日があれば止まる。
 - `q281_second_jumps.py`・`q282_fetch_day.py`・`q282_all_hours.py`: 数秒で値が跳ねた直後の、続きか戻り(Q281 は 1 日の 3 つの窓だけ、Q282 は 1 日じゅう)。`q282_fetch_day.py` は HistData の月ごとのティックから、1 日じゅうの「毎秒ちょうどの値」だけを残す(4 通貨 × 23 か月で 92 ファイル。値はリポジトリに入れない)。
 - `q283_candle_turn.py`・`q284_same_phase.py`: 暗号資産の 15 分足の切り替わりの前後の秒に、上か下・前の切り替わりと同じ向きを買う形(1 秒足は `fetch_crypto_1s.py`)。
+- `q285_holiday_thin.py`: 日本・英国・米国の休みの日の昼間に、直前 15 分の動きの逆を 5 分買う形(FXCM の 1 分足の表と、`q282_fetch_day.py` の毎秒の値で数える。`--count` は日数と回数だけ)。
 - `q266_judge.py`・`q266_recount.py`・`test_q266_judge.py`: 業者の値での数え直し。Q266 の (L)・(F) と Q276 の (ア)・(イ)。お試しの記録(毎秒の値)と Deriv の公開のティックを、同じ回どうし比べる。計算は 2027-02-27 から 1 回だけ(Q276 の (イ) は 7/1 から)。読み方は追補433。`q266_recount.py` は、登録の文だけから別の担当が書いた数え直しで、数が同じことを確かめてから答えにする。`test_q266_judge.py` は、道具を直した時に必ず通す。Python 3.12 以上。
 - `q247_sydney_fix.py`・`q248_clock_scan.py`: シドニー 10:00 の値決めの前の豪ドル安と、シドニー・オークランドの時計での総当たり。古い期間の値の表 = `q247_hist_table.py`(HistData、2003〜)、1 秒ごとの値での確かめ = `q247_ticks.py`。
 - `q249_crypto_scan.py`・`q250_burst.py`・`q251_flow.py`: 暗号資産の短期の時刻の総当たりと、「急に大きく動いた直後」の戻り(為替 7 通貨・BTC・ETH)、その戻りが強まる条件。値 = `fetch_crypto.py`(1 分足)・`fetch_crypto_1s.py`(1 秒ごと)・`fetch_coinbase.py`(別の取引所)、表 = `q249_crypto_table.py`、別の出どころ = `q249_second.py`・`q250_second.py`、秒の遅れ = `q250_seconds.py`。
