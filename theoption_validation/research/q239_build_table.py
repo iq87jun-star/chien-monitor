@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Q239〜Q241 の値の表: FXCM の 1 分足(買値・売値)から、7 通貨の「買値 + 売値」(最小の桁の整数)の始値・終値と、始値の値幅を、UTC の分ごとの配列にまとめる(2012-01-01〜2026-12-31)。
 FXCM に 1 本も無い日は Deriv の公開の 1 分足で埋める(値幅は無し = 0)。勝ち負けは計算しない。
-使い方: python3 -I -B q239_build_table.py <出力 npz> <FXCM のフォルダー,…> <Deriv の足のフォルダー,…> [通貨,…]"""
+使い方: python3 -I -B q239_build_table.py <出力 npz> <FXCM のフォルダー,…> <Deriv の足のフォルダー,…> [通貨,…]
+2027 年の値も入れる時は T1_YEAR=2028 を付ける(Q253 の「直前 60 の平日の値動き」用。付けなければ、これまでと同じ表になる)"""
 import sys, os, glob, gzip, csv, json, datetime as dt, numpy as np
 from concurrent.futures import ProcessPoolExecutor
 sys.dont_write_bytecode = True
 P = tuple(sys.argv[4].split(',')) if len(sys.argv) > 4 else ('USDJPY', 'EURJPY', 'GBPJPY', 'AUDJPY', 'NZDJPY', 'EURUSD', 'AUDUSD'); U = dt.timezone.utc
-T0 = int(dt.datetime(2012, 1, 1, tzinfo=U).timestamp()) // 60; T1 = int(dt.datetime(2027, 1, 1, tzinfo=U).timestamp()) // 60; N = T1 - T0
+T0 = int(dt.datetime(2012, 1, 1, tzinfo=U).timestamp()) // 60; T1 = int(dt.datetime(int(os.environ.get('T1_YEAR', '2027')), 1, 1, tzinfo=U).timestamp()) // 60; N = T1 - T0
 def one(a):
     p, DIRS, DER = a; K = 1000 if p.endswith('JPY') else 100000; o = np.full(N, -1, np.int32); c = np.full(N, -1, np.int32); w = np.zeros(N, np.int32); src = np.zeros(N, np.uint8); done = set(); day = {}; bad = 0; off = 0
     for d in DIRS:
