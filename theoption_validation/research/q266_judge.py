@@ -3,7 +3,7 @@
 
 使い方(Python 3.12 以上。表を読むので numpy も要る):
   python3 -B q266_judge.py windows L|F|A|B > w.txt       Deriv の公開のティックを取る窓の一覧 → deriv/tick_fetch2.py w.txt <ティックの置き場> 6 (L と A は同じ窓。B は期間が長いだけなので、L の置き場に続けて取れる)
-  T1_YEAR=2028 python3 -B q239_build_table.py …          FXCM の表。T1_YEAR=2028 を忘れると表が 2026 年で終わり、下の道具は「この期間の値が無い」と言って止まる
+  T1_YEAR=2028 python3 -B q239_build_table.py …          FXCM の表。T1_YEAR=2028 を忘れると表が 2026 年で終わる。A・B は「この期間の値が無い」と言って止まるが、L・F は知らせるだけで、--go を付けていれば一覧が出ないまま数えてしまう(必ず --go 無しで 1 度動かす)
   python3 -B q266_judge.py L <記録の standby> <ティックの置き場> --fxcm 表.npz [--go] [--final]
   python3 -B q266_judge.py F <記録の standby> <ティックの置き場> --fxcm 表.npz --spx gspc_daily.json …
   python3 -B q266_judge.py A <記録の standby> <ティックの置き場> --fxcm 表.npz --trades 履歴.csv,… …
