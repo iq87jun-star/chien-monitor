@@ -49,7 +49,7 @@ def test_new_bodies():
     assert [sp[k].form[1] for k in NAKANE] == [16, 15, 20] and all(sp[k].syms == D.JPY4 and sp[k].put_first and sp[k].offset == 0 and D.ref_minutes(sp[k].form) == 25 for k in NAKANE)
     assert sp["long330"].form == ("min", 330, 240) and sp["long360"].form == ("min", 360, 240) and sp["long330"].syms == D.JPY4 and sp["long330"].when == (7, 0)
     assert sp["fix_pre_s"].form == sp["fix_pre_w"].form == ("min", 60) and sp["fix_pre_s"].syms == sp["fix_pre_w"].syms == ("frxEURUSD", "frxGBPUSD", "frxAUDUSD", "frxUSDCHF")
-    assert len({s.name for s in D.SPECS}) == len(D.SPECS) == 19
+    assert len({s.name for s in D.SPECS}) == len(D.SPECS) == 20
     assert D.ref_minutes(("min", 16, 25)) == 25 and D.ref_minutes(("min", 330, 240)) == 240
 
 # ---------- 夏時間 ----------
@@ -191,7 +191,15 @@ def test_week_scan_no_duplicates_and_under_cap():
                         seen.add(i.spec); rk = D.ref_key(i)
                         assert rk is None or rk[1] < now.timestamp() - 10 * 60, now
                 assert now.weekday() < 5, now
-    assert seen == {s.name for s in D.SPECS}      # どの形も、どこかの週で出る(fix_pre_s は夏、fix_pre_w は冬)
+    assert seen == {s.name for s in D.SPECS} - set(D.OPT_IN)      # どの形も、どこかの週で出る(fix_pre_s は夏、fix_pre_w は冬)。OPT_IN の形は、名前を挙げないと出ない
+
+def test_after330_only_when_named():
+    """仲値の直後の 330 分(Q290)は、名前を挙げた時だけ 00:55:05 に 8 本。名前を挙げない起動と、門の読み取りの起動には混ざらない。"""
+    t = U(2027, 1, 4, 0, 47); assert D.OPT_IN == ("after330",)
+    g = D.plan(t, wait=True, only=["after330"]); assert [x for x, _ in g] == [U(2027, 1, 4, 0, 55, 5)] and D.n_requests(g) == 8
+    assert [(i.sym, i.ct, i.form) for i in g[0][1]] == [(s, c, ("min", 330)) for c in ("PUT", "CALL") for s in D.JPY4] and all(D.ref_key(i) is None for i in g[0][1])
+    for kw in ({}, {"only": NAKANE}): assert {i.spec for _, items in D.plan(t, wait=True, **kw) for i in items} == set(NAKANE)
+    assert D.plan(U(2027, 1, 2, 0, 50), wait=True, only=["after330"]) == [] and D.plan(U(2027, 1, 4, 0, 42), wait=True, only=["after330"]) == []      # 土曜・早すぎる起動
 
 # ---------- 通信のにせもの(時計も作りもの)で、聞く順・時刻・行を確かめる ----------
 class Clock:

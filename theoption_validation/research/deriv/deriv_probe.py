@@ -16,6 +16,7 @@
   fix_pre_s / fix_pre_w       ロンドン 15:00 の 60 分。英国の夏時間の日は fix_pre_s(14:00)、冬時間の日は fix_pre_w(15:00)だけが出る
   roll240・roll330・roll360・roll480  NY 17:00 の 70 分前(米国の夏時間の日 19:50、冬 20:50)。NY の月〜木。8 通貨。後ろは 8 分後まで
   long330・long360            07:00。円の 4 通貨の 330 分・360 分(記録だけ)
+  after330                    00:55:05(09:55:05 JST)。円の 4 通貨の 330 分(Q290。記録だけ)。Q223 の門の読み取りを遅らせないように、--only after330 で別に起動した時だけ読む
 前の値(ref_spot): 定刻の ref_min_ago 分前かそれ以前の最後の値(仲値は 00:30:00、夜の形とロールは定刻の 4 時間前)。--all の時だけ、起動の時刻から数える。
   返ってきた値の時刻を確かめ、聞いた時刻より後の値なら使わずに空にする(画面に知らせる)。Deriv は、古い時刻を聞かれると、断らずに「今の値」を返すことがある(ref_price の説明を参照)。
   ※ 2026-12-28 までの行は「起動の時刻の ref_min_ago 分前」。
@@ -88,6 +89,8 @@ SPECS = [_S("uj00", (15, 0), ("frxUSDJPY",), ("eod",)), _S("night02", (17, 0), (
 # ロールの夜(追補407 の残りの候補): 240 分と 330 分を全通貨で先に、次に 360 分と 480 分。late = 8 は、夏に 20:00 の起動(uj05)がロールを拾わないため
 SPECS += [_S("roll%d" % m, roll_hm, ROLL8, ("min", m, 240), days=(0, 1, 2, 3), late=8) for m in (240, 330, 360, 480)]
 SPECS += [_S("long%d" % m, (7, 0), JPY4, ("min", m, 240)) for m in (330, 360)]   # 5 時間超の契約の提示(記録だけ)
+SPECS += [_S("after330", (0, 55), JPY4, ("min", 330), offset=5, put_first=True)]   # Q290: 仲値の直後(09:55:05 JST)の 330 分(記録だけ)
+OPT_IN = ("after330",)   # --only で名前を挙げた時(と --all の時)だけ読む形。同じ時刻の門の読み取り(nakane16 など)に混ざって遅らせないように、別の起動で読む
 COLS = ["t_utc", "spec", "symbol", "contract_type", "expiry_utc", "minutes_to_expiry", "stake", "payout", "ratio", "spot", "max_payout", "min_stake", "error", "ref_min_ago", "ref_spot"]   # ref = 条件の判定に使う前の値(夜の脚は 4 時間前、仲値は 25 分前 = 09:30 JST)
 
 Due = collections.namedtuple("Due", "name syms form target spec")     # target = その日の定刻(--all の時は None)
@@ -103,11 +106,12 @@ def target_of(spec, day):
     hm = spec.when(day) if callable(spec.when) else spec.when
     return dt.datetime(day.year, day.month, day.day, hm[0], hm[1], tzinfo=UTC) if hm else None
 
-def due_specs(now, window_min=WINDOW_MIN, all_=False):
-    """今読む形。定刻の window_min 分前 〜 min(window_min, late) 分後に入っているもの。all_ なら全部。"""
+def due_specs(now, window_min=WINDOW_MIN, all_=False, only=None):
+    """今読む形。定刻の window_min 分前 〜 min(window_min, late) 分後に入っているもの。all_ なら全部。OPT_IN の形は、only に名前がある時だけ。"""
     out = []
     for sp in SPECS:
         if all_: out.append(Due(sp.name, sp.syms, sp.form, None, sp)); continue
+        if sp.name in OPT_IN and sp.name not in (only or ()): continue
         t = target_of(sp, now.date())
         if t is not None and -window_min * 60 <= (now - t).total_seconds() <= min(window_min, sp.late) * 60: out.append(Due(sp.name, sp.syms, sp.form, t, sp))
     return out
@@ -129,7 +133,7 @@ def req_key(it): return (it.sym, it.ct) + tuple(it.form[:2])   # 同じ中身の
 def plan(now, wait=False, all_=False, only=None, syms=None, cap=MAX_PROPOSALS, window_min=WINDOW_MIN):
     """読む予定 = [(読む時刻, [Item, ...]), ...] を時刻の順で返す。上限 cap を超える依頼は落とす(同じ依頼の 2 つ目は数えない)。"""
     groups = {}
-    for d in due_specs(now, window_min, all_):
+    for d in due_specs(now, window_min, all_, only):
         if only and d.name not in only: continue
         groups.setdefault(read_time(d, now, wait and not all_), []).extend(it for it in items_of(d, now) if not syms or it.sym in syms)
     out = []; n = 0
