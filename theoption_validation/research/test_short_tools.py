@@ -85,6 +85,29 @@ def past():
     except ImportError as e: return print("飛ばした(Q253・Q256 の道具は numpy が要る):", e)
     MV, S = S3.past(); check("Q253: 置いてある過去の側が、登録の時と同じ 862 回・3,828 日", len(S) == 862 and len(MV) == 3828 and max(MV) == D(2026, 12, 30) and sum(m[5] >= 2 for _, m in S) == sum(MV[d][5] >= 2 for d, _ in S))
     jan = lambda v, n=8: {f"2027-01-{i + 2:02d}": [v] for i in range(n)}; feb = lambda v, n=8: {f"2027-02-{i + 6:02d}": [v] for i in range(n)}; check("Q256 (ア): 1 月の回か、今の回のどちらかで 1.85 に届かなければ、やめる", S6.enough({**jan(1.9), **feb(1.9)}) and not S6.enough({**jan(1.8), **feb(1.9, 20)}) and not S6.enough({**jan(1.9), **feb(1.8, 20)}) and S6.enough({**jan(1.8, 3), **feb(1.9)}) and not S6.enough(jan(1.9, 3)))
+def spread():
+    """Q253: 答えの分かっている値の表と、仲値の線の記録で、止まるべき時に止まるか"""
+    try: import numpy as np, q253_judge as S
+    except ImportError as e: return print("飛ばした(Q253 の道具は numpy が要る):", e)
+    MV, _ = S.past(); days = [D(2027, 1, x) for x in (8, 15, 20, 25, 27, 29)]; live = TMP.name + "/live"; os.mkdir(live); open(live + "/to_live.py", "w").write("import datetime as dt\nDAYS = [dt.date(2027, 1, x) for x in (8, 15, 20, 25, 27, 29)]\ndef is_gotobi(d): return d in DAYS\n")
+    def made(start=D(2026, 1, 1), shift=0):   # 過去の側と同じ動きの、1 分ごとの小さな値の表(過去の側を Deriv の足で埋めた 73 日だけは、別の動き)。その後の平日は 3 分・5 分とも 3 pip 下がる。shift = 時刻のずれ(分)
+        T0 = int(dt.datetime(start.year, start.month, start.day, tzinfo=F.UTC).timestamp()) // 60; n = (D(2027, 2, 27) - start).days; o = np.full(1440 * n, -1, np.int32); rnd = random.Random(5)
+        for j in range(n):
+            d = start + dt.timedelta(days=j); m = MV.get(d, {3: 60, 5: 60}); i = 1440 * j + 55
+            if d.weekday() > 4: continue
+            o[i - 20:i + 20] = [300000 + rnd.randrange(-400, 400) for _ in range(40)]; e = 7 if D(2026, 5, 4) <= d <= D(2026, 8, 7) or D(2026, 12, 28) <= d <= max(MV) else 0; o[i], o[i + 3], o[i + 5] = 300000, 300000 - m[3] - e, 300000 - m[5] - e
+        p = f"{TMP.name}/tab_{start}_{shift}.npz"; np.savez(p, t0=T0 + shift, USDJPY_o=o, USDJPY_c=o); return p
+    def feed(days, no3=()):   # 0.5 秒ごとに、5 分は 1.5 pip・3 分は 1.2 pip だけ離れた上下の線
+        R = tempfile.mkdtemp(dir=TMP.name); open(R + "/" + F.MADE, "w").close()
+        for d in days:
+            t = dt.datetime(d.year, d.month, d.day, 9, 54, 50, tzinfo=F.JST); y = f"{d:%Y%m%d}"; table(f"{R}/short_fast_demo_{y}_fix.csv", [dict(recv_utc=iso(t + dt.timedelta(seconds=.5 * i + .1)), contract=f"USDJPY|FD|{q}|SPREAD|{x}", rate=150, rate_at=iso(t + dt.timedelta(seconds=.5 * i)), strike=round(150 + g * w, 4)) for i in range(120) for q, w in (("5M", .015), ("3M", .012)) if q == "5M" or d not in no3 for x, g in (("HIGH", 1), ("LOW", -1))])
+            table(f"{R}/short_payouts_demo_{y}_fix.csv", [dict(day=d, window="fix", t_jst="09:45:00", asset="USDJPY", dur=q, type=k, payout_high=v, payout_low=v) for q, w in (("5M", 5.0), ("3M", 3.0)) for k, v in (("SPREAD", w), ("HIGHLOW", 1.9))])
+        return R
+    keep = S.ARG, S.today; S.today = lambda: D(2027, 2, 1); tab = made(); full = feed(days); see = lambda R, *a, t=tab: (setattr(S, "ARG", ["q253_judge.py", t, live, R, *a]), said(S.main))[1]; z = lambda f: S.later(f, max(MV), MV)[2]; ok = "そろっている。"
+    n = 185; check(f"Q253: 値の表の時刻のずれに気づく。Deriv で埋めた日は比べない({n} 日)", z(tab) == (n, n) and z(made(shift=1))[0] < .1 * n and ok in see(full) and "過去の側と重なる日で違う" in (o := see(full, t=made(shift=1))) and ok not in o and ok in (o := see(full, t=made(D(2026, 12, 14)))) and "確かめられない" in o)
+    a, b, c = feed([d for d in days if d != D(2027, 1, 20)]), feed(days[:5]), feed(days, no3=[D(2027, 1, 15)]); check("Q253: 途中のゴトー日が抜けていれば、名指しして止まる。--lost は、ぴったり同じ日だけ", ok not in (o := see(a)) and "--lost 2027-01-20" in o and ok in see(a, "--lost", "2027-01-20") and ok not in see(a, "--lost", "2027-01-15") and ok not in see(a, "--lost", "2027-01-15,2027-01-20") and ok not in see(full, "--lost", "2027-01-20"))
+    check("Q253: 最後のゴトー日の記録がまだ届いていなければ、名指しして止まる", ok not in (o := see(b)) and "--lost 2027-01-29" in o); S.today = lambda: D(2027, 1, 29); check("Q253: その日のうちは、まだ届いていなくてよい", ok in see(b)); S.today = lambda: D(2027, 2, 1)
+    check("Q253: 止まる時は、値も合否も出さない", not any(x in see(R, "--go", "--try") for R in (a, b, c) for x in ("期待値", "k =", "→ お試し", "→ 素の"))); o = see(c, "--lost", "2027-01-15", "--go", "--try").split("== USDJPY 3 分"); check("Q253: 片方の長さだけ読めない日は、読めた長さでは数え、もう片方だけで外す", len(o) == 2 and "3 分 2027-01-15" in o[0] and "5 分 2027-01-15" not in o[0] and "2027-01-15 ずれ 1.50" in o[0] and "2027-01-15" not in o[1] and "k = 0.500" in o[0] and "k = 0.400" in o[1]); S.ARG, S.today = keep
 def daily():
     d = "2027-01-08"; y = "20270108"; R = make("fx", [D(2027, 1, 8)]); C = make("coin", [D(2027, 1, 8)]); T = [dict(r, trade_id=q + r["trade_id"]) for q, x in (("1", R), ("2", C)) for r in {r["trade_id"]: r for r in F.both(x, "short_trades_demo")}.values()]; H = [dict(r, trade_action_id=q + r["trade_action_id"]) for q, x in (("1", R), ("2", C)) for r in F.read(x + "/short_results_demo.csv")]
     os.remove(R + "/short_trades_demo_b.csv"); table(R + "/short_trades_demo.csv", T); table(R + "/short_results_demo.csv", H); os.replace(f"{C}/short_fast_demo_{y}_crypto.csv", f"{R}/short_fast_demo_{y}_crypto.csv"); fast = f"{R}/short_fast_demo_{y}_fix.csv"; t0 = dt.datetime(2027, 1, 8, 9, 54, 50, tzinfo=F.JST)
@@ -100,5 +123,5 @@ def ticks():
     except ImportError as e: return print("飛ばした(公開のティックを取る道具は websockets が要る):", e)
     R = tempfile.mkdtemp(dir=TMP.name); open(R + "/frxUSDJPY.jsonl", "w").write('{"s": "frxUSDJPY", "a": 1, "b": 2, "times": [1], "prices": [150.0]}\n{"s": "frxUSDJPY", "a": 3, "b": 4, "times": [], "prices": [], "error": {"code": "WrongResponse"}}\n{"s": "frxUSDJPY", "a": 7, "b": 8, "times": [], "prices": []}\n{"s": "frxUSDJPY", "a": 5\n')
     check("公開のティック: 取れた窓だけを飛ばし、断られた窓・空だった窓・書きかけの窓は取り直す", K.have(R) == {("frxUSDJPY", 1, 2)}); K = J.deriv(R); check("公開のティック: 断られた窓の行があっても読む", K["USDJPY"] == ([1], [150.0]))
-for f in (reader, guard, judge, recount, past, ticks, daily): f()
+for f in (reader, guard, judge, recount, past, spread, ticks, daily): f()
 print("合わなかった数", len(NG), NG); sys.exit(bool(NG))

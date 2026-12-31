@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Q253: 仲値の直後の下を、USDJPY のスプレッド型(5 分 5.0 倍・3 分 3.0 倍)で買うのは、素の上下(1.90 倍)より得か。登録文面(ideas.csv の Q253)と、記録の前に決めた読み方(追補428)どおり。実物のずれを 1 つも見ないうちに書いた。
 --go を付けて動かすのは、5 分と 3 分の両方がゴトー日 5 日分そろった後に 1 回だけ(2 回目は止まる。結果は once/ に残る)。付けなければ、何日分そろったかだけを出す(ずれは出さない)。
-使い方: python3 -I -B q253_judge.py <2026-12-31 から記録した日までの値の表(q239_build_table.py の npz。T1_YEAR=2028、USDJPY だけでよい)> <to_live.py のある場所> <記録の standby フォルダー> [--go] [--drop 日,日] [--lost 日,日] [--try]
-過去の側 = data/q253_usdjpy.csv(USDJPY の平日ごとの 9:55 JST から 3 分・5 分の動きと、Q246 の場面 A の 862 回。q239_rows.py が、Q246 を数えた値の表から書き出した。700 MB の値の表を作り直さなくても数えられるように)。その後の日だけを、渡した表から足す
+使い方: python3 -I -B q253_judge.py <2026-01-01 から記録した日までの値の表(q239_build_table.py の npz。T1_YEAR=2028、USDJPY だけでよい)> <to_live.py のある場所> <記録の standby フォルダー> [--go] [--drop 日,日] [--lost 日,日] [--try]
+過去の側 = data/q253_usdjpy.csv(USDJPY の平日ごとの 9:55 JST から 3 分・5 分の動きと、Q246 の場面 A の 862 回。q239_rows.py が、Q246 を数えた値の表から書き出した。700 MB の値の表を作り直さなくても数えられるように)。その後の日だけを、渡した表から足す。重なる日は、表の時刻がずれていないかを見るためだけに使う(過去の側を Deriv の足で埋めた日は比べない)
 試し:   … --test <ずれ pip> (全部の回に同じずれを当てる。Q246 の表と同じ数が出るはず)。--try は、作り物の記録での試し(「作り物.txt」を置いたフォルダーだけ)
         --drop = 値の表をどうしても覆えない記録の日(取得元にも Deriv にも値が無い)を外す。画面に「値の表が足りない日」と出た日の全部とぴったり同じ日を書いた時だけ動き、残りが 5 日以上ある時だけ数える。外した日は結果に残す
-        --lost = 仲値の記録があるはずなのに、線のずれを読めなかったゴトー日(記録が届いていない・時計の条件で使えない・組が 5 つに届かない)。画面に出た日の全部とぴったり同じ日を書いた時だけ数える(記録が届いていないだけなら、待ってから)。外した日は結果に残す
+        --lost = 仲値の記録があるはずなのに、線のずれを読めなかったゴトー日(記録が届いていない・時計の条件で使えない・組が 5 つに届かない)。最初に記録のある日から、数える日の前の日か 2/26 までを見る。画面に出た日の全部とぴったり同じ日を書いた時だけ数える(記録が届いていないだけなら、待ってから)。片方の長さだけ読めない日は、読めた長さでは数え、読めなかった長さだけで外す。外した日は、長さごとに結果に残す
 読み方: 線は上と下が別々に届くので、3 秒以内に届いた相手と組にする。組が 5 つ以上ある日だけを数える。9:55:00〜9:55:20 は、PC の時計のずれ(その日の 9:54:50〜9:55:40 に届いた行の「届いた時刻 − 値の時刻」の、小さいほうから 1% の点 − 0.1 秒)を直した時刻。ずれが 3 秒を超える日と、その後の行のずれが 1 秒より大きく違う日(途中で時計が直された)は使わない。
         M の 60 日は、値のある平日を新しい順に。直前 10 の平日のうち 4 日以上に値が無い記録の日、60 日そろえるのに平日 66 日より前までさかのぼる記録の日が 1 日でもあれば、表が足りないとして計算しない。過去の回は、登録の時と同じ 862 回で、60 日そろわずに外れるのが 2012 年初めの 15 回だけ(847 回)の時だけ数える(どこかの週が抜けた表では、回数か M が変わって答えが逆になりうるため)。2 割大きく = 1.2 × k × M を 0.1 pip に切り上げ。
         直近 3 年・24 か月の始まりは 2023-12-22・2024-12-22、終わりは Q246 の最後の回。倍率は 5.0・3.0・1.90 で数え、記録した倍率の真ん中がこれと違う時は、記録した倍率でも数えて、両方で満たした時だけ合格。倍率の一覧が 1 日も無い長さがあれば数えない(無い日があれば名前を出し、ある日の真ん中を使う)。"""
@@ -19,6 +19,8 @@ def past():
     """{日: {3: 動き, 5: 動き}} と、Q246 の場面 A の USDJPY の回。動き = 始まり − 終わり(売値 + 買値の最小の桁 = 0.05 pip が単位)"""
     with open(DATA, encoding='utf-8', newline='') as f: r = [(D.fromisoformat(x['day']), {n: int(x['m%d' % n]) if x['m%d' % n] else None for n in (3, 5)}, x['round'] == '1') for x in csv.DictReader(f)]
     return {d: m for d, m, _ in r}, [(d, m) for d, m, g in r if g]
+def same_source(d): return d < D(2026, 12, 28) and not D(2026, 5, 4) <= d <= D(2026, 8, 7)   # 過去の側のうち、Deriv の足で埋めた日を除く(値の表が FXCM だけから作られていれば、その日の動きは同じにならない)
+def today(): return dt.datetime.now(F.JST).date()
 def later(f, end, MV):
     """値の表から、end より後の平日の同じ動き(その分の始値。無ければ、10 分以内で一番新しい終値 = q239_nakane_fd.py と同じ)。戻り値 = {日: 動き}・最後に値のある時刻・過去の側と重なる日のうち (同じ数, 数)(時刻がずれた表に気づくため)"""
     Z = np.load(f); T0 = int(Z['t0']); o, c = Z['USDJPY_o'], Z['USDJPY_c']; k = np.flatnonzero(o >= 0); at = lambda i: dt.datetime(1970, 1, 1) + dt.timedelta(minutes=int(i) + T0)
@@ -26,7 +28,10 @@ def later(f, end, MV):
     def price(i): return next((int(o[i]) if not b else int(c[i - b]) for b in range(11) if 0 <= i - b < len(o) and o[i - b] >= 0), None) if i < len(o) else None
     out = {}; both = []; d = at(k[0]).date()
     while d <= at(k[-1]).date():
-        if d.weekday() < 5: i = int(dt.datetime(d.year, d.month, d.day, 0, 55, tzinfo=F.UTC).timestamp()) // 60 - T0; e = price(i) if i >= 0 else None; m = {n: None if e is None or price(i + n) is None else e - price(i + n) for n in (3, 5)}; w = MV.get(d); out.update({d: m} if d > end else {}); d <= end and w and None not in (*m.values(), *w.values()) and both.append(m == w)
+        if d.weekday() < 5:
+            i = int(dt.datetime(d.year, d.month, d.day, 0, 55, tzinfo=F.UTC).timestamp()) // 60 - T0; e = price(i) if i >= 0 else None; m = {n: None if e is None or price(i + n) is None else e - price(i + n) for n in (3, 5)}; w = MV.get(d)
+            if d > end: out[d] = m
+            elif w and same_source(d) and None not in (*m.values(), *w.values()): both.append(m == w)
         d += DAY
     return out, at(k[-1]), (sum(both), len(both))
 PAY = {5: 5.0, 3: 3.0}; PLAIN = 1.90; P = (('全期間', D(2000, 1, 1), D(2099, 1, 1)), ('2019 年まで', D(2000, 1, 1), D(2020, 1, 1)), ('2020 年から', D(2020, 1, 1), D(2099, 1, 1)), ('直近 3 年', D(2023, 12, 22), D(2099, 1, 1)), ('直近 24 か月', D(2024, 12, 22), D(2099, 1, 1)))
@@ -88,9 +93,9 @@ def main():
         for n in (3, 5): print('試し: %d 分 %.1f 倍、全部の回にずれ %.1f pip' % (n, PAY[n], g)); table(n, {d: round(g * 10) for d, _ in S}, '')
         return
     root = ARG[3]; sys.path.insert(0, ARG[2]); import to_live as L
-    H, O = halves(root, L.is_gotobi); days = {n: sorted(d for d, m in H if m == n) for n in (3, 5)}; more, last, both = later(ARG[1], end, MV); MV.update(more); print('過去の側の最後: %s / 値の表の最後: %s UTC(足した平日 %d 日。過去の側と重なる平日 %d 日のうち、動きが同じ %d 日)' % (end, last, len(more), both[1], both[0])); apart = both[1] >= 20 and both[0] < .9 * both[1]; apart and print('★ 値の表が、過去の側と重なる日で違う(時刻がずれている・別の銘柄など)→ 表を作り直してから')
+    H, O = halves(root, L.is_gotobi); days = {n: sorted(d for d, m in H if m == n) for n in (3, 5)}; more, last, both = later(ARG[1], end, MV); MV.update(more); print('過去の側の最後: %s / 値の表の最後: %s UTC(足した平日 %d 日。過去の側と比べられる平日 %d 日のうち、動きが同じ %d 日)' % (end, last, len(more), both[1], both[0])); apart = both[1] >= 20 and both[0] < .9 * both[1]; apart and print('★ 値の表が、過去の側と重なる日で違う(時刻がずれている・別の銘柄など)→ 表を作り直してから。取得元が昔の値を書き換えたと確かめた時だけ、2026-12-31 からの表で'); both[1] < 20 and print('★ 値の表の時刻がずれていないかを確かめられない(過去の側と比べられる平日が 20 日に届かない。2026-01-01 からの表なら確かめられる)')
     print('ずれを読めたゴトー日: ' + ' / '.join('%d 分 %d 日(%s)' % (n, len(days[n]), ' '.join('%s[%d 組]' % (d, H[(d, n)][1]) for d in days[n])) for n in (5, 3))); print('PC の時計のずれ(秒、仲値の前後 / その後): ' + ' '.join('%s %+.2f/%s%s' % (d, o[0], '-' if o[1] is None else '%+.2f' % o[1], '' if steady(o) else '★使わない') for d, o in sorted(O.items()))); F.skipped() and print('★ 使えない行: ' + F.skipped())
-    seen = {dt.datetime.strptime(os.path.basename(f).split('_demo_')[1][:8], '%Y%m%d').date() for f in glob.glob(os.path.join(root, 'short_*_demo_*_fix*.csv'))}; due = [d for d in (min(seen) + DAY * j for j in range((max(seen) - min(seen)).days + 1)) if d.weekday() < 5 and L.is_gotobi(d)] if seen else []; unread = {n: ' '.join(str(d) for d in due if (d, n) not in H) for n in (5, 3)}; dark = sorted({d for d in due for n in (5, 3) if (d, n) not in H}); lost_ok = sorted({D.fromisoformat(x) for x in ARG[ARG.index('--lost') + 1].split(',')}) if '--lost' in ARG else []
+    seen = {dt.datetime.strptime(os.path.basename(f).split('_demo_')[1][:8], '%Y%m%d').date() for f in glob.glob(os.path.join(root, 'short_*_demo_*_fix*.csv'))}; edge = max(max(seen), min(today() - DAY, D(2027, 2, 26))) if seen else None; due = [d for d in (min(seen) + DAY * j for j in range((edge - min(seen)).days + 1)) if d.weekday() < 5 and L.is_gotobi(d)] if seen else []; unread = {n: ' '.join(str(d) for d in due if (d, n) not in H) for n in (5, 3)}; dark = sorted({d for d in due for n in (5, 3) if (d, n) not in H}); lost_ok = sorted({D.fromisoformat(x) for x in ARG[ARG.index('--lost') + 1].split(',')}) if '--lost' in ARG else []
     if any(unread.values()): print('★ ずれを読めなかったゴトー日: ' + ' / '.join('%d 分 %s' % x for x in unread.items() if x[1]))
     lost = {n: sum(size(d, n) is None for d, _ in S) for n in (5, 3)}; same = len(S) == 862 and set(lost.values()) == {15}
     if not same: print('★ 過去の回が登録の時と違う: %d 回(862 回のはず)・60 日そろわず外れる回 %s(15 回ずつのはず)→ data/q253_usdjpy.csv を戻してから' % (len(S), ' '.join('%d 分 %d' % x for x in lost.items())))
@@ -112,7 +117,7 @@ def main():
     if '--go' not in ARG: print('そろっている。値は出していない(--go を付けるのは 1 回だけ)'); return
     files = lambda: [DATA, ARG[1]] + sorted(glob.glob(os.path.join(root, 'short_fast_demo_*_fix*.csv')) + glob.glob(os.path.join(root, 'short_payouts_demo_*_fix*.csv')))
     with F.once('q253_spread', D(2027, 1, 29), files, '--try' in ARG, made=[root]) as start:
-        start(); real = {k: st.median([v for z in x.values() for v in z]) for k, x in pay.items()}; drop and print('外した日(値の表が覆えない): ' + ' '.join(map(str, drop))); dark and print('外した日(線のずれを読めなかった): ' + ' '.join(map(str, dark)))
+        start(); real = {k: st.median([v for z in x.values() for v in z]) for k, x in pay.items()}; drop and print('外した日(値の表が覆えない): ' + ' '.join(map(str, drop))); dark and print('外した日(線のずれを読めなかった。片方の長さだけなら、読めた長さでは数える): ' + ' / '.join('%d 分 %s' % x for x in unread.items() if x[1]))
         for n in (5, 3):
             q = [(d, H[(d, n)][0], size(d, n)) for d in days[n]]; k = st.median(a / m for d, a, m in q); print('\n== USDJPY %d 分 %.1f 倍: ' % (n, PAY[n]) + ' '.join('%s ずれ %.2f・値動き %.2f' % (d, a, m) for d, a, m in q) + ' → k = %.3f' % k); M = {d: size(d, n) for d, _ in S}; print('  直前 60 の平日がそろわず外した回: %d' % sum(m is None for m in M.values()))
             up = lambda f: {d: math.ceil(round(f * k * m * 10, 6)) for d, m in M.items() if m is not None}; ok = []; got = (real.get((n, 'SPREAD')), real.get((n, 'HIGHLOW'))); print('  記録した倍率の真ん中: スプレッド型 %s・素の上下 %s(登録は %.1f・%.2f)' % (*got, PAY[n], PLAIN)); use = [(PAY[n], PLAIN)] + ([(got[0] or PAY[n], got[1] or PLAIN)] if (got[0] or PAY[n], got[1] or PLAIN) != (PAY[n], PLAIN) else [])
