@@ -162,7 +162,7 @@ def live(new, walk=None):
 def extra(S, tie, w):
     """1 日に w 本ぶんの額を、その日の本数で等分して置いた時の日の損益"""
     y = collections.defaultdict(list); [y[r[0]].append((1. if r[2] > 0 else tie if r[2] == 0 else 0., r[3])) for r in S]; return {d: w * sum(v * (1 / b - 1) - (1 - v) for v, b in q) / len(q) for d, q in y.items()}
-def path(x, d0, d1, half=163200 / 11744):
+def path(x, d0, d1, half=5100 / 367):
     c = pk = real = top = low = 0.; h = False; n = 0; d = d0
     while d <= d1: v = x.get(d, 0.); real += v * (.5 if h else 1.); top = max(top, real); low = max(low, top - real); n += 1; c += v; pk = max(pk, c); h = True if pk - c > half else False if pk - c <= half / 2 else h; d += DAY
     return real / (n / 365.25), low
