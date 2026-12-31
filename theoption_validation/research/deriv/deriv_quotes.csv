@@ -595,3 +595,67 @@ t_utc,spec,symbol,contract_type,expiry_utc,minutes_to_expiry,stake,payout,ratio,
 2026-12-31 00:55:08,nakane20,frxEURJPY,CALL,2026-12-31 01:15,20,10.0,18.19,1.819,172.042,100.00,0.50,,25,172.083
 2026-12-31 00:55:08,nakane20,frxGBPJPY,CALL,2026-12-31 01:15,20,10.0,18.19,1.819,206.124,100.00,0.50,,25,206.197
 2026-12-31 00:55:09,nakane20,frxAUDJPY,CALL,2026-12-31 01:15,20,10.0,17.86,1.786,105.08,100.00,0.50,,25,105.086
+2026-12-31 20:50:02,roll240,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,162.88
+2026-12-31 20:50:02,roll240,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,162.88
+2026-12-31 20:50:02,roll240,frxEURJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,171.921
+2026-12-31 20:50:02,roll240,frxEURJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,171.921
+2026-12-31 20:50:02,roll240,frxGBPJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,206.582
+2026-12-31 20:50:02,roll240,frxGBPJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,206.582
+2026-12-31 20:50:02,roll240,frxAUDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,105.582
+2026-12-31 20:50:02,roll240,frxAUDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,105.582
+2026-12-31 20:50:02,roll240,frxUSDCHF,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,0.87349
+2026-12-31 20:50:02,roll240,frxUSDCHF,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,0.87349
+2026-12-31 20:50:02,roll240,frxGBPCHF,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,1.10786
+2026-12-31 20:50:02,roll240,frxGBPCHF,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,1.10786
+2026-12-31 20:50:03,roll240,frxUSDMXN,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,20.0215
+2026-12-31 20:50:03,roll240,frxUSDMXN,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,20.0215
+2026-12-31 20:50:03,roll240,frxEURUSD,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,1.05551
+2026-12-31 20:50:03,roll240,frxEURUSD,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,1.05551
+2026-12-31 20:50:03,roll330,frxUSDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,162.88
+2026-12-31 20:50:03,roll330,frxUSDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,162.88
+2026-12-31 20:50:03,roll330,frxEURJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,171.921
+2026-12-31 20:50:03,roll330,frxEURJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,171.921
+2026-12-31 20:50:03,roll330,frxGBPJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,206.582
+2026-12-31 20:50:04,roll330,frxGBPJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,206.582
+2026-12-31 20:50:04,roll330,frxAUDJPY,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,105.582
+2026-12-31 20:50:04,roll330,frxAUDJPY,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,105.582
+2026-12-31 20:50:04,roll330,frxUSDCHF,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,0.87349
+2026-12-31 20:50:04,roll330,frxUSDCHF,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,0.87349
+2026-12-31 20:50:04,roll330,frxGBPCHF,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,1.10786
+2026-12-31 20:50:04,roll330,frxGBPCHF,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,1.10786
+2026-12-31 20:50:04,roll330,frxUSDMXN,CALL,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,20.0215
+2026-12-31 20:50:04,roll330,frxUSDMXN,PUT,,,10,,,,,,"{""code"": ""ContractBuyValidationError"", ""details"": {""field"": ""duration""}, ""message"": ""The contract must expire on a trading day.""}",240,20.0215
+2026-12-31 20:50:04,roll330,frxEURUSD,CALL,,,10,,,,,,"{""message"": ""ConnectionClosedError(Close(code=1008, reason='too many consecutive request errors'), Close(code=1008, reason='too many ""}",240,1.05551
+2026-12-31 20:50:04,roll330,frxEURUSD,PUT,,,10,,,,,,"{""message"": ""ConnectionClosedError(Close(code=1008, reason='too many consecutive request errors'), Close(code=1008, reason='too many ""}",240,1.05551
+2026-12-31 20:50:04,roll360,frxUSDJPY,CALL,,,10,,,,,,"{""message"": ""ConnectionClosedError(Close(code=1008, reason='too many consecutive request errors'), Close(code=1008, reason='too many ""}",240,162.88
+2026-12-31 20:50:04,roll360,frxUSDJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,162.88
+2026-12-31 20:50:04,roll360,frxEURJPY,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,171.921
+2026-12-31 20:50:04,roll360,frxEURJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,171.921
+2026-12-31 20:50:04,roll360,frxGBPJPY,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,206.582
+2026-12-31 20:50:04,roll360,frxGBPJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,206.582
+2026-12-31 20:50:04,roll360,frxAUDJPY,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,105.582
+2026-12-31 20:50:04,roll360,frxAUDJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,105.582
+2026-12-31 20:50:04,roll360,frxUSDCHF,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,0.87349
+2026-12-31 20:50:04,roll360,frxUSDCHF,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,0.87349
+2026-12-31 20:50:04,roll360,frxGBPCHF,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.10786
+2026-12-31 20:50:04,roll360,frxGBPCHF,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.10786
+2026-12-31 20:50:04,roll360,frxUSDMXN,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,20.0215
+2026-12-31 20:50:04,roll360,frxUSDMXN,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,20.0215
+2026-12-31 20:50:04,roll360,frxEURUSD,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.05551
+2026-12-31 20:50:04,roll360,frxEURUSD,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.05551
+2026-12-31 20:50:04,roll480,frxUSDJPY,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,162.88
+2026-12-31 20:50:04,roll480,frxUSDJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,162.88
+2026-12-31 20:50:04,roll480,frxEURJPY,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,171.921
+2026-12-31 20:50:04,roll480,frxEURJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,171.921
+2026-12-31 20:50:04,roll480,frxGBPJPY,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,206.582
+2026-12-31 20:50:04,roll480,frxGBPJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,206.582
+2026-12-31 20:50:04,roll480,frxAUDJPY,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,105.582
+2026-12-31 20:50:04,roll480,frxAUDJPY,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,105.582
+2026-12-31 20:50:04,roll480,frxUSDCHF,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,0.87349
+2026-12-31 20:50:04,roll480,frxUSDCHF,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,0.87349
+2026-12-31 20:50:04,roll480,frxGBPCHF,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.10786
+2026-12-31 20:50:04,roll480,frxGBPCHF,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.10786
+2026-12-31 20:50:04,roll480,frxUSDMXN,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,20.0215
+2026-12-31 20:50:04,roll480,frxUSDMXN,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,20.0215
+2026-12-31 20:50:04,roll480,frxEURUSD,CALL,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.05551
+2026-12-31 20:50:04,roll480,frxEURUSD,PUT,,,10,,,,,,"{""message"": ""skipped: 3 requests in a row got no reply""}",240,1.05551
