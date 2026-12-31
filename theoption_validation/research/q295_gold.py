@@ -20,11 +20,11 @@ def weekdays(a, b):
         a += DAY
     return r
 def gold(src, y0, y1):
-    """1 分ごとの最後の気配の真ん中(0.01 ドル = 1 の整数、無ければ −1)。y0〜y1 年のファイルだけを開く"""
+    """1 分ごとの最後の気配の真ん中(0.01 ドル = 1 の整数、無ければ −1)。y0〜y1 年のファイルだけを開く。2009-03-16〜05-22 は配布元のファイルの売値と買値の列が逆だが、真ん中は同じなので使う(初めの版は落としていた。追補442)"""
     T0 = (D(y0, 1, 1).toordinal() - EP) * 1440; n = (D(y1 + 1, 1, 2).toordinal() - EP) * 1440 - T0; c = np.full(n, -1, np.int64); dup = files = 0
     for f in sorted(os.listdir(src)):
         if len(f) != 10 or not f.endswith('.npz') or not y0 <= int(f[:4]) <= y1: continue
-        z = np.load(os.path.join(src, f)); k = np.flatnonzero((z['b'] > 0) & (z['a'] >= z['b'])); i = int(z['t0']) - T0 + k; g = (i >= 0) & (i < n); i, k = i[g], k[g]; dup += int((c[i] >= 0).sum()); c[i] = np.rint((z['b'][k].astype(np.int64) + z['a'][k]) / 20.).astype(np.int64); files += 1
+        z = np.load(os.path.join(src, f)); k = np.flatnonzero((z['b'] > 0) & (z['a'] > 0)); i = int(z['t0']) - T0 + k; g = (i >= 0) & (i < n); i, k = i[g], k[g]; dup += int((c[i] >= 0).sum()); c[i] = np.rint((z['b'][k].astype(np.int64) + z['a'][k]) / 20.).astype(np.int64); files += 1
     print('金のファイル %d、値のある分 %d、重なり %d(%d〜%d 年)' % (files, (c >= 0).sum(), dup, y0, y1)); return c, T0
 def before(c, T0):
     """その分の始まりより前の、10 分以内の最後の気配(買う時も判定も同じ読み方)"""
