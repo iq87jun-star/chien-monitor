@@ -2687,9 +2687,9 @@
    "result": "スワップ込みで合計 280→270 万。1-Step 9.0→6.4 万/月・失格 25→36%。config a9 は EA9 実レグより XAU 名目 2.8 倍過大(実レグでは到達 83%・失格 19%)。EA・manifest・config 帳簿は不変、config にスワップ欄のみ追加。候補 E(1-Step 帳簿を実レグで再記述)を提案"
   },
   {
-   "status": "pending",
+   "status": "done",
    "sessions_planned": 1,
-   "sessions_done": 0,
+   "sessions_done": 1,
    "registered": "2026-11-05",
    "program": "docs/244 Q108/Q109 派生(CFD)",
    "id": "Q158",
@@ -2699,9 +2699,11 @@
    "order": 32,
    "docs": [
     "docs/244_morning_research_queue.md",
-    "docs/398_q109_hold_reentry_cost.md"
+    "docs/398_q109_hold_reentry_cost.md",
+    "docs/612_q158_hold_wti_spot_series.md"
    ],
-   "note": "docs/398 §4 Q 候補 D・docs/323 §5。data_dukascopy/WTI_hour.csv.gz(2026-08 まで)+ 月次 H1(candidate_interim.ensure_months)で日足終値を作り、hold_cell と同じ式で 5 年スコア(docs/290 の列)と 14166201 の保有区間(docs/398 §2 d)の実 vs 系列を再計算。差が基差で説明できるか、研究の Hold WTI 期待値をいくら下げるかを書く。Dukascopy が 503 / 接続断ならデータ待ちで次へ送る(11/5 は取得不可)\n【2026-11-06 夕】Dukascopy datafeed 不通(トンネル切断)のため再びデータ待ちで次へ送った(Q159 を実行) 【2026-11-13 朝】Dukascopy datafeed は既定クライアントで 429 のまま(USDJPY・LIGHTCMDUSD とも)→ データ待ち継続。Q164 も同じ。Q111・Q117 はユーザー側の手続き待ちで、実行できる項目なし"
+   "note": "docs/398 §4 Q 候補 D・docs/323 §5。data_dukascopy/WTI_hour.csv.gz(2026-08 まで)+ 月次 H1(candidate_interim.ensure_months)で日足終値を作り、hold_cell と同じ式で 5 年スコア(docs/290 の列)と 14166201 の保有区間(docs/398 §2 d)の実 vs 系列を再計算。差が基差で説明できるか、研究の Hold WTI 期待値をいくら下げるかを書く。Dukascopy が 503 / 接続断ならデータ待ちで次へ送る(11/5 は取得不可)\n【2026-11-06 夕】Dukascopy datafeed 不通(トンネル切断)のため再びデータ待ちで次へ送った(Q159 を実行) 【2026-11-13 朝】Dukascopy datafeed は既定クライアントで 429 のまま(USDJPY・LIGHTCMDUSD とも)→ データ待ち継続。Q164 も同じ。Q111・Q117 はユーザー側の手続き待ちで、実行できる項目なし",
+   "result": "5 年の成績はほぼ同じ(Sharpe 0.25 → 0.24)。実口座との差は 10 日以上で平均 492 → 198 bps に縮む。配備に原油は無く提案なし。"
   },
   {
    "status": "done",
@@ -9644,6 +9646,15 @@
    "cells": 2,
    "cumulative_cells": 11828,
    "note": "毎朝の改良検証。トパーズ・ルビーの × 0.75: 候補外。停止基準の判断の材料。docs/610"
+  },
+  {
+   "date": "2027-01-01",
+   "items": [
+    "Q158"
+   ],
+   "cells": 0,
+   "cumulative_cells": 11828,
+   "note": "夕の定例。Dukascopy が復旧し、データ待ちの Q158 を実行。docs/612"
   }
  ],
  "external_checks": [
