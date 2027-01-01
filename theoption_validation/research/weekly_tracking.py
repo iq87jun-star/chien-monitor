@@ -91,4 +91,4 @@ for d in days:
             if len(s) >= 12: q151["割合 0.40 未満" if sum(s) / len(s) < 0.40 else "割合 0.40 以上"].append(x > e)
 show("Q135", q135); show("Q151(12 月から)", q151)
 import subprocess
-r = subprocess.run([sys.executable, "-I", "-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "q303_forward.py"), F, "-"], capture_output=True, text=True); print("== Q303", r.stdout or r.stderr[-400:], sep="\n")
+r = subprocess.run([sys.executable, "-I", "-B", os.path.join(os.path.dirname(os.path.abspath(__file__)), "q303_forward.py"), F, sys.argv[3] if len(sys.argv) > 3 else "-"], capture_output=True, text=True); print("== Q303", r.stdout or r.stderr[-400:], sep="\n")
