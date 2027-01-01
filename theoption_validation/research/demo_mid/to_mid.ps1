@@ -5,13 +5,11 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path; Set-Location $here
 $raw = "https://raw.githubusercontent.com/iq87jun-star/chien-monitor/ccr-dbb29a98-7cflzp/ops/theoption"
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; $utf8 = New-Object Text.UTF8Encoding($false); $said = New-Object Collections.ArrayList
 function Log([string]$s) { Write-Host $s; try { [IO.File]::AppendAllText((Join-Path $here "run_mid.log"), $s + "`r`n", $utf8) } catch { } }
-foreach ($f in @('to_short.py','to_mid.py','to_mid.ps1')) {   # to_short.py は、つなぐ所と書く所に使う
-  $n = Join-Path $here ($f + ".new")
-  try {
-    Invoke-WebRequest ("$raw/$f" + "?t=" + (Get-Date).Ticks) -OutFile $n -UseBasicParsing -TimeoutSec 8
-    if ((Get-Content $n -Raw -Encoding UTF8).TrimEnd().EndsWith("# end")) { Move-Item -Force $n (Join-Path $here $f) } else { Log "$(Get-Date -Format s) incomplete $f"; break }   # 途中で切れたファイルは使わない
-  } catch { Log "$(Get-Date -Format s) update failed $f : $_"; break }
-}
+try {   # 3 つとも最後まで取れた時だけ、まとめて置き換える(版が混ざらないように)。to_short.py は、つなぐ所と書く所に使う
+  $files = @('to_short.py','to_mid.py','to_mid.ps1')
+  foreach ($f in $files) { $n = Join-Path $here ($f + ".new"); Invoke-WebRequest ("$raw/$f" + "?t=" + (Get-Date).Ticks) -OutFile $n -UseBasicParsing -TimeoutSec 8 -ErrorAction Stop; if (-not (Get-Content $n -Raw -Encoding UTF8).TrimEnd().EndsWith("# end")) { throw "$f が途中で切れている" } }
+  foreach ($f in $files) { Move-Item -Force -ErrorAction Stop (Join-Path $here ($f + ".new")) (Join-Path $here $f) }
+} catch { Log "$(Get-Date -Format s) update failed $f : $_" }
 foreach ($k in @("THEOPTION_API_KEY","CHIEN_RECORDS_REPO","CHIEN_RECORDS_TOKEN")) { if (-not [Environment]::GetEnvironmentVariable($k)) { [Environment]::SetEnvironmentVariable($k, [Environment]::GetEnvironmentVariable($k, "User")) } }
 try { $env:THEOPTION_OUT = (Get-Content (Join-Path $here "to_config.json") -Raw -Encoding UTF8 | ConvertFrom-Json).out } catch { }
 $env:PYTHONUTF8 = "1"; $old = $null; try { $old = [Console]::OutputEncoding; [Console]::OutputEncoding = $utf8 } catch { }   # 画面と記録の日本語が化けないように

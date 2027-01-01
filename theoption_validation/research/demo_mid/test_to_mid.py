@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """to_mid.py のテスト。時計・REST・配信はすべて偽物で、外へは決してつながない(接続先を最初に差し替え、名前引きも止める)。暦・機械の役割・脚の表は本物の to_live.py を使う"""
-import asyncio, base64, csv, datetime as dt, importlib.util, json, os, socket, sys, types
+import asyncio, base64, csv, datetime as dt, importlib.util, json, os, re, socket, sys, types
 import pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); J = dt.timezone(dt.timedelta(hours=9)); U = dt.timezone.utc; T = lambda *a: dt.datetime(*a, tzinfo=J); D = dt.date; S1 = lambda x: dt.timedelta(seconds=x)
 def tok(iss): return "x." + base64.urlsafe_b64encode(json.dumps({"iss": iss}).encode()).decode().rstrip("=") + ".y"
@@ -32,7 +32,7 @@ CAD, EUR, E5 = "USDCAD|FE|1H|HIGHLOW|LOW", "EURUSD|FE|1H|HIGHLOW|LOW", "EURUSD|F
 def table(p): return list(csv.DictReader(open(p, encoding="utf-8"))) if os.path.exists(p) else []
 def go(M, d, win, day, start, rest=lambda i, b: ok(i), off=0.0, price=lambda t: 1.38, pay="1.9", status="Open", exps=None, quiet=None, ans=0.2, leg=None, feed=True, offers=(), back=(), cut=None, stamp=None, hook=None):
     """1 日ぶんの買いを、偽の時計で動かす。clk は業者の正しい時刻、off = PC の時計の進み(秒。関数なら、正しい時刻から)。price(業者の時刻) → 値。値は 0.5 秒ごとに届き、届くまで 0.1 秒かかる。quiet(業者の時刻) が真の間は届かない。back = 線がつながり直す業者の時刻。stamp(業者の時刻) = 値に付いてくる時刻(ふつうは同じ)。hook(q, 業者の時刻) は毎回呼ぶ。戻り値 = (記録, 送った [(業者の時刻, 本文)], Book)"""
-    o = d / "o" / "standby"; ahead = off if callable(off) else lambda t: off or 0; clk = Clock(*start); M.now = M.sh.now = lambda: clk.t + S1(ahead(clk.t)); M.mono = lambda: clk.t.timestamp(); q = M.Book(win, M.sh.Log(str(d / "l.jsonl")), str(o), start and D(*start[:3]), main=None); leg = leg or M.leg_of(win, day); name = {"H": CAD, "A": EUR, "G": E5}[leg]; L = M.LEG[leg]
+    o = d / "o" / "standby"; ahead = off if callable(off) else lambda t: off or 0; clk = Clock(*start); M.now = M.sh.now = lambda: clk.t + S1(ahead(clk.t)); M.mono = lambda: clk.t.timestamp(); q = M.Book(win, M.sh.Log(str(d / "l.jsonl")), str(o), start and D(*start[:3]), main=None); q.ready = True; leg = leg or M.leg_of(win, day); name = {"H": CAD, "A": EUR, "G": E5}[leg]; L = M.LEG[leg]
     if exps is None: exps = [Z(M.local(win, day, *L["judge"]))] if L["judge"] else ["2027-01-12T20:00:00.000Z"]
     def fire(a, b):
         k = int((a.timestamp() - 0.1) * 2) + 1
@@ -114,6 +114,46 @@ def test_payout_or_status_changes_while_values_are_stuck(M, tmp_path):
 def test_the_newest_message_decides(M, tmp_path):
     """値の配信が次の回(13:00 判定)へ移った後、12:00 判定の倍率が一覧でだけ 1.80 に下がる"""
     a, b = "2027-01-12T17:00:00.000Z", "2027-01-12T18:00:00.000Z"; m = T(2027, 1, 13, 1, 50); n = []; hook = lambda q, t: t > m + S1(60) and not n and (n.append(1), q.on_offer(offer(CAD, a, "1.8"))); r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, 12), (2027, 1, 13, 1, 45), exps=lambda t: [a if t < m else b], hook=hook); assert not s and r[0]["note"] == "倍率が 1.8"
+def test_two_notices_in_the_same_moment(M, tmp_path):
+    """Windows の時計は 15 ミリ秒きざみなので、続けて届いた 2 つの知らせは同じ時刻になりうる。後から届いたほうで決める"""
+    M.mono = lambda: 5.0; q = M.Book("nyn", M.sh.Log(str(tmp_path / "l.jsonl"))); q.ready = True; e, t = "2027-01-12T17:00:00.000Z", T(2027, 1, 13, 1, 50); f = lambda: M.product(q, "H", "nyn", D(2027, 1, 12), t)[5]
+    q.on(frame(CAD, 1.38, t, e), t); q.on_offer(offer(CAD, e, status="Cut Off")); assert f() == "受付が Cut Off"; q.on(frame(CAD, 1.38, t, e), t); assert f() == ""
+def test_product_taken_off_the_list(M, tmp_path):
+    """商品が一覧から消えた知らせ(実物の形: 中身は空で、名前と判定の時刻は key にだけある。短い商品の key に時刻は無い)。消えている間は買わず、また並べば買える"""
+    gone = lambda k: {"type": "update", "stream": "contracts", "command": "DELETE", "key": k, "snapshot": False, "values": {"timestamp": None, "contract": None}}; a, b, t, no_ = "2027-01-12T17:00:00.000Z", "2027-01-12T18:00:00.000Z", T(2027, 1, 13, 1, 50), "受付が なし(一覧から消えた)"
+    q = M.Book("nyn", M.sh.Log(str(tmp_path / "l.jsonl"))); q.ready = True; f = lambda: M.product(q, "H", "nyn", D(2027, 1, 12), t)[5]; q.on_offer(offer(CAD, a)); q.on(frame(CAD, 1.38, t, a), t); assert f() == ""; q.on_offer(gone(CAD + "|2027_01_12_18_00_00")); assert f() == ""   # 次の回が消えただけ
+    for k in ("", None, 5, "a|b", CAD + "|x"): assert q.on_offer(gone(k))
+    assert f() == ""; q.on_offer(gone(CAD + "|2027_01_12_17_00_00")); assert f() == no_ and q.change[-1][1:5] == [CAD, a, "1.9", "なし(一覧から消えた)"]; q.on_offer(offer(CAD, a)); assert f() == ""
+    g = lambda: M.product(q, "G", "l13", D(2027, 1, 12), t)[5]; q.on_offer(offer(E5, "2027-01-12T20:00:00.000Z")); q.on(frame(E5, 1.1, t, "2027-01-12T12:59:30Z"), t); assert g() == ""; q.on_offer(gone(E5)); assert g() == no_; q.on(frame(E5, 1.1, t, "2027-01-12T12:59:31Z"), t); assert g() == ""
+    n = []; hook = lambda q, x: x > T(2027, 1, 13, 1, 52) and not n and (n.append(1), q.on_offer(gone(CAD + "|2027_01_12_17_00_00"))); r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, 12), (2027, 1, 13, 1, 45), exps=[b], offers=[offer(CAD, a)], hook=hook); assert not s and r[0]["note"] == no_
+def test_gone_is_remembered_over_a_cut(M, tmp_path):
+    """商品が一覧から消えた後に線が切れて戻っても、消えたことは忘れない(= 業者の側の理由)。切れる前の一覧のほかの中身は使わない。また並べば買える"""
+    gone = lambda k: {"type": "update", "stream": "contracts", "command": "DELETE", "key": k, "snapshot": False, "values": {"timestamp": None, "contract": None}}; a, t, no_ = "2027-01-12T17:00:00.000Z", T(2027, 1, 13, 1, 50), "受付が なし(一覧から消えた)"
+    q = M.Book("nyn", M.sh.Log(str(tmp_path / "l.jsonl"))); q.ready = True; f = lambda: M.product(q, "H", "nyn", D(2027, 1, 12), t)[5]; q.on_offer(offer(CAD, a)); assert f() == ""; q.ready = True; assert f().startswith("つなぎ直した後")
+    q.on_offer(gone(CAD + "|2027_01_12_17_00_00")); assert f() == no_; q.ready = True; assert f() == no_; q.on(frame(CAD, 1.38, t, a), t); assert f() == ""
+    for d, back, buys in ((12, 0, 0), (13, 15, 1)):   # 5 分前に消え、値も止まり、2 分前につなぎ直す。2 回目は、買う時刻の 15 秒後にまた並ぶ
+        t0 = M.local("nyn", D(2027, 1, d), 11, 55); z = t0 + S1(back) if back else t0 + S1(9999); n = []; hook = lambda q, x: x > t0 - S1(300) and not n and (n.append(1), q.on_offer(gone(CAD + f"|2027_01_{d}_17_00_00")))
+        r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 46), offers=[offer(CAD, f"2027-01-{d}T17:00:00.000Z")], hook=hook, quiet=lambda x: t0 - S1(300) < x < z, back=[t0 - S1(120)]); assert len(s) == buys and len(r) == 1 and (r[0]["ok"] if buys else r[0]["note"] == no_), (d, r, len(s))
+def test_clock_is_looked_at_before_the_product(M, tmp_path):
+    """受付が開くのを待つ間に、PC の時計が 3 秒より大きくずれた日は、業者の側の理由にしない"""
+    for d, x in ((12, -5), (13, 3.4), (14, 60), (18, -60)): t0 = M.local("nyn", D(2027, 1, d), 11, 55); r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 52), status="Cut Off", off=lambda t: 0 if t < t0 + S1(20) else x); assert not s and len(r) == 1 and re.match(rf"業者の時計との差が {x}(\.\d+)? 秒", r[0]["note"]), (x, r[0]["note"])
+    t0 = M.local("nyn", D(2027, 1, 19), 11, 55); r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, 19), (2027, 1, 20, 1, 52), rest=lambda i, b: no(213), off=lambda t: 0 if t < t0 + S1(5) else 60); assert 4 <= len(s) <= 6 and s[-1][0] < t0 + S1(6) and r[-1]["note"].startswith("業者の時計との差が 6")
+def test_values_an_hour_old_all_day(M, tmp_path):
+    """値は動いているが、付いている時刻がいつも 1 時間古い(2026-11-02 の朝に近い形)。窓が閉じる前に、理由を残して終わる"""
+    for d, (x, w) in zip((12, 13, 14), ((3600, "業者の時計との差が 3600"), (45, "業者の時計との差が 45"), (-3600, "業者の時計との差が -3600"))): r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 52), stamp=lambda t: t - S1(x)); assert not s and len(r) == 1 and r[0]["note"].startswith(w) and M.now() < M.local("nyn", D(2027, 1, d), 12, 2, 25), (x, r[0]["note"], M.now())
+def test_clock_far_ahead_until_just_before_the_time(M, tmp_path):
+    """PC の時計が何分も進んでいて、買う時刻の直前に直された日は、あきらめずに買う"""
+    for win, d, x in (("nyn", D(2027, 1, 19), 250), ("l13", D(2027, 1, 22), 250), ("l13", D(2027, 1, 18), 100)):
+        L = M.LEG[M.leg_of(win, d)]; t0 = M.local(win, d, *L["at"]); z = t0 - S1(300); r, s, _ = go(M, tmp_path, win, d, (z.year, z.month, z.day, z.hour, z.minute, z.second), off=lambda t: x if t < t0 - S1(5) else 0, price=lambda t: 1.10 if t < t0 - S1(60) else 1.09); assert len(s) == 1 and r[0]["ok"] and S1(0) <= s[0][0] - t0 <= S1(5), (win, d, r, s and s[0][0] - t0)
+def test_one_more_look_after_the_mark(M, tmp_path):
+    """印のファイルを作るのに手間取った間に、倍率が下がった・止めるファイルが置かれた → 送らない"""
+    real, box = M.take, {}; a = "2027-01-12T17:00:00.000Z"; M.take = lambda *x: (box["q"].on(frame(CAD, 1.38, M.now(), a, "1.85"), M.now()), real(*x))[1]; hook = lambda q, t: box.update(q=q)
+    r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, 12), (2027, 1, 13, 1, 54), hook=hook); assert not s and [x["note"] for x in r] == ["倍率が 1.85"] and os.path.exists(M.mark(str(tmp_path / "o" / "standby"), D(2027, 1, 12), "H"))
+    M.take = lambda *x: (open(tmp_path / "mid_off.txt", "w").close(), real(*x))[1]; r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, 13), (2027, 1, 14, 1, 54)); assert not s and [x["note"] for x in r] == ["off のファイルがある"]
+def test_success_without_a_number(M, tmp_path):
+    """成功の返事に取引の番号が無い。買えているはずなので出し直さず、履歴で見つける"""
+    for d, x in ((11, {}), (12, {"order_properties": {"strike": "1.38"}, "trade": None})): r, s, q = go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 54), rest=lambda i, b: (200, {"status": "success", "data": x})); assert len(s) == 1 and not r[-1]["ok"] and r[-1]["note"].startswith("返事なし(成功の返事に") and trades(tmp_path)[-1]["trade_id"] == ""
+    clk = Clock(2027, 1, 13, 2, 5); M.now = M.sh.now = clk.now; M.sh.rest = lambda p, k, b=None, timeout=10: (200, {"data": {"results": [{"trade_action_id": 8, "contract": CAD, "status": "Closed", "start_time": "2027-01-12T16:55:01Z"}]}}); assert M.results("k", q.log, str(tmp_path / "o" / "standby"), r, "nyn", D(2027, 1, 12), sleep=clk.sleep) == (1, 0)
 def test_numbers_that_are_not_numbers(M, tmp_path):
     f = lambda d, **k: go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 54), **k); r, s, _ = f(12, pay="NaN"); assert not s and "読めない" in r[0]["note"]; r, s, q = f(13, price=lambda t: float("nan") if t.second % 2 else 1.38); assert len(s) == 1 and all(x[1] == 1.38 for x in q.hist["USDCAD"])
     r, s, _ = f(14, rest=lambda i, b: (200, {"status": "success", "data": {"trade": 9, "order_properties": json.dumps({"strike": "1.381"})}})); assert r[-1]["ok"] and trades(tmp_path)[-1]["strike"] == "1.381"; r, s, _ = f(18, rest=lambda i, b: (200, {"status": "success", "data": {"trade": 9, "order_properties": [1]}})); assert r[-1]["ok"] and trades(tmp_path)[-1]["trade_id"] == "9"
@@ -123,8 +163,62 @@ def test_power_cut_after_sending(M, tmp_path):
     for x in (d, D(2027, 1, 13)):
         with pytest.raises(RuntimeError): go(M, tmp_path, "nyn", x, (2027, 1, x.day + 1, 1, 54), rest=boom)
     assert not trades(tmp_path); r, s, _ = go(M, tmp_path, "nyn", d, (2027, 1, 13, 1, 54)); assert not s and not r; clk = Clock(2027, 1, 14, 2, 5); M.now = M.sh.now = clk.now; M.sh.rest = lambda p, k, b=None, timeout=10: (200, {"data": {"results": [H(31, "2027-01-12T16:55:01.500Z"), H(32, "2027-01-12T16:59:30Z")]}})
-    assert M.results("k", log, str(o), [], "nyn", D(2027, 1, 13), sleep=clk.sleep) == (1, 0); x = trades(tmp_path); assert len(x) == 1 and (x[0]["leg"], x[0]["local_day"], x[0]["day"], x[0]["ok"], x[0]["send_jst"]) == ("H", "2027-01-12", "2027-01-13", "0", "01:55:01.500") and x[0]["note"].startswith("返事なし(前の起動が"); assert [y["trade_action_id"] for y in table(o / "mid_results_demo.csv")] == ["31"]
+    assert M.results("k", log, str(o), [], "nyn", D(2027, 1, 13), sleep=clk.sleep) == (1, 0); x = trades(tmp_path); assert len(x) == 1 and (x[0]["leg"], x[0]["local_day"], x[0]["day"], x[0]["ok"], x[0]["send_jst"]) == ("H", "2027-01-12", "2027-01-13", "0", "01:55:01.500") and x[0]["note"].startswith("返事なし(注文の表に無い取引が"); assert [y["trade_action_id"] for y in table(o / "mid_results_demo.csv")] == ["31"]
     assert M.results("k", log, str(o), [], "nyn", D(2027, 1, 13), sleep=clk.sleep) == (0, 0) and len(trades(tmp_path)) == 1
+def test_stopped_between_two_tries(M, tmp_path):
+    """断られて出し直している途中で止まった。表には断りの行だけが残るが、最後の 1 回が買えていれば、次の回が履歴で見つけて行を足す。全部断られただけの日には、何も足さない"""
+    o = tmp_path / "o" / "standby"; n = []; log = M.sh.Log(str(tmp_path / "l.jsonl")); H = lambda i, t: {"trade_action_id": i, "contract": CAD, "status": "Closed", "start_time": t, "expiration_time": "2027-01-12T17:00:00.000Z"}
+    def cut(i, b):
+        if i < 3: return no(213)
+        raise RuntimeError("電源が切れた")
+    with pytest.raises(RuntimeError): go(M, tmp_path, "nyn", D(2027, 1, 12), (2027, 1, 13, 1, 54), rest=cut)
+    go(M, tmp_path, "nyn", D(2027, 1, 13), (2027, 1, 14, 1, 54), rest=lambda i, b: no(210)); assert [x["codes"] for x in trades(tmp_path)] == ["213", "213", "210"]; clk = Clock(2027, 1, 14, 2, 5); M.now = M.sh.now = clk.now; M.sh.rest = lambda p, k, b=None, timeout=10: n.append(1) or (200, {"data": {"results": [H(41, "2027-01-12T16:55:03Z")]}})
+    assert M.results("k", log, str(o), [], "nyn", D(2027, 1, 13), sleep=clk.sleep) == (1, 0) and len(n) == 1; x = trades(tmp_path); assert len(x) == 4 and x[-1]["local_day"] == "2027-01-12" and x[-1]["note"].startswith("返事なし(注文の表に無い") and M.results("k", log, str(o), [], "nyn", D(2027, 1, 13), sleep=clk.sleep) == (0, 0) and len(trades(tmp_path)) == 4
+def test_tables_locked_while_buying(M, tmp_path):
+    """注文の表も控えも書けない間に買えた。判定の後に書けるようになっていれば、履歴から行を足す。結果の表に先に書けていた時も同じ"""
+    o = tmp_path / "o" / "standby"; real = M.sh.add_csv; H = lambda i, d: {"trade_action_id": i, "contract": CAD, "status": "Closed", "start_time": f"2027-01-{d}T16:55:01Z", "expiration_time": f"2027-01-{d}T17:00:00.000Z"}
+    def add(p, h, rows):
+        if "mid_trades_demo" in p: raise PermissionError(13, "Permission denied")
+        return real(p, h, rows)
+    for d, again in ((12, False), (13, True)):
+        M.sh.add_csv = add; r, s, q = go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 54), rest=lambda i, b: ok(d)); assert r[-1]["ok"] and len(trades(tmp_path)) == d - 12; clk = Clock(2027, 1, d + 1, 2, 5); M.now = M.sh.now = clk.now; M.sh.rest = lambda p, k, b=None, timeout=10: (200, {"data": {"results": [H(100 + d, d)]}})
+        if again: assert M.results("k", q.log, str(o), r, "nyn", D(2027, 1, d), sleep=clk.sleep) == (1, 0) and len(trades(tmp_path)) == 1
+        M.sh.add_csv = real; assert M.results("k", q.log, str(o), [] if again else r, "nyn", D(2027, 1, d), sleep=clk.sleep)[1] == 0; x = trades(tmp_path); assert len(x) == d - 11 and x[-1]["local_day"] == f"2027-01-{d}" and x[-1]["note"].startswith("返事なし(注文の表に無い")
+    assert [x["trade_action_id"] for x in table(o / "mid_results_demo.csv")] == ["112", "113"]
+def test_history_that_fails_with_http_200(M, tmp_path):
+    """履歴の答えが http 200 でも、中身が失敗なら、読めなかったのと同じ。決まりの回数だけ聞き、記録に残す"""
+    o = tmp_path / "o" / "standby"; r, s, q = go(M, tmp_path, "nyn", D(2027, 1, 12), (2027, 1, 13, 1, 54), rest=lambda i, b: (502, {}))
+    for k, bad in enumerate(({"status": "fail", "errors": [{"errorCode": 1}], "data": None}, None, [], {"data": {"results": "x"}}), 1): n = []; clk = Clock(2027, 1, 13, 2, 5); M.now = M.sh.now = clk.now; M.sh.rest = lambda p, kk, b=None, timeout=10: n.append(1) or (200, bad); assert M.results("k", q.log, str(o), r, "nyn", D(2027, 1, 12), sleep=clk.sleep) == (0, 0) and len(n) == 4 and sum('"history_http"' in x for x in open(tmp_path / "l.jsonl", encoding="utf-8")) == 4 * k, bad
+def test_thursday_evening_is_still_found_on_monday(M, tmp_path):
+    t0 = M.local("l13", D(2027, 1, 14), 12, 59); go(M, tmp_path, "l13", D(2027, 1, 14), (2027, 1, 14, 21, 44), price=lambda t: 1.06 if t < t0 - S1(200) else 1.0599, rest=lambda i, b: (502, {})); clk = Clock(2027, 1, 18, 22, 12); M.now = M.sh.now = clk.now; x = {"trade_action_id": 8, "contract": "EURUSD|FD|300S|HIGHLOW|HIGH", "status": "Closed", "start_time": "2027-01-14T12:59:01Z", "expiration_time": "2027-01-14T13:04:01Z"}
+    M.sh.rest = lambda p, k, b=None, timeout=10: (200, {"data": {"results": [x] if M.when(x["start_time"]) >= M.when(b["reportFromTime"]) else []}}); assert M.results("k", M.sh.Log(str(tmp_path / "l.jsonl")), str(tmp_path / "o" / "standby"), [], "l13", D(2027, 1, 18), sleep=clk.sleep) == (1, 0)
+FULL = {"type": "snapshot_complete", "stream": "contracts"}
+def test_missing_or_closed_product_is_the_brokers_side(M, tmp_path):
+    """商品が並んでいない・受付が閉じている日は、値が 1 件も来なくても、業者の側の理由で残す。一覧が途中まで・線が切れた後・値だけが来ない・時計がずれている日は、こちらの側のまま"""
+    e = lambda d: f"2027-01-{d}T17:00:00.000Z"; at = lambda d, x: M.local("nyn", D(2027, 1, d), 11, 55) + S1(x); NO, GONE = "値が届かず、業者の時計との差が分からない", "判定の時刻が合う商品が無い"
+    def f(d, **k): r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 54), **k); assert not s and len(r) == 1; return r[0]["note"]
+    once = lambda d, **k: (lambda n: lambda q, t: n or (n.append(1), q.on(frame(CAD, 1.38, T(2027, 1, 9, 6, 59), e(d), **k))))([])   # 休みの日に 1 件だけ来る、古い値
+    assert f(12, feed=False, offers=[offer(EUR, e(12)), FULL]) == GONE and f(13, feed=False, offers=[offer(CAD, e(13), status="Unknown"), FULL]) == "受付が Unknown" and f(14, feed=False, hook=once(14, status="Unknown")) == "受付が Unknown" and f(18, feed=False, hook=once(18, pay="1.85")) == "倍率が 1.85" and f(19, feed=False, offers=[FULL]) == GONE
+    assert f(20, feed=False, offers=[offer(EUR, e(20))]) == NO and f(21, feed=False, offers=[offer(EUR, e(21)), FULL], back=[at(21, -5)]) == NO and f(25, feed=False, offers=[offer(CAD, e(25)), FULL]) == NO and f(26, feed=False) == NO
+    assert f(27, feed=False, offers=[offer(EUR, e(27)), FULL], back=[at(27, 60)]) == GONE   # 無いと分かった後に線が切れても、その理由のまま
+    n = []; assert f(28, feed=False, offers=[offer(CAD, e(28), status="Cut Off"), FULL], hook=lambda q, t: t > at(28, 60) and not n and (n.append(1), q.on_offer(offer(CAD, e(28))))) == NO   # 途中で開いたのに、値が来ない
+    assert f(11, off=4.0, status="Unknown").startswith("業者の時計との差")
+    x = [y for y in trades(tmp_path) if y["local_day"] == "2027-01-13"][0]; assert (x["status_seen"], x["payout_seen"], x["try"], x["send_jst"]) == ("Unknown", "1.9", "0", "")
+def test_reason_seen_before_a_cut_is_kept(M, tmp_path):
+    """閉じているのを待つ間に線が切れて、時間までに戻らない。断られた後に閉じて、値も止まる"""
+    at = lambda d, x: M.local("nyn", D(2027, 1, d), 11, 55) + S1(x); f = lambda d, **k: go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 54), **k)
+    for d, k, w in ((12, dict(status="Cut Off"), "受付が Cut Off"), (13, dict(pay=None), "倍率が読めない(None)"), (14, dict(cut=lambda t: "2027-01-14T16:54:00Z"), "締め切りの後"), (18, dict(exps=["2027-01-18T18:00:00.000Z"]), "判定の時刻が合う商品が無い")): r, s, q = f(d, quiet=lambda t: t > at(d, 60), back=[at(d, 75)], **k); assert q.cuts == 1 and not s and [x["note"] for x in r] == [w]
+    r, s, q = f(25, offers=[offer(CAD, "2027-01-25T17:00:00.000Z", status="Cut Off"), FULL], quiet=lambda t: t < at(25, 20), back=[at(25, 10)], exps=["2027-01-25T18:00:00.000Z"]); assert not s and [x["note"] for x in r] == ["受付が Cut Off"]   # 閉じていると分かった後に切れて、戻った後は、別の判定時刻の商品だけが届く
+    r, s, _ = f(19, status=lambda t: "Open" if t < at(19, 3) else "Cut Off", quiet=lambda t: t > at(19, 4), rest=lambda i, b: no(213)); assert 2 <= len(s) <= 5 and r[-1]["note"] == "受付が Cut Off"
+    r, s, _ = f(20, status=lambda t: "Cut Off" if t < at(20, 5) else "Open", quiet=lambda t: t > at(20, 9), rest=lambda i, b: no(213)); assert s and r[-1]["note"] == "時間切れ"   # 開いて 1 度は送れた。その後は値が来ないだけ = 断られた日
+def test_euro_up_on_a_closed_day(M, tmp_path):
+    """G は、比べる値が無ければ、受付が閉じていても「条件が分からない日」。条件に合う日に閉じれば、業者の側の理由"""
+    f = lambda d, **k: go(M, tmp_path, "l13", D(2027, 1, d), (2027, 1, d, 21, 44), **k); t0 = lambda d: M.local("l13", D(2027, 1, d), 12, 59); r, s, _ = f(12, feed=False, offers=[offer(E5, "", status="Unknown"), FULL]); assert not s and r[0]["note"] == "比べる値が無い" and trades(tmp_path)[-1]["status_seen"] == "Unknown"
+    for d, lo, w in ((13, 1.0599, "受付が Suspended"), (14, 1.0601, "条件に合わない日(直前に下げていない)")): r, s, _ = f(d, price=lambda t: 1.06 if t < t0(d) - S1(200) else lo, status=lambda t: "Open" if t < t0(d) - S1(1) else "Suspended", quiet=lambda t: t > t0(d)); assert not s and [x["note"] for x in r] == [w]
+def test_off_file_comes_before_the_payout(M, tmp_path):
+    """止めている間は、倍率が低くても、商品が無くても、止めた日として残す(良い日だけが数えられない、という偏りを作らない)"""
+    p = tmp_path / "mid_off.txt"; p.write_text(""); f = lambda d, **k: go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 54), **k); assert [f(d, **k)[0][-1]["note"] for d, k in ((12, {}), (13, dict(pay="1.85")), (14, dict(status="Closed")), (18, dict(feed=False, offers=[FULL])))] == ["off のファイルがある"] * 4; os.remove(p)
+    t0 = M.local("nyn", D(2027, 1, 19), 11, 55); r, s, _ = f(19, rest=lambda i, b: no(213), pay=lambda t: "1.9" if t < t0 + S1(5) else "1.85", hook=lambda q, t: t >= t0 + S1(5) and p.write_text("")); assert s and r[-1]["note"] == "off のファイルがある"
 def test_low_payout_or_missing_product(M, tmp_path):
     f = lambda d, **k: go(M, tmp_path, "nyn", D(2027, 1, d), (2027, 1, d + 1, 1, 54), **k); r, s, _ = f(11, pay="1.85"); assert not s and "倍率が 1.85" in r[0]["note"]; r, s, _ = f(12, exps=["2027-01-12T18:00:00.000Z"]); assert not s and "判定の時刻" in r[0]["note"]; r, s, _ = f(13, status="Closed"); assert not s and "受付" in r[0]["note"]
     lim = M.local("nyn", D(2027, 1, 14), 11, 56); r, s, _ = f(14, status=lambda t: "Open" if t >= lim else "Suspended"); assert len(s) == 1 and lim <= s[0][0] <= lim + S1(2)   # 受付が開くまで待つ
@@ -158,7 +252,23 @@ def test_short_cut_forgets_the_old_payout(M, tmp_path):
     """18 秒だけ切れて、その間に倍率が下がり(受付が止まり)、つないだ直後の 1 件だけは古い中身"""
     for d, k in ((D(2027, 1, 12), dict(pay=1)), (D(2027, 1, 13), dict(status=1))):
         t0 = M.local("nyn", d, 11, 55); b = t0 + S1(2); g = lambda x, y: lambda t: x if t < b + S1(0.4) else y; r, s, _ = go(M, tmp_path, "nyn", d, (2027, 1, d.day + 1, 1, 50), quiet=lambda t: t0 - S1(18) < t < b, back=[b], **({"pay": g("1.9", "1.85")} if "pay" in k else {"status": g("Open", "Suspended")})); assert not s and ("倍率が 1.85" if "pay" in k else "受付が Suspended") in r[-1]["note"]
-    d = D(2027, 1, 14); b = M.local("nyn", d, 11, 54, 50); r, s, q = go(M, tmp_path, "nyn", d, (2027, 1, 15, 1, 50), quiet=lambda t: b - S1(5) < t < b, back=[b], exps=[], offers=[offer(CAD, "2027-01-14T17:00:00.000Z")]); assert not s   # つなぎ直した後は、切れる前の一覧では決めない
+    d = D(2027, 1, 14); b = M.local("nyn", d, 11, 54, 50); want, other = "2027-01-14T17:00:00.000Z", "2027-01-14T18:00:00.000Z"; f = lambda d, **k: go(M, tmp_path, "nyn", d, (2027, 1, d.day + 1, 1, 50), quiet=lambda t: b - S1(5) < t < b, back=[b], **k)
+    r, s, q = f(d, exps=lambda t: [want, other] if t < b else [other], offers=[offer(CAD, want)]); assert q.cuts == 1 and not s and r[-1]["note"] == "つなぎ直した後、この商品の知らせがまだ届かない"   # 戻った後は、別の判定時刻の商品だけが届く。切れる前の知らせでも、切れる前の一覧でも決めない
+    d = D(2027, 1, 18); b = M.local("nyn", d, 11, 54, 50); r, s, q = f(d, exps=["2027-01-18T18:00:00.000Z"], offers=[offer(CAD, "2027-01-18T18:00:00.000Z")]); assert not s and r[-1]["note"] == "判定の時刻が合う商品が無い"   # 一覧にも無かった日は、業者の側の理由
+def test_line_cut_while_resending(M, tmp_path):
+    """出し直しの途中で線が切れ、戻った時には倍率が下がっている・受付が止まっている。切れる前に見た商品のまま送らない(H・A・G とも)"""
+    lost = (None, {"error": "URLError(timed out)"})
+    for win, d, k, lo, why in (("nyn", D(2027, 1, 12), "pay", ("1.9", "1.85"), "倍率が 1.85"), ("nyn", D(2027, 1, 13), "status", ("Open", "Suspended"), "受付が Suspended"), ("l13", D(2027, 1, 15), "pay", ("1.9", "1.85"), "倍率が 1.85"), ("l13", D(2027, 1, 12), "status", ("Open", "Suspended"), "受付が Suspended")):
+        t0 = M.local(win, d, *M.LEG[M.leg_of(win, d)]["at"]); b = t0 + S1(14); z = (t0 - S1(900)).astimezone(J); px = (lambda t: 1.06 if t < t0 - S1(200) else 1.0599) if win == "l13" else (lambda t: 1.38)
+        r, s, _ = go(M, tmp_path, win, d, (z.year, z.month, z.day, z.hour, z.minute, z.second), price=px, rest=lambda i, x: lost if M.now() < b else ok(i), quiet=lambda t: t0 - S1(0.3) < t < b, back=[b], **{k: lambda t: lo[0] if t < b - S1(1) else lo[1]}); assert s and s[-1][0] < b and not any(x["ok"] for x in r) and r[-1]["note"] == why, (win, k, r[-1]["note"])
+def test_too_many_requests_with_a_number(M, tmp_path):
+    """混みすぎ(429)は、受け付けていない。番号が付いていても出し直す。ただし、量の上限などの番号なら止める"""
+    r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, 12), (2027, 1, 13, 1, 54), rest=lambda i, b: (429, {"status": "fail", "errors": [{"errorCode": 429}]}) if i < 3 else ok(i)); assert len(s) == 3 and r[-1]["ok"] and [x["note"] for x in trades(tmp_path)] == ["", "", ""]
+    r, s, _ = go(M, tmp_path, "nyn", D(2027, 1, 13), (2027, 1, 14, 1, 54), rest=lambda i, b: (429, {"errors": [{"errorCode": 210}]})); assert len(s) == 1
+def test_answer_time_when_the_pc_clock_is_corrected(M, tmp_path):
+    """返事を待つ間に PC の時計が直されても、返事までの時間と、出し直しの間隔は狂わない"""
+    for d, v in ((D(2027, 1, 12), -2.9), (D(2027, 1, 13), 2.9)):
+        t0 = M.local("nyn", d, 11, 55); r, s, _ = go(M, tmp_path, "nyn", d, (2027, 1, d.day + 1, 1, 50), rest=lambda i, b: no(213) if i < 3 else ok(i), off=lambda t: 0 if t < t0 + S1(0.25) else v); g = [(b[0] - a[0]).total_seconds() for a, b in zip(s, s[1:])]; x = [int(y["resp_ms"]) for y in trades(tmp_path)][-3:]; assert len(s) == 3 and all(190 <= y <= 210 for y in x) and all(1.1 <= y <= 1.5 for y in g), (v, x, g)
 def test_reason_is_kept_while_the_table_is_locked(M, tmp_path):
     real = M.sh.add_csv; bad = []
     def add(p, h, rows):
@@ -276,12 +386,26 @@ def test_list_cut_in_the_middle(M, tmp_path):
     c, n, a = run(4.5, [2]); p = tmp_path / "o" / "standby" / f"mid_list_demo_{a:%Y%m%d}.csv"; assert (c, n) == (0, 2) and len(table(p)) == 4; os.remove(p); c, n, a = run(1.5, [2, 2]); assert (c, n) == (13, 1) and len(table(p)) == 2   # 途中までしか届かなかった時は、番号で分かる
 def test_check_while_the_market_is_closed(M, tmp_path, capsys):
     real = M.sh.watch; M.sh.watch = lambda k, q, log, until, names: real(k, q, log, M.now() + S1(1), names); E = {"1H": "2027-01-12T17:00:00.000Z"}
-    for kw, code, warn in ((dict(status="Unknown", still=True), 4, False), (dict(status="Unknown", late=59482), 4, False), (dict(late=5), 0, True), (dict(still=True), 8, False)): B = Broker(E, **kw); assert serve(M, B, lambda: M.main(["--check"])) == code, kw; assert ("時刻を同期" in capsys.readouterr().out) == warn, kw
+    for kw, code, warn in ((dict(status="Unknown", still=True), 4, False), (dict(status="Unknown", late=59482), 4, False), (dict(late=5), 14, True), (dict(late=-5), 14, True), (dict(late=1), 0, False), (dict(still=True), 8, False)): B = Broker(E, **kw); assert serve(M, B, lambda: M.main(["--check"])) == code, kw; assert ("時刻を同期" in capsys.readouterr().out) == warn, kw
 def test_off_file_from_before_the_window_still_leaves_a_reason(M, tmp_path):
     t = dt.datetime.now(J); base = t.replace(microsecond=0) + S1(3); M.local = lambda win, d, h, m, s=0: {(11, 55, 0): base, (11, 57, 20): base + S1(3), (12, 0, 0): base + S1(3)}[(h, m, s)]; M.window = lambda win, t: (base - S1(3), base + S1(3), D(2027, 1, 12)); M.held = lambda *a: []; open(tmp_path / "short_off.txt", "w").close()
     M.AFTER = 0; B = Broker({"1H": Z(base + S1(3))}); assert serve(M, B, lambda: M.main(["--window", "nyn"])) == 0; x = trades(tmp_path); assert [y["note"] for y in x] == ["off のファイルがある"] and x[0]["send_jst"] == ""
+def test_a_stumble_leaves_a_reason(M, tmp_path):
+    """買う所でつまずいた(思わぬ失敗)。値の記録は続き、理由の行が 1 つ残る。送った後なら、履歴で見つけて行を足す"""
+    def run(day, rest):
+        base = dt.datetime.now(J).replace(microsecond=0) + S1(3); M.local = lambda win, d, h, m, s=0: {(11, 55, 0): base, (11, 57, 20): base + S1(2), (12, 0, 0): base + S1(2)}[(h, m, s)]; M.window = lambda win, t: (base - S1(3), base + S1(2), day); M.held = lambda *a: []; M.AFTER = 0; M.sh.rest = lambda p, k, b=None, timeout=10: rest(p, base)
+        n = len(trades(tmp_path)); assert serve(M, Broker({"1H": Z(base + S1(2))}), lambda: M.main(["--window", "nyn"])) == 0; return trades(tmp_path)[n:]
+    real = M.condition; M.condition = lambda *a: 1 / 0; x = run(D(2027, 1, 12), lambda p, b: pytest.fail("送った")); assert [y["note"] for y in x] == ["つまずいた(ZeroDivisionError('division by zero'))"] and (x[0]["leg"], x[0]["send_jst"], x[0]["try"], x[0]["ok"]) == ("H", "", "0", "0"); M.condition = real
+    def rest(p, b):
+        if p.endswith("buy"): raise RuntimeError("a,b")
+        return 200, {"data": {"results": [{"trade_action_id": 9, "contract": CAD, "status": "Closed", "start_time": Z(b + S1(0.5)), "expiration_time": Z(b + S1(2))}]}}
+    x = run(D(2027, 1, 13), rest); assert len(x) == 2 and x[0]["note"] == "つまずいた(RuntimeError('a b'))" and x[1]["note"].startswith("返事なし(注文の表に無い") and x[1]["send_jst"]
 def test_the_installer_says_the_first_day(M):
-    s = open(os.path.join(HERE, "m.ps1"), encoding="utf-8").read(); assert f"買うのは {M.FIRST_BUY.month}/{M.FIRST_BUY.day} の夜から {M.LAST_BUY.month}/{M.LAST_BUY.day} まで" in s and s.rstrip().endswith("# end") and not s.startswith("\ufeff"); w = open(os.path.join(HERE, "to_mid.ps1"), encoding="utf-8").read(); assert w.startswith("\ufeff") and "@('to_short.py','to_mid.py','to_mid.ps1')" in w
+    s = open(os.path.join(HERE, "m.ps1"), encoding="utf-8").read(); assert f"買うのは {M.FIRST_BUY.month}/{M.FIRST_BUY.day} の夜から {M.LAST_BUY.month}/{M.LAST_BUY.day} まで" in s and s.rstrip().endswith("# end") and not s.startswith("\ufeff"); w = open(os.path.join(HERE, "to_mid.ps1"), encoding="utf-8").read(); assert w.startswith("\ufeff") and "@('to_short.py','to_mid.py','to_mid.ps1')" in w and all(x.count("Move-Item") == x.count("Move-Item -Force -ErrorAction Stop") == 1 for x in (s, w))
+    days = [M.FIRST_BUY + dt.timedelta(days=i) for i in range((M.LAST_BUY - M.FIRST_BUY).days + 1)]; jst = lambda win, d, *t: M.local(win, d, *t)   # 画面に書いた「買わない朝」と「夏の時刻に変わる日」が、プログラムの決まりと同じか
+    rest = [jst("nyn", d, 11, 55) for d in days if d.weekday() < 5 and M.leg_of("nyn", d) is None and d < M.LAST_BUY]; assert f"月末の {'・'.join(f'{x.month}/{x.day}' for x in rest)} の朝は買いません" in s
+    a = next(x for d in days if d.weekday() < 5 for x in [jst("nyn", d, 11, 55)] if x.hour == 0); b = next(x for d in days if d.weekday() < 5 for x in [jst("l13", d, 12, 59)] if x.hour == 20); assert f"ドルカナダが {a.month}/{a.day} から {a:%-H:%M}、ユーロドルが {b.month}/{b.day} から {jst('l13', D(2027, 4, 2), 12, 50):%-H:%M}(金曜)と {b:%-H:%M}(月〜木)" in s
+    codes = re.search(r"if \(@\(([\d, ]+)\) -notcontains \$code\)", s)[1]; assert codes == "0, 4, 7, 14" and "$code -eq 14" in s and "$code -eq 7" in s
 def test_closed_or_unreachable(M, tmp_path):
     a = dt.datetime.now(J); M.window = lambda win, t: (a, a + S1(0.6), D(2027, 1, 9)); M.FIRST_BUY = D(2030, 1, 1); assert M.main(["--window", "nyn"]) in (5, 12)
     M.window = lambda win, t: (dt.datetime.now(J), dt.datetime.now(J) + S1(0.6), D(2027, 1, 12)); assert M.main(["--window", "nyn"]) == 5; B = Broker({}); B.h = quiet_broker; assert serve(M, B, lambda: M.main(["--window", "nyn"])) == 4

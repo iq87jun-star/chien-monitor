@@ -1,10 +1,10 @@
 """Q306: お試し口座で 1 日 1 本ずつ買う H・A・G(to_mid.py)の記録を読む。登録文面(ideas.csv の Q306)どおり。勝率は数えない(勝率は Q303 = q303_forward.py が公開の値で数える)。
 使い方:
-  q306_demo_mid.py day <standby> <日付 YYYY-MM-DD(日本)>                毎朝の確かめ: 動くはずの窓が動いたか、注文と記録に気になる所が無いか(まだ終わっていない窓は見ない。朝は、前の日と今日の 2 回動かす)
+  q306_demo_mid.py day <standby> <日付 YYYY-MM-DD(日本)> [次の日付 …]   毎朝の確かめ: 動くはずの窓が動いたか、注文と記録に気になる所が無いか(まだ終わっていない窓は見ない。朝は、前の日と今日の 2 つを渡す)
   q306_demo_mid.py sum <standby>                                        脚ごとの、ここまでの日数と (a)(b)(c)(途中で見てよい数だけ)
   q306_demo_mid.py judge <H|A|G> <standby> <FXCM の置き場,…> <Deriv の足の置き場,…(無ければ -)> [--go] [--final] [--try]   決めた日数がそろった後に 1 回だけ。--go が無ければ、材料がそろっているかを言うだけ。--final = 足りない値や履歴が、もうそろわないと確かめた時だけ
 登録の文の読み方で、決めておいたことは README 追補451(最初の記録より前に書いた)。
-材料: mid_runs.csv(起動)、mid_trades_demo.csv(注文と、買わなかった理由)、mid_results_demo.csv(履歴。そこに無い取引は、to_live.py が同じ口座の履歴を写した live_trades_demo.csv から番号で拾う)、mid_ticks_demo_*(1 秒ごとの業者の値)、FXCM の 1 分足"""
+材料: mid_runs.csv(起動)、mid_trades_demo.csv(注文と、買わなかった理由)、mid_results_demo.csv(履歴。そこに無い取引は、to_live.py が同じ口座の履歴を写した live_trades_demo.csv から拾う。番号が分かっていれば番号で、返事が無かった注文は銘柄・向き・時刻で)、mid_ticks_demo_*(1 秒ごとの業者の値)、FXCM の 1 分足"""
 import collections, datetime as dt, glob, json, os, statistics as st, sys
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import short_files as F
@@ -37,18 +37,19 @@ def table(root):
     for r in F.both(root, "mid_trades_demo"):
         if r["leg"] in LEG: g[(r["leg"], r["local_day"])].append(r)
     for (leg, d), x in g.items():
-        ok = list(dict.fromkeys(r["trade_id"] for r in x if r["ok"] == "1")); note = x[-1]["note"]; sent = [r for r in x if went(r)]
-        k = "買えた" if ok else "返事なし" if any("返事なし" in r["note"] for r in x) else "倍率・商品" if any(r["note"].startswith(SHOP) for r in x) else "断られた" if sent else "条件" if note.startswith("条件に合わない") else "こちら"
+        ok = list(dict.fromkeys(r["trade_id"] for r in x if r["ok"] == "1")); sent = [r for r in x if went(r)]
+        k = "買えた" if ok else "返事なし" if any("返事なし" in r["note"] for r in x) else "倍率・商品" if any(r["note"].startswith(SHOP) for r in x) else "断られた" if sent else "条件" if any(r["note"].startswith("条件に合わない") for r in x) else "こちら"
         o[leg][D.fromisoformat(d)] = (k, ok, x)
     return o
 def history(root):
-    H = {r["trade_action_id"]: r for r in F.both(root, "mid_results_demo")}; ids = {r["trade_id"] for r in F.both(root, "mid_trades_demo") if r["ok"] == "1"} - set(H)
-    return {**{r["trade_action_id"]: r for r in F.both(root, "live_trades_demo") if r["trade_action_id"] in ids and str(r["status"]).lower() == "closed"}, **H}
+    """取引の番号 → 履歴の行。この実測が書いた結果の表に無い取引は、to_live.py の写し(終わった取引だけ)から拾う"""
+    H = {r["trade_action_id"]: r for r in F.both(root, "mid_results_demo")}; C = {r["trade_action_id"]: r for r in F.both(root, "live_trades_demo") if str(r["status"]).lower() == "closed"}; T = table(root)
+    more = [C.get(i) for g in T.values() for x in g.values() for i in x[1]] + [found(k, d, x, C) for k in T for d, x in T[k].items() if x[0] == "返事なし" and not found(k, d, x, H)]; return {**{r["trade_action_id"]: r for r in more if r}, **H}
 def found(leg, d, x, H):
-    """その日に買えた取引の、履歴の行(2 本買えた日は、最初の 1 本)。返事が無かった注文は、同じ銘柄・同じ向きで、狙った時刻の 10 秒前から 4 分後までに始まった取引を当てる"""
+    """その日に買えた取引の、履歴の行(2 本買えた日は、最初の 1 本)。返事が無かった注文は、同じ銘柄・同じ向きで、狙った時刻の 10 秒前から 4 分後までに始まった取引(2 つあれば、早いほう)を当てる"""
     L = LEG[leg]
     if x[0] != "返事なし": return H.get(x[1][0]) if x[1] else None
-    a = at(d, L["z"], *L["at"]); return next((r for r in H.values() if r["contract"].startswith(L["p"] + "|") and r["contract"].endswith("HIGH" if L["up"] else "LOW") and F.when(r["start_time"]) and -10 <= (F.when(r["start_time"]) - a).total_seconds() <= 240), None)
+    a = at(d, L["z"], *L["at"]); return min((r for r in H.values() if r["contract"].startswith(L["p"] + "|") and r["contract"].endswith("HIGH" if L["up"] else "LOW") and F.when(r["start_time"]) and -10 <= (F.when(r["start_time"]) - a).total_seconds() <= 240), key=lambda r: F.when(r["start_time"]), default=None)
 def counted(leg, T): return sorted(d for d, x in T[leg].items() if x[0] in ("買えた", "倍率・商品", "断られた", "返事なし"))
 def parts(leg, days, T, H):
     """(a)(b)(c) の数。days = 数える日"""
@@ -61,7 +62,7 @@ def lines(leg, P):
     L = LEG[leg]; a = "○" if len(P["shop"]) <= L["bad"] else "×"; b = "×" if P["low"] else "○" if P["pay"] and None not in P["pay"] else "?"
     c = "?" if not P["sent"] else "×" if 10 * len(P["got"]) < 8 * len(P["sent"]) else "?" if not P["lag"] else "○" if st.median(P["lag"]) <= 3 else "×"; return a, b, c
 def show(leg, P):
-    a, b, c = lines(leg, P); print(f"  (a) 商品と倍率 {a}: 買いたい時刻に 1.90 倍以上で並んでいなかった日 {len(P['shop'])} / {P['n']}(線 {LEG[leg]['bad']} 日まで)"); print(f"  (b) 確定の倍率 {b}: 履歴で見えた {sum(x is not None for x in P['pay'])} / {len(P['pay'])} 本、1.90 倍より低い {len(P['low'])} 本 {dict(collections.Counter(P['pay']))}")
+    a, b, c = lines(leg, P); print(f"  (a) 商品と倍率 {a}: 1.90 倍以上で買える商品が無かった日 {len(P['shop'])} / {P['n']}(線 {LEG[leg]['bad']} 日まで)"); print(f"  (b) 確定の倍率 {b}: 履歴で見えた {sum(x is not None for x in P['pay'])} / {len(P['pay'])} 本、1.90 倍より低い {len(P['low'])} 本 {dict(collections.Counter(P['pay']))}")
     print(f"  (c) 買えたか {c}: 注文を送った {len(P['sent'])} 日のうち {len(P['got'])} 日、狙った秒から約定まで " + (f"真ん中 {st.median(P['lag']):.1f} 秒・一番遅い {max(P['lag']):.1f} 秒" if P["lag"] else "なし") + (f"、断りの番号 {dict(P['codes'])}" if P["codes"] else "")); return a, b, c
 def summary(root):
     T, H = table(root), history(root)
@@ -84,22 +85,26 @@ def day(root, s, now=None):
                 if t0.astimezone(JST).date() == d0 and d.weekday() in ((1, 2, 3, 4, 5) if win == "list" else range(5)) and d <= (LIST_END if win == "list" else BUY[1]): W.append((win, d, t0, t1))
     for win, d, t0, t1 in sorted((w for w in W if w[3] + dt.timedelta(minutes=2) < now), key=lambda x: x[2]):   # まだ終わっていない窓は見ない
         L0 = lambda t: t.astimezone(JST).replace(tzinfo=None); mine = [r for r in R if r[2] == win and dt.datetime.fromisoformat(r[0]) <= L0(t1) and dt.datetime.fromisoformat(r[1]) >= L0(t0)]; name = f"{win} {L0(t0):%H:%M}"
-        if not mine: bad.append(f"{name}: 起動していない(PC が止まっていた・サインインしていない・記録が送られていない、のどれか)"); continue
+        if not mine: bad.append(f"{name}: 起動していない(PC が止まっていた・サインインしていない・記録が送られていない、のどれか)"); bad += [f"{k}: 起動の行は無いが、注文の表には行がある({T[k][d][0]}、送った {sum(map(went, T[k][d][2]))} 回)= 動いた後に止まった" for k in LEG if LEG[k]["win"] == win and d in T[k]]; continue
         bad += [f"{name}: {x[0][11:19]} に起動した回が、番号 {x[4]}({CODE.get(x[4], '?')})" for x in mine if x[4] != "0"]; r = max(mine, key=lambda r: (r[4] == "0", r[1])); print(f"  {name} 起動 {min(x[0] for x in mine)[11:19]} 終わり {r[1][11:19]} v{r[3]} 番号 {r[4]}({CODE.get(r[4], '?')}) {' '.join(r[5:])[:160]}")
-        if r[4] != "0": continue
-        if dt.datetime.fromisoformat(r[1]) < L0(t1) - dt.timedelta(seconds=2): bad.append(f"{name}: 途中で終わった({r[1][11:19]}、決まりは {L0(t1):%H:%M:%S})")
+        fine = r[4] == "0"   # うまく終わった回が無い窓は、下の起動・一覧・値の確かめを飛ばし(番号で分かる)、注文の行だけを見る
+        if fine and dt.datetime.fromisoformat(r[1]) < L0(t1) - dt.timedelta(seconds=2): bad.append(f"{name}: 途中で終わった({r[1][11:19]}、決まりは {L0(t1):%H:%M:%S})")
+        if win == "list" and not fine: continue
         if win == "list": n = len([x for x in F.both(root, f"mid_list_demo_{ymd}") if x["window"] == "list" and x["t_jst"][:2] == f"{L0(t0):%H}"]); print(f"    商品の一覧 {n} 行"); n < 100 and bad.append(f"{name}: 商品の一覧が {n} 行しかない"); continue
         p = "USDCAD" if win == "nyn" else "EURUSD"; got = {x["recv_utc"][:19] for x in F.both(root, f"mid_ticks_demo_{ymd}_{win}") if x["asset"] == p}; full = (t1 - t0).total_seconds(); late = [x for x in mine if dt.datetime.fromisoformat(x[0]) > L0(t0)]; print(f"    {p} の値がある秒 {len(got)} / {full:.0f}")
-        if 10 * len(got) < 5 * full: bad.append(f"{name}: 値が届いた秒が少ない({len(got)} / {full:.0f})")
-        if late and len(late) == len(mine): bad.append(f"{name}: 遅れて始まった({min(x[0] for x in late)[11:19]})")
+        if fine and 10 * len(got) < 5 * full: bad.append(f"{name}: 値が届いた秒が少ない({len(got)} / {full:.0f})")
+        if fine and late and len(late) == len(mine): bad.append(f"{name}: 遅れて始まった({min(x[0] for x in late)[11:19]})")
         for leg in [k for k in LEG if LEG[k]["win"] == win and planned(k, d)]:
             x = T[leg].get(d)
-            if not x: bad.append(f"{leg}: 注文の表に行が無い({d})"); continue
+            if not x: bad += [f"{leg}: 注文の表に行が無い({d})"] * fine; continue
             sent = [r for r in x[2] if r["send_jst"]]; h = found(leg, d, x, H); print(f"    {leg} {d}: {x[0]}・送った {len(sent)} 回・買えた {len(x[1])} 本・番号 {dict(collections.Counter(r['codes'] for r in sent if r['codes']))}・時計の差 {x[2][-1]['clock_off_s']} 秒・条件 {x[2][-1]['cond'] or '-'}・理由 {x[2][-1]['note'] or '-'}・確定の倍率 {h['payout_multiplier'] if h else '-'}")
             if x[0] in ("倍率・商品", "断られた", "返事なし", "こちら"): bad.append(f"{leg}: {x[0]}({x[2][-1]['note'] or x[2][-1]['codes']})")
             if len(x[1]) > 1: bad.append(f"{leg}: 同じ日に {len(x[1])} 本買った")
             if x[1] and not h: bad.append(f"{leg}: 買えた取引が履歴の表に無い")
             if h and (num(h["payout_multiplier"]) or 0) < PAY - 5e-4: bad.append(f"{leg}: 確定の倍率が {h['payout_multiplier'] or '空'}")
+            lag = (F.when(h["start_time"]) - at(d, LEG[leg]["z"], *LEG[leg]["at"])).total_seconds() if h and F.when(h["start_time"]) else 0
+            if lag > 10: bad.append(f"{leg}: 約定が遅い(狙った時刻の {lag:.0f} 秒後)")
+            if lag < -1: bad.append(f"{leg}: 約定が早すぎる(狙った時刻の {-lag:.0f} 秒前)")
             if h and not right_end(leg, d, h): bad.append(f"{leg}: 判定の時刻が決まりと違う({h['expiration_time']})")
     K = collections.Counter()
     for l in (open(f, encoding="utf-8", errors="replace").read().splitlines() if os.path.exists(f := os.path.join(root, f"mid_demo_{ymd}.jsonl")) else []):
@@ -109,6 +114,9 @@ def day(root, s, now=None):
     jd = lambda t: t.astimezone(JST).date() if t else None; ids = {r["trade_id"] for r in F.both(root, "mid_trades_demo") if r["ok"] == "1"}; quiet = {h["trade_action_id"] for k in T for d, v in T[k].items() for h in [found(k, d, v, H)] if v[0] == "返事なし" and h}
     x = [i for i, h in H.items() if i not in ids | quiet and jd(F.when(h["start_time"])) == d0]; x and bad.append(f"注文の表に無い取引が、履歴の表に {len(x)} 本ある")
     print("気になる所:", " / ".join(bad) if bad else "なし"); return bad
+def days(root, *S, now=None):
+    """渡した日付を 1 つずつ見る"""
+    return [(print(s), day(root, s, now))[1] for s in S]
 def judge(leg, root, fx, dv, go=False, trial=False, final=False, today=None):
     """登録の (a)〜(d)。脚ごとに 1 回だけ"""
     L = LEG[leg]; T, H = table(root), history(root); days = counted(leg, T); full = len(days) >= L["need"]; days = days[:L["need"]]; over = (today or dt.datetime.now(JST).date()) > BUY[1]
@@ -140,7 +148,7 @@ def judge(leg, root, fx, dv, go=False, trial=False, final=False, today=None):
         print("  本番の断られ方(レートが動いた時の 213)は、お試しでは分からない。お試しの口座は 213 を出さないので、(c) が ○ でも、本番で買えるとは言えない"); return ans
 if __name__ == "__main__":
     A = [x for x in sys.argv[1:] if not x.startswith("--")]; o = set(sys.argv[1:]) - set(A)
-    if A[:1] == ["day"]: day(*A[1:3])
+    if A[:1] == ["day"] and len(A) > 2: days(*A[1:])
     elif A[:1] == ["sum"]: summary(A[1])
     elif A[:1] == ["judge"] and len(A) == 5 and A[1] in LEG: judge(*A[1:5], go="--go" in o, trial="--try" in o, final="--final" in o)
     else: sys.exit(__doc__)
