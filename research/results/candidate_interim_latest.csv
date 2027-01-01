@@ -1,29 +1,50 @@
-family,symbol,source,months_elapsed,months_with_data,plus_months,cum_pct,state,base,note,2026-10_pct,2026-10_n,2026-10_vs_base
-Thu,XAUUSD,CSV,1,1,0,-1.804,継続(あと 4 勝・残 5 月),,,-1.804,5,
-MonExHol,EURJPY,CSV,1,1,1,0.222,継続(あと 3 勝・残 5 月),Mon EURJPY,,0.222,3,0.193
-MonExHol,GBPJPY,CSV,1,1,1,0.433,継続(あと 3 勝・残 5 月),Mon GBPJPY,,0.433,3,0.016
-MonExHol,USDJPY,CSV,1,1,1,1.056,継続(あと 3 勝・残 5 月),Mon USDJPY,,1.056,3,-0.209
-MonExHol,NZDJPY,CSV,1,1,1,0.578,継続(あと 3 勝・残 5 月),Mon NZDJPY,,0.578,3,0.282
-MonExHol,CHFJPY,CSV,1,1,0,-0.191,継続(あと 4 勝・残 5 月),Mon CHFJPY,,-0.191,3,0.293
-MonExAUNZ,AUDJPY,CSV,1,1,1,0.398,継続(あと 3 勝・残 5 月),Mon AUDJPY,,0.398,2,-0.663
-MonExAUNZ,NZDJPY,CSV,1,1,1,0.28,継続(あと 3 勝・残 5 月),Mon NZDJPY,,0.28,2,-0.016
-MonExJpTue,USDJPY,CSV,1,1,1,1.265,継続(あと 3 勝・残 5 月),Mon USDJPY,,1.265,4,0.0
-MonExJpTue,EURJPY,CSV,1,1,1,0.029,継続(あと 3 勝・残 5 月),Mon EURJPY,,0.029,4,0.0
-MonExJpTue,GBPJPY,CSV,1,1,1,0.417,継続(あと 3 勝・残 5 月),Mon GBPJPY,,0.417,4,0.0
-MonExJpTue,AUDJPY,CSV,1,1,1,1.061,継続(あと 3 勝・残 5 月),Mon AUDJPY,,1.061,4,0.0
-MonExJpTue,NZDJPY,CSV,1,1,1,0.296,継続(あと 3 勝・残 5 月),Mon NZDJPY,,0.296,4,0.0
-MonExJpTue,CADJPY,CSV,1,1,1,1.094,継続(あと 3 勝・残 5 月),Mon CADJPY,,1.094,4,0.0
-MonExJpTue,CHFJPY,CSV,1,1,0,-0.484,継続(あと 4 勝・残 5 月),Mon CHFJPY,,-0.484,4,0.0
-MonExGotobi,Mon7,CSV,1,1,1,0.542,継続(あと 3 勝・残 5 月),,,0.542,3,
-HoldSL10,BTCUSD,再計算,1,1,0,-7.369,継続(あと 4 勝・残 5 月),Hold BTCUSD,,-7.369,31,0.283
-MonIdxIntra,US30,再計算,1,1,1,0.688,継続(あと 3 勝・残 5 月),Mon US30,,0.688,4,
-MonIdxIntra,JP225,再計算,1,1,0,-0.63,継続(あと 4 勝・残 5 月),Mon JP225,,-0.63,4,-1.818
-MonJpyIntra6J,USDJPY,再計算,1,1,1,0.659,継続(あと 3 勝・残 5 月),Mon USDJPY,,0.659,4,-0.606
-MonIdxSession0,US500,再計算,1,1,1,0.785,継続(あと 3 勝・残 5 月),Mon US500,,0.785,4,-0.311
-MonIdxSession0,NAS100,再計算,1,1,1,0.657,継続(あと 3 勝・残 5 月),Mon NAS100,,0.657,4,-0.717
-MonIdxSession0,US30,再計算,1,1,0,-0.006,継続(あと 4 勝・残 5 月),Mon US30,,-0.006,4,
-MonJpySession6J,USDJPY,再計算,1,1,1,0.96,継続(あと 3 勝・残 5 月),Mon USDJPY,,0.96,4,-0.305
-RollGateB2,Roll5,再計算,1,1,1,0.065,継続(あと 3 勝・残 5 月),,,0.065,4,
-MonSkewGate,Mon4,CSV,1,0,0,,継続(あと 4 勝・残 5 月),,,,0,
-MonSkewGate3,Mon3,CSV,1,0,0,,継続(あと 4 勝・残 5 月),,,,0,
-MonBojExit20,Mon4,CSV,1,0,0,,継続(あと 4 勝・残 5 月),,,,0,
+family,symbol,source,months_elapsed,months_with_data,plus_months,cum_pct,state,base,note,2026-10_pct,2026-10_n,2026-10_vs_base,2026-11_pct,2026-11_n,2026-11_vs_base,2026-12_pct,2026-12_n,2026-12_vs_base
+Thu,XAUUSD,CSV,3,3,0,-7.113,棄却確定,,,-1.804,5,,-4.837,3,,-0.599,4,
+MonExHol,EURJPY,CSV,3,3,3,0.638,継続(あと 1 勝・残 3 月),Mon EURJPY,,0.222,3,0.193,0.035,4,0.619,0.38,4,0.0
+MonExHol,GBPJPY,CSV,3,3,1,0.08,継続(あと 3 勝・残 3 月),Mon GBPJPY,,0.433,3,0.016,-0.11,4,0.501,-0.242,4,0.0
+MonExHol,USDJPY,CSV,3,3,2,1.107,継続(あと 2 勝・残 3 月),Mon USDJPY,,1.056,3,-0.209,-0.23,4,0.033,0.281,4,0.0
+MonExHol,NZDJPY,CSV,3,3,2,0.451,継続(あと 2 勝・残 3 月),Mon NZDJPY,,0.578,3,0.282,-0.14,4,0.523,0.014,4,0.0
+MonExHol,CHFJPY,CSV,3,3,1,-0.298,継続(あと 3 勝・残 3 月),Mon CHFJPY,,-0.191,3,0.293,-0.272,4,0.099,0.165,4,0.0
+MonExAUNZ,AUDJPY,CSV,3,3,1,-1.723,継続(あと 3 勝・残 3 月),Mon AUDJPY,,0.398,2,-0.663,-1.185,5,0.0,-0.939,3,-0.507
+MonExAUNZ,NZDJPY,CSV,3,3,1,-0.694,継続(あと 3 勝・残 3 月),Mon NZDJPY,,0.28,2,-0.016,-0.663,5,0.0,-0.31,3,-0.324
+MonExJpTue,USDJPY,CSV,3,3,2,1.155,継続(あと 2 勝・残 3 月),Mon USDJPY,,1.265,4,0.0,-0.389,4,-0.126,0.281,4,0.0
+MonExJpTue,EURJPY,CSV,3,3,2,-0.617,継続(あと 2 勝・残 3 月),Mon EURJPY,,0.029,4,0.0,-1.022,4,-0.438,0.38,4,0.0
+MonExJpTue,GBPJPY,CSV,3,3,1,-0.748,継続(あと 3 勝・残 3 月),Mon GBPJPY,,0.417,4,0.0,-0.92,4,-0.309,-0.242,4,0.0
+MonExJpTue,AUDJPY,CSV,3,3,1,-0.295,継続(あと 3 勝・残 3 月),Mon AUDJPY,,1.061,4,0.0,-0.914,4,0.271,-0.432,4,0.0
+MonExJpTue,NZDJPY,CSV,3,3,2,-0.387,継続(あと 2 勝・残 3 月),Mon NZDJPY,,0.296,4,0.0,-0.695,4,-0.032,0.014,4,0.0
+MonExJpTue,CADJPY,CSV,3,3,2,0.163,継続(あと 2 勝・残 3 月),Mon CADJPY,,1.094,4,0.0,-1.054,4,-0.032,0.134,4,0.0
+MonExJpTue,CHFJPY,CSV,3,3,1,-1.559,継続(あと 3 勝・残 3 月),Mon CHFJPY,,-0.484,4,0.0,-1.243,4,-0.872,0.165,4,0.0
+MonExGotobi,Mon7,CSV,3,3,2,0.341,継続(あと 2 勝・残 3 月),,,0.542,3,,-0.243,4,,0.043,4,
+HoldSL10,BTCUSD,再計算,3,3,0,-39.518,棄却確定,Hold BTCUSD,,-7.369,31,0.283,-27.869,30,-5.263,-9.479,30,6.683
+MonIdxIntra,US30,再計算,3,3,2,0.599,継続(あと 2 勝・残 3 月),Mon US30,,0.688,4,,1.369,5,,-1.438,4,
+MonIdxIntra,JP225,再計算,3,3,1,2.851,継続(あと 3 勝・残 3 月),Mon JP225,,-0.63,4,-1.818,4.386,5,4.273,-0.846,4,0.231
+MonJpyIntra6J,USDJPY,再計算,3,1,1,0.659,継続(あと 3 勝・残 3 月),Mon USDJPY,,0.659,4,-0.606,,0,,,0,
+MonIdxSession0,US500,再計算,3,2,2,3.223,継続(あと 2 勝・残 3 月),Mon US500,,0.785,4,-0.311,2.419,5,4.215,,0,
+MonIdxSession0,NAS100,再計算,3,3,2,0.513,継続(あと 2 勝・残 3 月),Mon NAS100,,0.657,4,-0.717,3.318,5,7.17,-3.35,4,-1.51
+MonIdxSession0,US30,再計算,3,3,1,0.802,継続(あと 3 勝・残 3 月),Mon US30,,-0.006,4,,2.319,5,,-1.477,4,
+MonJpySession6J,USDJPY,再計算,3,1,1,0.96,継続(あと 3 勝・残 3 月),Mon USDJPY,,0.96,4,-0.305,,0,,,0,
+RollGateB2,Roll5,再計算,3,3,2,0.107,継続(あと 2 勝・残 3 月),,,0.065,4,,0.049,4,,-0.007,5,
+MonSkewGate,Mon4,CSV,3,1,1,0.152,継続(あと 3 勝・残 3 月),,,,0,,0.152,1,,,0,
+MonSkewGate3,Mon3,CSV,3,1,1,0.2,継続(あと 3 勝・残 3 月),,,,0,,0.2,1,,,0,
+MonBojExit20,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonWeakSMA200A,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonWeakSMA200B,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonWeakOnlySMA200,NZDJPY,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonWeakOnlySMA200,US30,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+RollSma200B,Roll5,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonAboveExit20,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonIdxStateF,US30,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonIdxStateF,JP225,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonVixJumpExit,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonGapLowExit,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonVixOrGapExit,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonSkewGateHotOff,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonSkewGateHotOffE1,Mon4,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonIdxExNyse,US500,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonIdxExNyse,US30,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonIdxExNyse,JP225,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonIdxExNyse,US3,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonAudCadE1,AUDJPY+CADJPY,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonAudCadG1,AUDJPY+CADJPY,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonAudCadG3,AUDJPY+CADJPY,CSV,3,0,0,,棄却確定,,,,0,,,0,,,0,
+MonNightIdxHot,IDX5,再計算,3,1,0,-0.293,棄却確定,,,,0,,-0.293,1,,,0,
