@@ -76,7 +76,8 @@ def main(root, day):
     for kind, w in (("fx", "fix"), ("coin", "crypto")):   # 本数だけ。値は出さない
         x = [t for t in J.load(root, kind) if t["day"] == day and t["done"]]; n = sum(None in (t["r0"], t["r1"]) for t in x)
         if n: bad.append(f"{w}: 前後の値がそろわない取引 {n} 本(ずれを数えられない)")
-    mine = {r["trade_id"] for r in F.both(root, "short_trades_demo") if r["ok"] == "1"}; quiet = sum("返事なし" in r["note"] for r in T); extra = {r["trade_action_id"] for r in Z + F.both(root, "live_trades_demo") if "|FD|" in r["contract"] and jday(r["start_time"]) == day} - mine
+    mid = {r["trade_id"] for r in F.both(root, "mid_trades_demo") if r.get("ok") == "1"} | {r.get("trade_action_id") for r in F.both(root, "mid_results_demo")}   # 候補 4〜6 の実測(to_mid.py)が買った 5 分の商品は、知っている取引。そちらの確かめは q306_demo_mid.py day
+    mine = mid | {r["trade_id"] for r in F.both(root, "short_trades_demo") if r["ok"] == "1"}; quiet = sum("返事なし" in r["note"] for r in T); extra = {r["trade_action_id"] for r in Z + F.both(root, "live_trades_demo") if "|FD|" in r["contract"] and jday(r["start_time"]) == day} - mine
     if len(extra) > quiet: bad.append(f"注文の表に無い短期の取引が、履歴に {len(extra) - quiet} 本ある")
     cut = [f"{k} {n} 行" + ("(見出しなし)" if h else "") for k, (n, h) in F.BAD.items() if ymd in k and (n or h)]; old = sum(n for k, (n, h) in F.BAD.items() if ymd not in k)
     if cut: bad.append("途中で切れていて使えない行: " + "、".join(cut))
