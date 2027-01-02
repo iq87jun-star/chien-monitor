@@ -22,7 +22,7 @@ docs/165(月別1位スクリーニング=LOYO崩壊で閉鎖)とは別系統で�
 ⚠ Yahoo日足近似。本トラックの数字は構造的に楽観(直近窓で選び直近窓で測る)。盛らずに両バウンド併記。
 """
 import os, sys, json, time, csv, hashlib
-import urllib.request
+import urllib.request, urllib.error
 import datetime as dt
 import numpy as np, pandas as pd, warnings
 warnings.filterwarnings("ignore")
@@ -74,8 +74,11 @@ def fetch(name):
     sym = urllib.request.quote(YAHOO[name], safe="=-")
     u = (f"https://query2.finance.yahoo.com/v8/finance/chart/{sym}"
          f"?interval=1d&period1={P1_EPOCH}&period2={P2_EPOCH}")
-    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
-    d = json.loads(urllib.request.urlopen(req, timeout=25).read())
+    # 2027-01-02 変更(docs/614 §8): ブラウザーを名乗らない(標準の名乗りのまま)。この取得元は標準の名乗りを断る(429)ので、いまは手元に無い日足を新しく取れない。断られたら回避せずに止まる。
+    try:
+        d = json.loads(urllib.request.urlopen(u, timeout=25).read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"日足の取得を断られた({name}・http {e.code})→ 回避しない。手元にある日足だけを使う") from e
     r = d["chart"]["result"][0]
     ts = r["timestamp"]; q = r["indicators"]["quote"][0]
     rows = []

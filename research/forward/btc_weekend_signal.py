@@ -11,8 +11,15 @@ import recentfit_screen as base
 LOG = os.path.join(HERE, "btc_weekend_log.csv"); COLS = ["week_monday", "checked_at_utc", "fri_close", "sun_close", "weekend_ret_pct", "z", "band", "note"]
 def series():
     base.DATA = os.path.join(ROOT, "data_live"); os.makedirs(base.DATA, exist_ok=True); p = os.path.join(base.DATA, "BTCUSD_rf.csv")
-    if os.path.exists(p) and time.time() - os.path.getmtime(p) > 3600: os.remove(p)
-    base.P1_EPOCH = 1451606400; base.P2_EPOCH = int(time.time()); b = pd.read_csv(base.fetch("BTCUSD")); b["d"] = pd.to_datetime(b["timestamp"]).dt.normalize()
+    old = p + ".old"                                                            # 2027-01-02: 取得に失敗しても手元の日足を失わないように、先に消さず脇へ置く
+    if os.path.exists(p) and time.time() - os.path.getmtime(p) > 3600: os.replace(p, old)
+    base.P1_EPOCH = 1451606400; base.P2_EPOCH = int(time.time())
+    try: path = base.fetch("BTCUSD")
+    except Exception as e:
+        if os.path.exists(old): os.replace(old, p)
+        print(f"BTC の日足が取れない: {e}。今週の行は足さない(後から埋めない)"); sys.exit(1)
+    if os.path.exists(old): os.remove(old)
+    b = pd.read_csv(path); b["d"] = pd.to_datetime(b["timestamp"]).dt.normalize()
     return b.drop_duplicates("d", keep="last").set_index("d")["close"].astype(float)
 def signal(c, monday):
     M = pd.date_range("2016-01-04", monday, freq="7D"); wr = pd.Series({d: (c.get(d - pd.Timedelta(days=1), float("nan")) / c.get(d - pd.Timedelta(days=3), float("nan")) - 1) for d in M}).dropna()
