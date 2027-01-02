@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Dukascopy datafeed から H1 ローソク(bid / ask)を月単位で取得し data_dukascopy/<SYM>_hour[_ask].csv.gz に変換する(docs/254)。
-・レート制限: 1 リクエスト 9 秒間隔(4 秒で 503)。429/503/接続断は待って再試行。
+・2027-01-02 変更: ブラウザーを名乗らない(標準の名乗りのまま)。429・403(断り)か、応答なしが続いたら、その実行では以後の取得をしない。呼び出し元は「取得不可 = 未計測」として進む(docs/611・612 の訂正)。
+・レート制限: 1 リクエスト 20 秒間隔。503 は待って 1 回だけ再試行。
 ・再開可能: raw キャッシュ data_dukascopy/raw/<code>/<yyyy>-<mm>_<side>.bi5(git 管理外)。
 ・銘柄ごとに完了したら csv.gz をコミット・push(コンテナ消失に備える)。
 使い方: python3 research/tools/dukascopy_fetch.py <side bid|ask> <SYM=CODE,...> [start YYYY-MM] [end YYYY-MM] [budget_min]
@@ -11,23 +12,26 @@ import os, sys, time, lzma, struct, gzip, io, subprocess, urllib.request, urllib
 import pandas as pd, json
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); REPO = os.path.dirname(ROOT); os.chdir(ROOT)   # ROOT = research/
 os.environ.setdefault("SSL_CERT_FILE", "/root/.ccr/ca-bundle.crt")
-H = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36", "Referer": "https://www.dukascopy.com/"}
+STOP = {"why": None}                                                          # 断られた・応答が無い → この実行では以後の取得をしない
 GAP = 20.0
 CRYPTO_SCALE = {"BTCUSD": 1e1, "ETHUSD": 1e1}   # docs/264 Q26: raw 先頭値で確認(BTC 2024-01 424476 → 42,447.6・ETH 2018-01 7266 → 726.6・2020-01 1267 → 126.7)
 def scale(code):
     if code in CRYPTO_SCALE: return CRYPTO_SCALE[code]
     fx = len(code) == 6 and code.isalpha() and not code.startswith(("XAU", "XAG"))
     return 1e3 if (not fx or code.endswith("JPY")) else 1e5
-def fetch(url, tries=6):
+def fetch(url, tries=2):
+    """戻り値 (状態, 中身)。名乗りは urllib の標準のまま。断られたら(429・403)すぐ止まり、回避しない。"""
+    if STOP["why"]: return 0, b""
     for k in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=H), timeout=60) as r: return r.status, r.read()
+            with urllib.request.urlopen(url, timeout=30) as r: return r.status, r.read()
         except urllib.error.HTTPError as e:
             if e.code == 404: return 404, b""
-            wait = 40 * (k + 1); print(f"  http {e.code} → {wait}s 待機", flush=True); time.sleep(wait)
-        except Exception as e:
-            wait = 40 * (k + 1); print(f"  {str(e)[:40]} → {wait}s 待機", flush=True); time.sleep(wait)
-    return 0, b""
+            if e.code in (403, 429): STOP["why"] = f"http {e.code}"; print(f"  http {e.code}(断り)→ この実行では取得を止める", flush=True); return e.code, b""
+            err = f"http {e.code}"
+        except Exception as e: err = str(e)[:40]
+        if k + 1 < tries: print(f"  {err} → 40s 待機して 1 回だけ再試行", flush=True); time.sleep(40)
+    STOP["why"] = err; print(f"  {err} → この実行では取得を止める", flush=True); return 0, b""
 def decode(data, code, y, m):
     raw = lzma.decompress(data); n = len(raw) // 24; sc = scale(code); base = dt.datetime(y, m, 1); rows = []
     for i in range(n):
