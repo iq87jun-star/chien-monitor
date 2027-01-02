@@ -18,6 +18,7 @@ def fam_legs():
     mon4 = ps.legs()["mon4"]; nas = ps.on_cal(base.mon_cell("NAS100")); spx = ps.on_cal(base.mon_cell("US500")); holdxau = ps.legs()["holdxau"]; roll = ps.legs()["roll"]
     return dict(mon4=[("Mon", mon4)], bplan=[("Mon", L("Mon", "GBPJPY") * 0.374 + L("Mon", "AUDJPY") * 0.322), ("その他", L("v4", "USDJPY") * 0.304)], idx=[("その他", nas + spx)],
                 holdxau=[("Hold", holdxau)], roll=[("Roll", roll)], hold_uw=[("Hold", ps.legs()["hold_uw"])], btc=[("その他", ps.legs()["btc"])], mon3=[("Mon", ps.legs()["mon3"])],
+                **{k: [("Mon", ps.legs()[k])] for k in ("mon_gbpjpy", "mon_eurjpy", "mon_audjpy", "mon_usdjpy")},   # 2027-01-02: パール(月曜 2 本・逆張りなし)の spec 用
                 a9=[("Hold", holdxau / 3), ("Mon", L("Mon", "GBPJPY") / 3), ("その他", nas / 3)],
                 instG=[("Mon", L("Mon", "GBPJPY") * 0.537 * 4 + L("Mon", "AUDJPY") * 0.463 * 4), ("その他", (nas + spx) * 0.125 * 4)])
 def risk_mix(cfg, phase):
