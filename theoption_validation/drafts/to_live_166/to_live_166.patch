@@ -93,7 +93,7 @@
      want = {l["id"]: M.base_stake(l) for l in M.MENU + M.ME_LEGS + M.MP_LEGS}
      assert (want["USDJPY_NK"], want["USDJPY_00"], want["EURJPY_02"], want["AUDJPY_02"], want["EURAUD_08"], want["EURUSD_ME"], want["USDCHF_ME"], want["EURUSD_MP"]) == (11700, 16800, 8400, 9600, 20100, 13400, 20100, 26800)
      for t in ((2027, 1, 2, 11, 59), (2027, 1, 2, 12, 0), (2027, 1, 2, 22, 58), (2027, 1, 4, 23, 58), (2027, 1, 5, 9, 53), (2027, 1, 29, 23, 58), (2027, 6, 30, 4, 58), (2028, 1, 4, 0, 0), (2035, 12, 31, 23, 59)):
-@@ -2164,3 +2165,358 @@
+@@ -2164,3 +2165,528 @@
      for cum, half in ((-223000.0, False), (-280000.0, True)):                                # 13.4 万(線の間 → 元のまま)/ 16.8 万(163,200 を超える → 半分)
          json.dump({"ver": 4, "cum": cum, "peak": 0.0, "half": False, "mults": {}, "seen": []}, open(M.dd_path(out), "w", encoding="utf-8")); st = M.dd_load(out)
          assert st["ver"] == 3 and abs(st["cum"] - cum * 1.34 / 2.23) < 1e-6 and st["half"] is half and M.dd_mult(out) == (0.5 if half else 1.0)
@@ -133,8 +133,8 @@
 +    q = _v166_run(monkeypatch, tmp_path / "b", reply=lambda p, k: (None, {"error": "URLError(gaierror(11001, 'getaddrinfo failed'))"}) if (p, k) == ("USDJPY", 1) else None); assert q["n"]["USDJPY"] == 2 and q["tells"] == []
 +
 +def test_v166_b_code_999_is_an_unknown_order(monkeypatch, tmp_path):
-+    """番号が 999 だけの断りは「買えたか分からない」: 出し直さない・上限と残高の控えに数える・知らせる。ほかの番号と一緒の時は今までどおり。"""
-+    f = lambda *c: L.no_answer(200, _NOS(*c)[1]); assert f(999) and f(999, 999) and not f(999, 213) and not f(999, 13) and not f(213) and L.no_answer(200, {"status": "success", "errors": [{"errorCode": 999}]}) is False
++    """番号 999 の断りは「買えたか分からない」: 出し直さない・上限と残高の控えに数える・知らせる。出し直す番号(213 など)と一緒の時は今までどおり。"""
++    f = lambda *c: L.no_answer(200, _NOS(*c)[1]); assert f(999) and f(999, 999) and not f(999, 213) and f(999, 13) and not f(213) and L.no_answer(200, {"status": "success", "errors": [{"errorCode": 999}]}) is False
 +    r = _v166_run(monkeypatch, tmp_path / "a", reply=lambda p, k: _NO(999) if p == "GBPJPY" else None); s = {x[1]: x[2] for x in r["seq"] if x[0] == "buy"}
 +    assert r["at"] == _ONTIME and r["rows"]["GBPJPY_NK"]["note"] == _UNSURE + " [999]" and r["rows"]["GBPJPY_NK"]["note"].startswith(L.SKIP_MIRROR_EXCLUDE) and [k for k, _ in r["tells"]] == ["no_answer_GBPJPY_NK"] and len(json.load(open(L.dd_path(r["out"]), encoding="utf-8"))["mults"]) == 5
 +    assert json.load(open(L.bal_path(r["out"]), encoding="utf-8"))["real"]["balance"] == 900000 - sum(s.values()) and "、買えたか分かりません(" in r["tells"][0][1]
@@ -159,7 +159,7 @@
 +_DD = {"ver": L.DD_STATE_VER, "cum": -300000.0, "peak": 0.0, "half": True, "mults": {"a|1": 0.5}, "seen": ["7"]}
 +def _v166_dd(monkeypatch, out):
 +    """落ち込みの記録を 1 回書いた後の (本体, 控え, 知らせの一覧)。"""
-+    tells = []; monkeypatch.setattr(L, "notify_fail", lambda o, kind, text: tells.append((kind, text))); L.dd_save(str(out), _DD); p = L.dd_path(str(out)); return p, p[:-5] + ".bak", tells
++    tells = []; monkeypatch.setattr(L.time, "sleep", lambda s: None); monkeypatch.setattr(L, "notify_fail", lambda o, kind, text: tells.append((kind, text))); L.dd_save(str(out), _DD); p = L.dd_path(str(out)); return p, p[:-5] + ".bak", tells
 +def test_v166_c_dd_state_is_written_beside_and_kept_twice(monkeypatch, tmp_path):
 +    """ふつうの時: 本体の中身は 1.64 と同じ字。控えが付き、途中の名前は残らない。読む時は知らせない。最初の 1 回(両方とも無い)も知らせない。"""
 +    monkeypatch.setattr(L, "DD_RULE", True); p, bak, tells = _v166_dd(monkeypatch, tmp_path); same = json.dumps(_DD, ensure_ascii=False).encode(); assert open(p, "rb").read() == same == open(bak, "rb").read() and sorted(os.listdir(tmp_path / "_diag")) == ["dd_rule.bak", "dd_rule.json"]
@@ -361,7 +361,7 @@
 +
 +def test_v166_f_late_fixing_start_is_skipped(monkeypatch, tmp_path):
 +    """最初の注文が定刻 +30 秒を過ぎる仲値は、どの脚も出さずに記録して知らせる。次の起動が買い直さない。お試しの写しにも回さない。"""
-+    r = _v166_run(monkeypatch, tmp_path, (2027, 1, 5, 9, 56)); assert r["n"] == {} and r["rc"] == 0 and len(r["rows"]) == 5 and {x["note"] for x in r["rows"].values()} == {"遅れて始まったため見送り(定刻 +62 秒)"} and {x["stake"] for x in r["rows"].values()} == {"0"}
++    r = _v166_run(monkeypatch, tmp_path, (2027, 1, 5, 9, 56)); assert r["n"] == {} and r["rc"] == 0 and len(r["rows"]) == 5 and {x["note"] for x in r["rows"].values()} == {"定刻 +62 秒を過ぎていたため見送り"} and {x["stake"] for x in r["rows"].values()} == {"0"}
 +    assert [k for k, _ in r["tells"]] == ["late_real_0955"] and all(p + "_NK" in r["tells"][0][1] for p in _NKP) and sum(x["kind"] == "skip" for x in r["log"]) == 5 and r["rows"]["USDJPY_NK"]["note"].startswith(L.SKIP_MIRROR_EXCLUDE)
 +    assert _v166_run(monkeypatch, tmp_path, (2027, 1, 5, 9, 56))["tells"] == [] and len(json.load(open(tmp_path / "_diag" / "live_state.json", encoding="utf-8"))["2027-01-05"]) == 5
 +
@@ -381,7 +381,7 @@
 +    """月末の値決めの直後(me_post)だけ、最初の注文が定刻 +2 分を過ぎたら見送る。ほかの脚は遅れても今までどおり出す。"""
 +    monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: []); monkeypatch.setattr(L, "spx_mtd_state", lambda bars, ldn: {"up": True, "mtd_pct": 3.0})
 +    ok = _v166_run(monkeypatch, tmp_path / "a", (2027, 1, 30, 0, 58)); r = _v166_run(monkeypatch, tmp_path / "b", (2027, 1, 30, 1, 1)); q = _v166_run(monkeypatch, tmp_path / "c", (2027, 1, 30, 1, 2)); buys = lambda x: [y for y in x["seq"] if y[0] == "buy"]
-+    assert buys(ok) and buys(r) == buys(ok) and ok["tells"] == r["tells"] == [] and q["n"] == {} and {x["note"] for x in q["rows"].values()} == {"遅れて始まったため見送り(定刻 +122 秒)"} and [k for k, _ in q["tells"]] == ["late_real_0100"] and set(q["rows"]) == set(ok["rows"])
++    assert buys(ok) and buys(r) == buys(ok) and ok["tells"] == r["tells"] == [] and q["n"] == {} and {x["note"] for x in q["rows"].values()} == {"定刻 +122 秒を過ぎていたため見送り"} and [k for k, _ in q["tells"]] == ["late_real_0100"] and set(q["rows"]) == set(ok["rows"])
 +    w = _v166_run(monkeypatch, tmp_path / "d", (2027, 1, 6, 0, 2)); assert len(w["n"]) == 3 and w["tells"] == []      # 夜の脚: 定刻 +2 分の起動でも出す
 +
 +def test_v166_g_every_slot_gets_its_own_alert(monkeypatch, tmp_path):
@@ -452,6 +452,176 @@
 +            d += dt.timedelta(days=1)
 +        return got
 +    a, b = seen(P.EXTRA_TASKS + gone), seen(P.EXTRA_TASKS); due = {(str(d), l["entry"], l["id"]) for d in (dt.date(2027, 1, 2) + dt.timedelta(days=i) for i in range(364)) for l in L.due_legs(d)}; assert a == b and len(b) > 500 and due <= b
++
++# ---- v1.65 の点検で足した試験 ----
++class _LgFin:
++    def write(self, *a): pass
++    def say(self, *a): pass
++
++def test_v165_the_rule_reads_open_trades_later_and_in_time_order(monkeypatch, tmp_path):
++    """まだ判定されていない取引は「数えた」にしない(判定が済んだ回で数える)。履歴の並びが新しい順でも、判定の早い順に数える。同じ商品・同じ判定時刻は、後から書いた倍率を使う。"""
++    for k, v in (("DD_HALF_AT", 163200), ("DD_RESTORE_AT", 81600), ("DD_STATE_VER", 3), ("DD_RULE", True)): monkeypatch.setattr(L, k, v)
++    out = str(tmp_path); c = "USDJPY|FE|23H|HIGHLOW|HIGH"; row = lambda i, a, inc, d, s="Closed": {"trade_action_id": i, "status": s, "start_time": d + "T00:00:00", "amount": a, "income": inc, "contract": c, "expiration_time": d + "T21:00:00.000Z"}
++    st = L.dd_update(out, [row(3, 16800, 0, "2027-01-07", "Open"), row(2, 200000, 0, "2027-01-06"), row(1, 100000, 200000, "2027-01-05")], _LgFin())
++    assert (st["cum"], st["peak"], st["half"], st["seen"]) == (-100000.0, 100000.0, True, ["1", "2"])          # 先に +10 万 → 最高値 10 万、次に −20 万 → 落ち込み 20 万。逆に数えると最高値は 0 のまま
++    L.dd_note_trade(out, c, "2027-01-07T21:00:00.000Z", 1.0); L.dd_note_trade(out, c, "2027-01-07T21:00:00.000Z", 0.5)
++    st = L.dd_update(out, [row(3, 8400, 0, "2027-01-07")], _LgFin()); assert st["cum"] == -116800.0 and st["seen"] == ["1", "2", "3"]
++
++def test_v165_the_newest_multipliers_are_kept(monkeypatch, tmp_path):
++    """倍率の控えは 400 件を超えたら新しい 300 件を残す(いちばん新しい取引の倍率が消えない)。"""
++    monkeypatch.setattr(L, "DD_STATE_VER", 3); out = str(tmp_path); os.makedirs(os.path.join(out, "_diag"))
++    json.dump({"ver": 3, "cum": 0.0, "peak": 0.0, "half": True, "mults": {f"X@{i:04d}": 1.0 for i in range(399)}, "seen": []}, open(L.dd_path(out), "w", encoding="utf-8"))
++    L.dd_note_trade(out, "N", "2027-01-05T21:00", 0.5); assert len(L.dd_load(out)["mults"]) == 400
++    L.dd_note_trade(out, "M", "2027-01-05T21:00", 0.5); m = L.dd_load(out)["mults"]
++    assert len(m) == 300 and m["N@2027-01-05T21:00"] == m["M@2027-01-05T21:00"] == 0.5 and "X@0398" in m and "X@0000" not in m
++
++def test_v165_settle_asks_three_days(monkeypatch, tmp_path):
++    """--settle は直近 3 日の履歴を聞く(取り込みが 1〜2 回抜けても、取りこぼさない)。"""
++    asked = []; monkeypatch.setattr(L, "rest", lambda base, path, key, body=None, timeout=15: (asked.append((path, body)), (200, {"data": {"results": []}}))[1])
++    assert L.run_settle("demo", "k", str(tmp_path), _LgFin()) == 0; (path, b), = asked; t = lambda s: dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ")
++    assert path == "/history/trades" and abs((t(b["reportToTime"]) - t(b["reportFromTime"])).total_seconds() - 3 * 86400) <= 2
++
++def test_v165_one_order_never_exceeds_the_ceiling(monkeypatch):
++    monkeypatch.setattr(L, "STAKE_SCALE", 1000.0); monkeypatch.setattr(L, "NK_SCALE", None)
++    assert all(L.stake_for(l, 2.0, dt.date(2027, 1, 5)) == L.MAX_STAKE for l in L.MENU if l["id"] not in L.DEMO_LEGS_FORCED)
++
++# ---- v1.66(追補420)2 回目の点検で足す試験----
++def test_v166_w_rows_have_the_same_bytes_as_text_mode_on_windows(monkeypatch, tmp_path):
++    """jsonl の行は、1.65 の「文字として開いて書く」形と 1 バイトも違わない(Windows では改行が CRLF、日本語はそのまま、中の改行は \\n の字のまま)。"""
++    for sep in ("\r\n", "\n"):
++        monkeypatch.setattr(L.os, "linesep", sep); a, b = (str(tmp_path / f"{x}{len(sep)}.jsonl") for x in "ab"); objs = [{"注": "残高\n\r\n\u2028円", "x": 1.10}, "⚠️"]; log = L.Log(a)
++        for o in objs: log.write("種", o)
++        got = open(a, "rb").read(); times = [json.loads(x)["recv_utc"] for x in got.decode("utf-8").split(sep)[:-1]]
++        with open(b, "a", encoding="utf-8", newline=sep) as f:
++            for t, o in zip(times, objs): f.write(json.dumps({"recv_utc": t, "kind": "種", "frame": o}, ensure_ascii=False) + "\n")
++        assert got == open(b, "rb").read() and len(times) == 2
++
++def test_v166_w_a_reader_that_blocks_only_the_replace(monkeypatch, tmp_path):
++    """Windows でいちばん多い形: 同期などが読んでいる間、置き換えだけができず、直接の上書きはできる。注文も記録もふつうの時と同じで、知らせも待ちも無い。"""
++    ok = _v166_run(monkeypatch, tmp_path / "a", half=True); n = []
++    def rep(a, b): n.append(b); raise PermissionError(13, "Access is denied", str(b))
++    monkeypatch.setattr(L.os, "replace", rep); r = _v166_run(monkeypatch, tmp_path / "b", half=True); a, b = _v166_files(ok["out"]), _v166_files(r["out"])
++    assert len(n) >= 10 and r["at"] == ok["at"] == _ONTIME and r["seq"] == ok["seq"] and r["tells"] == [] and {k: v for k, v in b.items() if not k.endswith(".tmp")} == a
++
++def test_v166_w_moving_rows_back_is_safe_when_two_starts_overlap(monkeypatch, tmp_path):
++    """移している途中にもう 1 つの起動が来ても、行は 1 回だけ。空の _b は何もしない(本体も作らない)。フォルダが読めなくても落ちない。"""
++    b = tmp_path / "live_entries_real_b.csv"; main = tmp_path / "live_entries_real.csv"; b.write_bytes(b""); L.unite_b(str(tmp_path)); assert os.listdir(tmp_path) == [b.name]
++    b.write_bytes(b"h\r\nx1\r\n"); add = L.add_row; n = []
++    def twice(*a):
++        if not n: n.append(1); L.unite_b(str(tmp_path))
++        add(*a)
++    monkeypatch.setattr(L, "add_row", twice); L.unite_b(str(tmp_path)); assert n and main.read_bytes() == b"h\r\nx1\r\n" and b.read_bytes() == b"" and len(os.listdir(tmp_path)) == 2
++    b.write_bytes(b"x2\r\n"); monkeypatch.setattr(L, "add_row", lambda *a: (_ for _ in ()).throw(OSError(28, "x"))); L.unite_b(str(tmp_path)); assert [(tmp_path / n).read_bytes() for n in os.listdir(tmp_path) if n.endswith(".tmp")] == [b"x2\r\n"]      # 本体に足せなければ、行は .tmp に残る(後の起動が拾う)
++    monkeypatch.setattr(L.os, "listdir", lambda p: (_ for _ in ()).throw(PermissionError(13, "x"))); assert L.unite_b(str(tmp_path)) is None
++
++def test_v166_w_older_rows_go_back_before_the_new_ones(monkeypatch, tmp_path):
++    """前の起動が _b に書いた行は、この起動で後回しにした行より先に本体へ入る(古い順)。"""
++    (tmp_path / "live_entries_real_b.csv").write_bytes(b"date,strategy_id\r\n2027-01-04,OLD\r\n"); _v166_lock(monkeypatch, lambda n: n == "live_entries_real.csv" and L.HELD is not None)   # 発注の間だけ書けない
++    r = _v166_run(monkeypatch, tmp_path); ids = [x.split(",")[1] for x in open(tmp_path / "live_entries_real.csv", encoding="utf-8").read().splitlines()]; assert r["at"] == _ONTIME and ids == ["strategy_id", "OLD"] + [p + "_NK" for p in _NKP] and r["tells"] == []
++
++def test_v166_w_the_alert_says_what_was_not_written(monkeypatch, tmp_path):
++    """_b に 1 行でも書けなければ「書けていません」。状態の json は _b に書かない(誰も元に移さない)。"""
++    tells = []; monkeypatch.setattr(L, "notify_fail", lambda o, k, t: tells.append(t)); monkeypatch.setattr(L.time, "sleep", lambda s: None); d = str(tmp_path); c, j, s = (os.path.join(d, x) for x in ("live_entries_real.csv", "live_real_1.jsonl", "live_state.json"))
++    def only(x, good=True):
++        def fn(p):
++            if "_b." not in p or not good: raise PermissionError(13, "x")
++            L.add_row(p, x)
++        return fn
++    L.flush_held(d, "t", [(c, only(b"1\r\n", False)), (c, only(b"2\r\n")), (j, only(b"3\n")), (s, only(b"{}"))])
++    assert tells == ["記録のファイルが書けませんでした(これだけでは発注は止めません)。live_entries_real.csv: 書けていません / live_real_1.jsonl: 別の名前(_b)に書きました。次の起動で元に移します / live_state.json: 書けていません"] and sorted(os.listdir(d)) == ["live_entries_real_b.csv", "live_real_1_b.jsonl"]
++
++def test_v166_w_a_new_connection_reads_the_list_from_its_start(monkeypatch, tmp_path):
++    """一覧を読む途中で切れてつなぎ直した時、見張りも最初から(前のつなぎで読んだ数だけ飛ばさない)。最後に見つかってから 2 秒ちょうどでやめる。"""
++    c = [upd(f"{p}|FE|15M|HIGHLOW|LOW", "2027-01-05T01:05:00.000Z", status="Unknown") for p in _NKP]; n = []
++    async def scan(wss, key, secs, done=None):
++        n.append(1)
++        if len(n) == 1: done([{"type": "x"}] * 50); raise OSError("down")
++        assert done(c) is True; return c
++    r = _v166_run(monkeypatch, tmp_path, scan=scan); assert len(n) == 2 and len(r["at"]) == 5
++    clk = {"t": _E0 - 12}; monkeypatch.setattr(L.time, "time", lambda: clk["t"]); stop = L.fast_stop([l for l in L.MENU if l.get("gotobi")], dt.date(2027, 1, 5), _E0); fr = [_MARK, c[0]]; got = [stop(fr)]
++    for t in (-10.1, -10.0): clk["t"] = _E0 + t; got.append(stop(fr))
++    assert got == [False, False, True]
++
++def test_v166_w_kept_alerts(monkeypatch, tmp_path):
++    """届いた知らせ(種類なし)は控えない。長い文は 1,800 字まで。時刻の帯が無い控えで落ちない。続けて送る時は 1 秒おく。"""
++    got, up = _v166_hook(monkeypatch); out = str(tmp_path); naps = []; monkeypatch.setattr(L.time, "sleep", naps.append); assert L.discord_notify("ok", out) is True and L.discord_wait(out) == []
++    up["v"] = False; L.discord_notify("長" * 5000, out); L.discord_notify("b", out); up["v"] = True; L.discord_resend(out); assert got[1].endswith("送り直し)" + "長" * 1800) and len(got) == 3 and naps == [1, 1]
++    json.dump([{"t": "2027-01-05T00:00:00", "text": "x"}], open(os.path.join(out, "_diag", "discord_wait.json"), "w")); L.discord_resend(out); assert len(got) == 3
++
++def test_v166_w_state_after_every_order_and_the_marker_alert(monkeypatch, tmp_path):
++    """状態は 1 本ごとに書く(途中で止まっても、そこまでが残る)。印が作れない時は、もう一度動かさないように知らせる。"""
++    p = tmp_path / "a" / "_diag" / "live_state.json"; seen = []; _v166_run(monkeypatch, tmp_path / "a", reply=lambda q, k: seen.append(len(json.load(open(p, encoding="utf-8"))["2027-01-05"]) if p.exists() else 0)); assert seen == [0, 1, 2, 3, 4]
++    real = os.open; monkeypatch.setattr(L.os, "open", lambda q, *a, **k: (_ for _ in ()).throw(PermissionError(13, "x")) if str(q).endswith(".lock") else real(q, *a, **k)); r = _v166_run(monkeypatch, tmp_path / "b"); assert r["at"] == _ONTIME and "もう一度動かさないで" in r["tells"][0][1]
++
++def test_v166_w_skipped_month_end_is_kept_in_the_state(monkeypatch, tmp_path):
++    """月末の脚が全部見送りの回も、状態に残す(もう一度動いても、同じ見送りを 2 回書かない)。"""
++    f = L.legs_for_slot; monkeypatch.setattr(L, "legs_for_slot", lambda *a, **k: [l for l in f(*a, **k) if l.get("month_end")]); bought, rows = _me_run(monkeypatch, str(tmp_path), None)
++    st, = json.load(open(tmp_path / "_diag" / "live_state.json", encoding="utf-8")).values(); assert bought == [] and len(rows) == 5 and sorted(st) == ["AUDUSD_ME", "EURUSD_ME", "GBPUSD_ME", "USDCHF_ME"]
++
++# ---- v1.66(追補420)2 回目の点検の後の直し ----
++def test_v166_x_code_999_with_other_numbers(monkeypatch, tmp_path):
++    """999 が、出し直さない番号(210・13 など)と一緒に来ても「買えたか分からない」: 注文は 1 回だけ、上限・残高・倍率の控えに数え、知らせる(仲値・夜の脚・月末の値決めの直後)。"""
++    monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: []); monkeypatch.setattr(L, "spx_mtd_state", lambda bars, ldn: {"up": True, "mtd_pct": 3.0})
++    for i, (t, pair) in enumerate(((_FIX, "EURJPY"), (_NIGHT, "EURJPY"), ((2027, 1, 30, 0, 58), "GBPUSD"))):
++        r = _v166_run(monkeypatch, tmp_path / str(i), t, lambda p, k: _NOS(999, 210) if p == pair else None); s = {x[1]: x[2] for x in r["seq"] if x[0] == "buy"}; leg, = [k for k in r["rows"] if k.startswith(pair)]
++        assert r["n"][pair] == 1 and r["rows"][leg]["note"] == _UNSURE + " [999, 210]" and [k for k, _ in r["tells"]] == ["no_answer_" + leg] and len(json.load(open(L.dd_path(r["out"]), encoding="utf-8"))["mults"]) == len(r["n"])
++        assert json.load(open(L.bal_path(r["out"]), encoding="utf-8"))["real"]["balance"] == 900000 - sum(s.values())
++
++@pytest.mark.parametrize("keep", [None, 0.0])
++def test_v166_x_a_short_lock_does_not_reset_the_drawdown(monkeypatch, tmp_path, keep):
++    """朝の取り込みで落ち込みの記録が一瞬つかまれていても、控えが無い・古い機械で累計が 0 や古い値に戻らない(0.2 秒おきに 4 回まで読み直す)。発注の間は待たない。"""
++    import builtins
++    p, bak, tells = _v166_dd(monkeypatch, tmp_path); monkeypatch.setattr(L, "DD_RULE", True); naps = []; monkeypatch.setattr(L.time, "sleep", naps.append); n = {"v": 0, "fail": 4}
++    os.remove(bak) if keep is None else json.dump(dict(_DD, cum=keep, half=False), open(bak, "w"))
++    def op(f, m="r", *a, **k):
++        if (m, str(f)) == ("r", p):
++            n["v"] += 1
++            if n["v"] <= n["fail"]: raise PermissionError(13, "in use")
++        return builtins.open(f, m, *a, **k)
++    monkeypatch.setattr(L, "open", op, raising=False); st = L.dd_update(str(tmp_path), [], _LgFin()); assert st["cum"] == _DD["cum"] and json.load(open(p)) == dict(_DD, seen=sorted(_DD["seen"])) and tells == [] and naps == [0.2] * 4
++    n["v"] = 0; n["fail"] = 1; naps.clear(); monkeypatch.setattr(L, "HELD", []); L.dd_load(str(tmp_path)); assert naps == [] and n["v"] == 1; monkeypatch.setattr(L, "HELD", None); assert L.dd_load(str(tmp_path / "new"))["cum"] == 0.0 and naps == []      # 最初の 1 回(ファイルが無い)も待たない
++
++def test_v166_x_a_slow_discord_gets_each_alert_twice_at_most(monkeypatch, tmp_path):
++    """届いているのに返事だけが来ない Discord に、同じ知らせを 30 分ごとに送り続けない(送り直しは 1 回だけ)。つながらない時は、つながるまで残す。"""
++    got, up = _v166_hook(monkeypatch); out = str(tmp_path); post = L.urllib.request.urlopen
++    def slow(req, timeout=0): post(req); raise TimeoutError("timed out")
++    monkeypatch.setattr(L.urllib.request, "urlopen", slow); assert not L.discord_notify("a", out, "k"); assert not L.discord_notify("b", out, "j"); [L.discord_resend(out) for _ in range(3)]; assert len(got) == 4 and [x[-1] for x in got] == ["a", "b", "a", "b"] and L.discord_wait(out) == []
++    def down(req, timeout=0): raise L.urllib.error.URLError(TimeoutError("timed out"))
++    monkeypatch.setattr(L.urllib.request, "urlopen", down); L.discord_notify("c", out); [L.discord_resend(out) for _ in range(3)]; assert [x["text"] for x in L.discord_wait(out)] == ["c"]
++
++def test_v166_x_no_mark_and_no_state_means_no_order(monkeypatch, tmp_path):
++    """印が 2 か所とも作れず、状態のファイルも書けない時は、2 つ目の起動を止める物が何も残らない → 1 つも出さずに知らせる(1.65 も注文は 0 本だった)。"""
++    real = os.open; monkeypatch.setattr(L.os, "open", lambda q, *a, **k: (_ for _ in ()).throw(PermissionError(13, "x")) if str(q).endswith(".lock") else real(q, *a, **k)); _v166_lock(monkeypatch, lambda n: n not in ("l.jsonl",))
++    for _ in range(2): r = _v166_run(monkeypatch, tmp_path); assert r["n"] == {} and r["rc"] == L.RC_DUP and len(r["tells"]) == 1 and r["tells"][0][0].startswith("slot_lock_") and all(p + "_NK" in r["tells"][0][1] for p in _NKP)
++
++def test_v166_x_late_month_end_after_slow_answers(monkeypatch, tmp_path):
++    """夏の月末の 0:00: 時間どおりに始まり、先の 3 本の返事が遅くて月末の番が定刻 +2 分を過ぎた時。先の 3 本は出しているので、記録と知らせは「遅れて始まった」「最初の注文の前」と書かない。"""
++    monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: []); monkeypatch.setattr(L, "spx_mtd_state", lambda bars, ldn: {"up": True, "mtd_pct": 3.0})
++    r = _v166_run(monkeypatch, tmp_path, (2027, 6, 30, 23, 58), lambda p, k: L.time.sleep(40)); mp = {k: x["note"] for k, x in r["rows"].items() if k.endswith("_MP")}; (kind, text), = r["tells"]
++    assert sorted(r["n"]) == ["EURJPY", "GBPJPY", "USDJPY"] and mp and all(x.startswith("定刻 +") and x.endswith(" 秒を過ぎていたため見送り") for x in mp.values()) and kind == "late_real_0000" and "注文の番が来た時に定刻 +" in text
++
++def test_v166_y_the_state_file_is_looked_at_but_not_changed(monkeypatch, tmp_path):
++    """印が 2 か所とも作れない時は、状態のファイルが書けるかを見る。見るだけで、前からある中身は変えない(消すと、その日に済んだ脚をもう一度買う)。書ければ、今までどおり発注に進み、印が作れなかったことを知らせる。"""
++    out = str(tmp_path / "o"); os.makedirs(os.path.join(out, "_diag")); sp = os.path.join(out, "_diag", "live_state.json"); body = json.dumps({"2027-01-06": {"x": {"stake": 1}}}); real = os.open; tells = []
++    with open(sp, "w", encoding="utf-8") as f: f.write(body)
++    monkeypatch.setattr(L.os, "open", lambda q, *a, **k: (_ for _ in ()).throw(PermissionError(13, "x")) if str(q).endswith(".lock") else real(q, *a, **k)); monkeypatch.setattr(L, "notify_fail", lambda o, kind, text: tells.append((kind, text)))
++    legs = [dict(id="x", _day=dt.date(2027, 1, 6), entry="00:00")]; assert L.take_slot(out, "real", legs, L.Log(str(tmp_path / "l.jsonl"))) is True
++    with open(sp, encoding="utf-8") as f: assert f.read() == body
++    assert [k for k, _ in tells] == ["slot_lock"] and "もう一度動かさないでください" in tells[0][1]
++
++@pytest.mark.parametrize("account,had", [("real", False), ("demo", False), ("real", True)])
++def test_v166_y_nothing_writable_is_told_for_either_account(monkeypatch, tmp_path, account, had):
++    """印も状態のファイルも書けない時は、お試し口座の組でも知らせる(鍵が両方ある機械では、お試しの組が先に止まると、main は後の実口座の組も飛ばす。知らせが実口座の組だけだと、実口座の脚を出さなかったことが伝わらない)。状態のファイルが前から有って読めるだけの時も、書けなければ同じ。"""
++    import builtins
++    out = str(tmp_path / "o"); os.makedirs(os.path.join(out, "_diag")); sp = os.path.join(out, "_diag", "live_state.json"); real = os.open; tells = []; no = lambda: (_ for _ in ()).throw(PermissionError(13, "x"))
++    if had:
++        with open(sp, "w", encoding="utf-8") as f: f.write("{}")
++    monkeypatch.setattr(L.os, "open", lambda q, *a, **k: no() if str(q).endswith(".lock") else real(q, *a, **k))
++    monkeypatch.setattr(L, "open", lambda q, mode="r", *a, **k: no() if os.path.basename(str(q)) == "live_state.json" and mode[0] in "wax" else builtins.open(q, mode, *a, **k), raising=False)
++    monkeypatch.setattr(L, "notify_fail", lambda o, kind, text: tells.append((kind, text)))
++    legs = [dict(id=i, _day=dt.date(2027, 1, 6), entry="00:00") for i in ("x", "y")]; assert L.take_slot(out, account, legs, L.Log(str(tmp_path / "l.jsonl"))) is False
++    (kind, text), = tells; assert kind == f"slot_lock_{account}_2027-01-06_0000" and "x, y を発注しませんでした" in text and f"({account})" in text and "この後の口座の脚も発注しません" in text
++    assert os.path.exists(sp) == had and (not had or builtins.open(sp, encoding="utf-8").read() == "{}")
 --- a/ops/theoption/to_live.py
 +++ b/ops/theoption/to_live.py
 @@ -37,12 +37,15 @@
@@ -491,20 +661,27 @@
  #   2 つとも水曜 00:00 の脚(USDJPY・EURJPY・GBPJPY)を見るので、条件がそろった水曜は同じ注文を 2 回出す形だった(12/9〜12/30 の水曜は条件・商品・通信のどれかで発注が無く、2 重に買ったことは無い)。
  #   業者の稼働と残高の確認が通った後、発注の準備に入る前に、回(口座・建てる日・定刻)ごとの印のファイルを「無ければ作る」。作れなければ別の起動が先に受け持っている → 発注しない。
  #   お試し口座だけの脚(v1.47)と同じ仕組み。印を作れない(フォルダに書けない等)時は、従来どおり進む(発注を止めない)。
-@@ -468,16 +472,36 @@
+@@ -468,16 +472,43 @@
      """この回を受け持つなら True。同じ回を別の起動が先に受け持っていれば False(発注してはいけない)。"""
      if not SLOT_GUARD: return True
      slot = f"{account}_{legs[0]['_day']}_{legs[0]['entry'].replace(':', '')}"; d = os.path.join(out_dir, "_diag", "locks")
 +    def mark(p): os.close(os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)); return True
++    spare = True
      def go_on(what, e):   # 印を作れない → 守りが効かないまま進む。知らせる(実口座だけ)
          log.write("error", what + repr(e)[:200])
 -        if account == "real": notify_fail(out_dir, "slot_lock", f"二重の発注を防ぐ印のファイルを作れませんでした({slot})。発注はそのまま進めます")
++        if not spare:   # v1.66 D: 2 か所とも印が作れず、状態のファイルも書けなければ、同じ回の次の起動を止める物が何も残らない → 発注しない(1.65 は、記録のフォルダが丸ごと書けない時は知らせずに落ちて 0 本、印と状態だけが書けない時は 2 つの起動がそれぞれ買っていた)
++            try: open(os.path.join(out_dir, "_diag", "live_state.json"), "ab").close()   # 足す形で開いて、何も書かずに閉じる(中身は変えない)
++            except OSError:
++                log.say("印も状態のファイルも書けない → 発注しない(二重の発注の防止)")
++                notify_fail(out_dir, "slot_lock_" + slot, f"記録も、二重の発注を防ぐ印も書けないため、{', '.join(l['id'] for l in legs)} を発注しませんでした({account})。この起動では、この後の口座の脚も発注しません")   # お試し口座の組でも知らせる(main は RC_DUP を受けて、後の実口座の組も飛ばす)
++                return False
 +        if account == "real": notify_fail(out_dir, "slot_lock", f"二重の発注を防ぐ印のファイルを作れませんでした({slot})。発注はそのまま進めます。この回をもう一度動かさないでください")
          return True
 +    def dup(): log.say(f"同じ回({slot})を別の起動が受け持っている → この起動は発注しない(二重の発注の防止)"); log.write("guard", {"dup_run": slot, "legs": [l["id"] for l in legs]}); return False
 +    try: mark(os.path.join(tempfile.gettempdir(), f"theoption_{zlib.crc32(os.path.abspath(out_dir).encode('utf-8'))}_{slot}.lock"))   # v1.66 D: 印も状態のファイルも書けないまま終わると、次の起動がもう一度買う → この機械の仮の置き場にも印(0 バイト)を作る。どちらかがもう有れば発注しない
 +    except FileExistsError: return dup()
-+    except Exception: pass
++    except Exception: spare = False
      try: os.makedirs(d, exist_ok=True)
      except Exception as e: return go_on("slot_lock dir ", e)
 -    try: os.close(os.open(os.path.join(d, f"live_{slot}.lock"), os.O_CREAT | os.O_EXCL | os.O_WRONLY)); return True
@@ -526,23 +703,24 @@
 +    if not q or discord_wait(out_dir, []) != []: return   # 先に空にする(同じ時刻に動く点検と測定が、二重に送らない)。空にできなければ送らない(毎回同じ知らせを送ってしまう)
 +    while q:
 +        t = dt.datetime.fromisoformat(q[0]["t"]); old = (dt.datetime.now(JST) - t).total_seconds() >= 86400
-+        if not old and not discord_notify(f"({t.hour}時{t.minute}分の知らせ。送り直し){q[0]['text']}"): break
++        if not old and discord_notify(f"({t.hour}時{t.minute}分の知らせ。送り直し){q[0]['text']}") is False: break   # None(返事が来ないだけ)は届いたとみなし、くり返し送らない
 +        q.pop(0); time.sleep(0 if old else 1)
 +    if q: discord_wait(out_dir, q + discord_wait(out_dir))
  def discord_notify(text, out_dir=None, kind=None):
      """Discord のウェブフックに送る。同じ kind は DISCORD_DEDUP_MIN 分に 1 回まで。設定が無い・送れない時は False(発注には影響させない)。"""
      url = os.environ.get(DISCORD_ENV, "").strip()
-@@ -493,7 +517,8 @@
+@@ -493,7 +524,9 @@
          body = json.dumps({"content": str(text)[:1900]}).encode("utf-8")
          req = urllib.request.Request(url, data=body, method="POST", headers={"Content-Type": "application/json", "User-Agent": "chien-theoption/" + VERSION})
          with urllib.request.urlopen(req, timeout=8) as r: ok = 200 <= r.status < 300
 -    except Exception: return False
++    except TimeoutError: ok = None   # v1.66 H: 送った後に返事が来ない = 届いているかもしれない(控えて、後で 1 回だけ送り直す)
 +    except Exception: ok = False
 +    if not ok and out_dir: discord_wait(out_dir, discord_wait(out_dir) + [{"t": dt.datetime.now(JST).isoformat(timespec="seconds"), "text": str(text)[:1800]}])   # v1.66 H: 後で送り直す(run_envcheck などの終わり)
      if ok and kind and st_path:
          try:
              try: sent = json.load(open(st_path, encoding="utf-8"))
-@@ -581,8 +606,9 @@
+@@ -581,8 +614,9 @@
  #   業者の拒否の番号がある時と、HTTP 4xx(受け付けていない)、接続できずに送れていない時(URLError)は「買えていない」と分かる → False。
  #   これまでに実口座へ出した注文の返事は全部、約定か拒否の番号のどちらかだった(この場面はまだ起きていない)。
  def no_answer(st, resp):
@@ -550,11 +728,11 @@
 -    if r.get("status") == "success" or err_codes(r): return False
 +    r = resp if isinstance(resp, dict) else {}; c = err_codes(r)
 +    if r.get("status") == "success": return False
-+    if c: return set(c) <= UNSURE_CODES   # v1.66 B: 番号が 999 だけの断りも「買えたか分からない」
++    if c: return bool(set(c) & UNSURE_CODES) and not set(c) & TRANSIENT_CODES   # v1.66 B: 番号 999 の断りも「買えたか分からない」(出し直す番号と一緒の時だけは、今までどおり出し直す)
      if isinstance(st, int) and 400 <= st < 500: return False
      return not str(r.get("error") or "").startswith("URLError(")
  
-@@ -1077,7 +1103,7 @@
+@@ -1077,7 +1111,7 @@
          if first: sp_res = buy_sp(); time.sleep(FAST_GAP)
          amt = shadow_amount(rec, l)   # v1.49: お試し口座は v1.47 の額(実口座の額 ÷ 落ち込みの倍率 × 2.67 ÷ 2.23)
          st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], amt), timeout=10); resp = resp or {}
@@ -563,16 +741,7 @@
              log.write("shadow_fallback", {"leg": l["id"], "amount": amt, "codes": err_codes(resp)}); time.sleep(FAST_GAP); amt = SHADOW_STAKE
              st, resp = rest(base, "/trading/buy", k, buy_body(rec["contract"], rec["exp"], amt), timeout=10); resp = resp or {}
          d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
-@@ -1128,7 +1154,7 @@
- #   その時刻に 1H の商品があるか・倍率・約定を記録で確かめるだけ。実口座の発注は変えない。起動は既存の月曜 09:58 のタスク。
- DEMO_LEGS += [_dl("AUDUSD_M10D", "AUDUSD", "HIGH", "10:00", "11:00", False, [0], "1H", skip_jp_holiday=False)]
- # v1.60 でお試し口座に足した EURJPY・GBPJPY の夜の 5 本は、v1.61 で実口座に入れたので外した(条件で見送った日は _SK が同じ向きで記録する)。
--SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +")
-+SKIP_MIRROR_EXCLUDE = ("契約なし", "buy 拒否", "日次ベット上限", "倍率 ", "定刻 +", "遅れて始まった")
- def demo_legs_for_slot(now_jst, window_min=5):
-     out = []
-     for day in (now_jst.date(), now_jst.date() + dt.timedelta(days=1)):
-@@ -1181,7 +1207,7 @@
+@@ -1181,7 +1215,7 @@
              ex.setdefault(str(day), {})[l["id"]] = {"trade": "", "note": "契約なし"}; json.dump(ex, open(ex_path, "w", encoding="utf-8"), ensure_ascii=False); continue
          amt = demo_extra_amount(l)   # v1.49: AUDJPY 02:00 の下げていない日は v1.47 の額(お試し口座 = v1.47 の形)。他は 1,000 円
          st, resp = rest(base, "/trading/buy", k, buy_body(c["name"], c["expiration_time"], amt), timeout=10); resp = resp or {}
@@ -581,7 +750,7 @@
              time.sleep(FAST_GAP); amt = DEMO_EXTRA_STAKE; st, resp = rest(base, "/trading/buy", k, buy_body(c["name"], c["expiration_time"], amt), timeout=10); resp = resp or {}
          d = resp.get("data") or {}; op = d.get("order_properties") or {}; ok = resp.get("status") == "success"
          log.write("demo_extra", {"leg": l["id"], "amount": amt, "http": st, "contract": c["name"], "demo_trade": d.get("trade"), "strike": op.get("strike"), "codes": err_codes(resp), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
-@@ -1230,15 +1256,29 @@
+@@ -1230,15 +1264,29 @@
          first = json.loads(await asyncio.wait_for(ws.recv(), 30)); frames.append(first)
          if first.get("type") != "ready": return frames
          await ws.send(json.dumps({"type": "subscribe", "reqId": "1", "stream": "contracts"}))
@@ -614,7 +783,7 @@
  def keep_awake():
      """実行中は Windows をスリープさせない(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)。"""
      if os.name != "nt": return
-@@ -1247,18 +1287,57 @@
+@@ -1247,18 +1295,57 @@
      except Exception: pass
  
  class Log:
@@ -662,7 +831,7 @@
 +        bad = set(); rows = [x for x in rows if x[0] in bad or not ok(*x) and not bad.add(x[0])]   # 書けなかったファイルの続きは次に回す(行の順番を変えない)
 +    for p, fn in rows:
 +        a, e = os.path.splitext(p); res[p] = (e in (".csv", ".jsonl") and ok(a + "_b" + e, fn)) and res.get(p, True)
-+    if rows: notify_fail(out_dir, "held_" + tag, "記録のファイルが書けませんでした(発注は続けました)。" + " / ".join(os.path.basename(p) + (": 別の名前(_b)に書きました。次の起動で元に移します" if v else ": 書けていません") for p, v in res.items()))
++    if rows: notify_fail(out_dir, "held_" + tag, "記録のファイルが書けませんでした(これだけでは発注は止めません)。" + " / ".join(os.path.basename(p) + (": 別の名前(_b)に書きました。次の起動で元に移します" if v else ": 書けていません") for p, v in res.items()))
 +def unite_b(out_dir):
 +    """別の名前(_b)に書いた行を、本体の終わりに移して空にする(消すと、記録の同期が置き場から戻す)。本体にもう有る行は移さない。本体が書けなければ、そのまま残す。"""
 +    try: names = [x for x in (n.split(".") for n in os.listdir(out_dir)) if x[0].endswith("_b") and x[1:2] in (["csv"], ["jsonl"]) and (x[0].startswith("live_") or x[0].endswith("_log_b"))]   # ほかのプログラムの _b(short_*)には触らない
@@ -680,7 +849,7 @@
  
  # v1.6 (追補37・ユーザー裁定 B): 実口座に切り替えても、未検証の脚はお試し口座に残す。既定は月曜 07:00 の 3 本(11/9 の再試行経路の確認待ち)と仲値 3 本(11/5・11/10・11/13 のデモ検証待ち)。
  # to_config.json の "demo_legs": [...] で上書き([] なら全脚が実口座)。検証が済んだ脚から外す。
-@@ -1291,10 +1370,28 @@
+@@ -1291,10 +1378,31 @@
      STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER = V50_SCALE, V50_HALF_AT, V50_RESTORE_AT, V50_DD_VER; NK_SCALE = V30_SCALE if NK_HOLD else None; return True
  BALANCE_RETRIES = 2; BALANCE_RETRY_SECS = 4
  def dd_path(out_dir): return os.path.join(out_dir, "_diag", "dd_rule.json")
@@ -706,13 +875,16 @@
 -    except Exception: st = {}
 -    st = st if isinstance(st, dict) else {}
 +    p = dd_path(out_dir); bak = p[:-5] + ".bak"; st, err = dd_read(p); bad = None
++    for _ in range(4 if HELD is None and os.path.exists(p) else 0):   # v1.66 C: 発注の間でなければ、0.2 秒おきに 4 回まで読み直す(一瞬つかまれていただけで、累計を 0 や古い控えに戻さない)
++        if st is not None: break
++        time.sleep(0.2); st, err = dd_read(p)
 +    if st is None and (os.path.exists(p) or os.path.exists(bak)):   # v1.66 C: 壊れていたら控えから戻す(1.64 までは、知らせずに 0 から数え直していた)
 +        st = dd_read(bak)[0]; bad = "落ち込みの記録が壊れていて、控えも無いので、0 から数え直す" if st is None else "落ち込みの記録が壊れていたので、控えから戻した"
 +    st = st or {}
      if st.get("ver") == 2:   # v1.54: 50 万円版(2.23)の累計を 30 万円版(1.34)の大きさに直して引き継ぐ。まだ判定されていない 2.23 の取引も、取り込む時に同じ割合で直す
          k = DD_V2_SCALE_TO / DD_V2_SCALE_FROM
          st = dict(st, ver=DD_STATE_VER, cum=float(st.get("cum") or 0) * k, peak=float(st.get("peak") or 0) * k, mults={a: float(b or 1.0) / k for a, b in (st.get("mults") or {}).items()})
-@@ -1309,16 +1406,33 @@
+@@ -1309,16 +1417,33 @@
          st = dict(st, ver=DD_STATE_VER, cum=float(st.get("cum") or 0) * k, peak=float(st.get("peak") or 0) * k, mults={a: float(b or 1.0) / (1.0 if held(a) else k) for a, b in (st.get("mults") or {}).items()})
          dd = st["peak"] - st["cum"]; st["half"] = True if dd > DD_HALF_AT else False if dd <= DD_RESTORE_AT else bool(st.get("half"))
      if st.get("ver") != DD_STATE_VER: st = {"mults": st.get("mults") or {}}
@@ -751,7 +923,7 @@
  def dd_step(st, pnl_full):
      st["cum"] += pnl_full; st["peak"] = max(st["peak"], st["cum"]); dd = st["peak"] - st["cum"]
      if dd > DD_HALF_AT: st["half"] = True
-@@ -1372,10 +1486,10 @@
+@@ -1372,10 +1497,10 @@
      iss = jwt_iss(key)
      return (iss == "TheOptionDemo") if account == "demo" else (iss is not None and iss != "TheOptionDemo")
  
@@ -764,7 +936,7 @@
          time.sleep(min(s, 30))
  
  # v1.38(追補208 Q088・ユーザー決定 2026-12-05「進めて」): USDJPY 05:00 は遅れに弱い(定刻 62.0% → +1 分 59.4%、+10 分 58.3%。早めても上がらない)。
-@@ -1384,6 +1498,12 @@
+@@ -1384,6 +1509,12 @@
  #   00:00・02:00 の脚は ±10 分で差が無いので対象外。月曜(開場待ち)・月末(契約が定刻に始まる)も対象外。
  PREP_LEGS = {"USDJPY_05", "EURJPY_05", "GBPJPY_05"}; PREP_SECS = 45   # v1.47: 30 → 45 秒。12/8 は外部の価格の読み込みが 9 秒止まり、約定が 05:00:29 になった
  def run_entries(account, key, out_dir, log, now_jst, only_ids=None):
@@ -777,7 +949,7 @@
      global _XCHK
      base, wss = HOSTS[account]; legs = legs_for_slot(now_jst); _XCHK = make_xchk(wss, key, log) if XCHK else None
      if only_ids is not None: legs = [l for l in legs if l["id"] in only_ids]   # v1.6: 脚別口座(main が口座ごとに呼ぶ)
-@@ -1398,7 +1518,11 @@
+@@ -1398,7 +1529,11 @@
              except Exception as e: log.write("error", repr(e))
          return 0
      day = legs[0]["_day"]   # v1.2: 建てる日(深夜の脚は起動日の翌日)。state/CSV/契約照合はすべてこの日で扱う
@@ -790,7 +962,7 @@
      try: state = json.load(open(state_path, encoding="utf-8"))
      except Exception: state = {}
      done = state.get(str(day), {}); legs = [l for l in legs if l["id"] not in done]
-@@ -1409,7 +1533,7 @@
+@@ -1409,7 +1544,7 @@
          time.sleep(3); st, h = rest(base, "/trading/health", key)
      log.write("health", {"http": st, "body": h})
      if st != 200 or h.get("status") == "fail":
@@ -799,7 +971,7 @@
      st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b}); log.say("balance:", bal)
      for _ in range(BALANCE_RETRIES if bal is None else 0):   # v1.50: 残高が読めなかったら数秒おいて読み直す(12/9 23:58: 1 回の読み取り失敗で 00:00 の USDJPY を発注しなかった)
          time.sleep(BALANCE_RETRY_SECS); st, b = rest(base, "/wallet/balance", key); bal = deep_find(b, "balance"); log.write("balance", {"http": st, "body": b, "note": "retry"}); log.say("balance(読み直し):", bal)
-@@ -1421,8 +1545,9 @@
+@@ -1421,8 +1556,9 @@
          if fb is not None: bal = fb; log.say(f"残高が読めない → 最後に読めた残高 {fb:.0f} で進む"); log.write("balance_fallback", {"balance": fb, "need": need})
      if bal is None or float(bal) < need:
          log.say(f"残高 {bal} < 必要 {need:.0f} → 発注しない"); log.write("guard", {"balance": bal, "need": need})
@@ -810,7 +982,7 @@
      today_total = sum(v.get("stake", 0) for v in done.values())
      me = [l for l in legs if l.get("month_end")]
      if me:   # v1.18: 月末脚の向きを決める。S&P500 が月間プラスなら HIGH、マイナス・取得失敗なら見送り(発注しない側に倒す)
-@@ -1443,29 +1568,30 @@
+@@ -1443,29 +1579,30 @@
                  note = note0 if ("error" in sig or up is None or not l.get("me_post")) else f"S&P500 が月間 {sig.get('mtd_pct')}% → 見送り(値決めの直後は {ME_POST_MIN}% を超えた月だけ)"
                  done[l["id"]] = {"stake": 0, "note": note}; log.write("skip", {"leg": l["id"], "reason": note})
                  append_csv(os.path.join(out_dir, f"live_entries_{account}.csv"), ["date", "strategy_id", "pair", "direction", "payout_actual", "stake", "trade_id", "strike", "contract", "note"], [str(day), l["id"], l["pair"], "", "", 0, "", "", "", note])
@@ -847,7 +1019,7 @@
      log.write("scan", {"n": len(frames), "t_jst": dt.datetime.now(JST).strftime("%H:%M:%S.%f")[:-3]})
      ru_rows = record_runup(wss, key, day, entry0 + dt.timedelta(seconds=FAST_BUY_DELAY), out_dir, log) if fast and any(l.get("gotobi") for l in legs) else None   # v1.12: 記録(余裕が無ければ飛ばす → 倍率 1.0)
      if prep:   # v1.38: 条件を定刻の前に読んでおき、定刻まで待つ
-@@ -1497,7 +1623,8 @@
+@@ -1497,7 +1634,8 @@
      lost = []   # v1.64: 返事が無かった注文(まとめて知らせる。発注の合間には送らない = 残りの脚を遅らせない)
      def tell_lost():
          if not lost: return
@@ -857,7 +1029,7 @@
      def finalize(leg, c, stake, resp):
          nonlocal today_total
          if resp and resp.get("status") == "success":
-@@ -1512,14 +1639,14 @@
+@@ -1512,14 +1650,14 @@
          else:
              rec = {"stake": 0, "note": "buy 拒否 " + str(err_codes(resp))}
              if resp and resp.get("unsure"):   # v1.64: 買えているかもしれない → 出し直さず、この起動の中の 1 日の上限と、残高の控えでは買えたものとして数え、人に知らせる
@@ -876,14 +1048,14 @@
      for leg in legs:
          c = pick_contract(frames, leg, day); rec = {"stake": 0, "note": ""}
          if not c:
-@@ -1575,11 +1702,19 @@
+@@ -1575,11 +1713,19 @@
              rec["note"] = f"日次ベット上限 {DAILY_STAKE_CAP} 超過で見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
              append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
              done[leg["id"]] = rec; continue
 +        if fast or leg.get("me_post"):   # v1.66 F: 15M は定刻 +30 秒、月末の値決めの直後は +2 分を過ぎて始まったら出さない(最初の注文の時に 1 回だけ見る)
 +            late = time.time() - t0 if late is None else late
 +            if late > (FAST_RETRY_UNTIL_S if fast else stale_deadline_min(leg) * 60):
-+                rec["note"] = f"遅れて始まったため見送り(定刻 +{late:.0f} 秒)"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
++                rec["note"] = f"定刻 +{late:.0f} 秒を過ぎていたため見送り"; log.say(leg["id"], rec["note"]); log.write("skip", {"leg": leg["id"], "reason": rec["note"]})
 +                append_csv(csv_path, hdr, [str(day), leg["id"], leg["pair"], leg["sel"], c["payout"], 0, "", "", c["name"], rec["note"]])
 +                done[leg["id"]] = rec; gone.append(leg["id"]); continue
          resp = None; attempt = 0; park = False
@@ -898,7 +1070,7 @@
              continue
          while True:
              attempt += 1; resp = try_buy(leg, c, stake, attempt)
-@@ -1597,11 +1732,12 @@
+@@ -1597,11 +1743,12 @@
      # v1.59(追補331・332 Q172・ユーザー決定 2026-12-18「進めて」): 一時的な拒否(213 = 値が動いている最中)は、3 巡で打ち切らずに定刻 +FAST_RETRY_UNTIL_S 秒まで続ける。
      #   10 年のティックで、+30 秒に遅れても勝率 61.9%(分岐 54.05%)、買える割合が約 6 割 → 9 割、予定 1 本あたりの期待値が約 3 割増。+60 秒は頭打ち。
      #   4 巡目からは 1 巡 FAST_RETRY_ROUND_S 秒以上あける(同じ脚を詰めて出し続けない)。一時的でない拒否(残高不足・契約無効)はその場で打ち切る。1 脚あたり最大 FAST_RETRY_HARD_MAX 回。
@@ -912,15 +1084,15 @@
              pace(); item[3] = attempt + 1; item[4] = resp = try_buy(leg, c, stake, attempt + 1)
              if resp.get("status") == "success": finalize(leg, c, stake, resp); pending.remove(item); continue
              codes = err_codes(resp); log.say(leg["id"], "buy 拒否", codes, str(resp)[:160])
-@@ -1609,6 +1745,7 @@
+@@ -1609,6 +1756,7 @@
                  finalize(leg, c, stake, resp); pending.remove(item)
          if pending and rounds >= FAST_MAX_ATTEMPTS and time.time() - r0 < FAST_RETRY_ROUND_S: time.sleep(FAST_RETRY_ROUND_S - (time.time() - r0))
      if not any(x[0].get("me_post") for x in pending): tell_lost()   # 締め切りが 2 分の脚(月末の値決めの直後)を出し直している間は、知らせを後にする
-+    if gone: notify_fail(out_dir, "late_" + account + hm, f"最初の注文を出す前に定刻 +{late:.0f} 秒になっていたため、{', '.join(gone)} を発注しませんでした({account})")
++    if gone: notify_fail(out_dir, "late_" + account + hm, f"注文の番が来た時に定刻 +{late:.0f} 秒を過ぎていたため、{', '.join(gone)} を発注しませんでした({account})")
      # v1.5a/v1.14: 保留の脚を STALE_RETRY_SECS おきに一巡ずつ再試行し、配信が戻った脚から約定させる。定刻 +STALE_RETRY_DEADLINE_MIN 分で打ち切り
      while pending:
          for item in list(pending):   # v1.43: 打ち切りは脚ごと(23H 30 分 / 1H 10 分 / 月末の値決めの直後 2 分)
-@@ -1629,7 +1766,7 @@
+@@ -1629,7 +1777,7 @@
              if ok or not (set(codes) & TRANSIENT_CODES): finalize(leg, c, stake, resp); pending.remove(item)
              if pending and item is not pending[-1]: time.sleep(FAST_GAP)
      tell_lost()
@@ -929,7 +1101,7 @@
      return 0
  
  def run_settle(account, key, out_dir, log):
-@@ -1692,6 +1829,7 @@
+@@ -1692,6 +1840,7 @@
          if role == "primary": write_heartbeat(base_out, "envcheck")
          try: return run_envcheck(account, key, a.out, log)
          except Exception as e: log.write("error", "envcheck " + repr(e)[:200]); return 0
@@ -937,7 +1109,7 @@
      if a.preflight:   # v1.51: 発注の前の点検(発注しない)
          log = Log(os.path.join(a.out, f"live_{account}_{now:%Y%m%d}.jsonl"))
          try: run_preflight(account, key, a.out, base_out, log, now, cfg)
-@@ -1699,7 +1837,7 @@
+@@ -1699,7 +1848,7 @@
              log.write("error", "preflight " + repr(e)[:200]); discord_notify(f"⚠️ theoption 発注前の点検が途中で失敗({host_name()}): {repr(e)[:120]}", a.out, "preflight_error")
          try: ensure_tasks_v151()
          except Exception as e: print("tasks:", repr(e)[:200])
@@ -946,7 +1118,7 @@
      # v1.57(ユーザー決定 2026-12-16「お試しは実pcでも良いですよ」): 本番の機械にお試し用のキーが無い間、予備の機械がお試し口座の脚だけを動かす。
      #   to_config.json の demo_on_standby が true・自分にお試し用のキーがある・本番の印に demo = true が無い(本番がお試しを動かしていない)時だけ。
      #   実口座には触らない(口座の組を demo だけにする)。実口座の写し(shadow)と「見送った脚の写し」は本番の記録が要るので動かない。記録は standby/ に分かれる。
-@@ -1723,7 +1861,7 @@
+@@ -1723,7 +1872,7 @@
      if a.settle: groups = {"demo": None} if demo_only else {acc: None for acc in (("real", "demo") if account == "real" else ("demo",))}
      else:
          groups = {}
@@ -955,7 +1127,7 @@
          if demo_only: groups = {"demo": groups.get("demo", set())}   # 実口座の脚は捨てる(口座の振り分けは本番と同じ計算のまま)
          if not groups: groups = {account: set()}   # 脚が無くても従来どおり「この時間帯に実行する脚は無い」を記録する
      if not a.settle and not demo_only:   # v1.52: 二重の発注の防止(別の機械が本番として動いていたら発注しない)
-@@ -1742,8 +1880,8 @@
+@@ -1742,8 +1891,8 @@
          if not a.settle: diag_threads.append(start_net_diag(acc, log))   # v1.50: 通信の診断(裏で。発注は待たせない)
          if not a.settle:
              try:
@@ -966,7 +1138,7 @@
          r = run_settle(acc, k, a.out, log) if a.settle else run_entries(acc, k, a.out, log, now, only_ids=ids)
          if not a.settle and r == RC_DUP: dup = True; break   # v1.64: この回は別の起動が受け持っている。お試しの写しも向こうに任せる
          rc = max(rc, r or 0)
-@@ -1761,6 +1899,7 @@
+@@ -1761,6 +1910,7 @@
      if not demo_only: write_heartbeat(base_out, "settle" if a.settle else "entries")   # v1.51: 本番の生きている印(v1.57: 予備がお試しだけ動かした時は書かない)
      try: ensure_tasks_v151()   # v1.50・v1.51: 30 分ごとの測定と発注の前の点検のタスクを(無ければ)登録
      except Exception as e: print("tasks:", repr(e)[:200])
