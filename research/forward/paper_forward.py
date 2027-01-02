@@ -10,9 +10,17 @@ FREEZE = pd.Timestamp("2026-07-29")
 
 def refresh_live():
     base.DATA = os.path.join(ROOT, "data_live"); os.makedirs(base.DATA, exist_ok=True)
-    for f in glob.glob(os.path.join(base.DATA, "*_rf.csv")):           # 当日より古いキャッシュは捨てて再取得
-        if time.time() - os.path.getmtime(f) > 6 * 3600: os.remove(f)
     base.P2_EPOCH = int(time.time()); base.W_ALL0, base.W_ALL1 = pd.Timestamp("2016-01-01"), pd.Timestamp.today().normalize()
+    # 当日より古い日足を取り直す。2027-01-02 変更(docs/615 §6): 先に消すと、取得を断られたとき手元の日足が失われる → 1 銘柄ずつ、取れてから入れ替える。取れなければ元のまま残して止まる
+    for f in sorted(glob.glob(os.path.join(base.DATA, "*_rf.csv"))):
+        name = os.path.basename(f)[:-len("_rf.csv")]
+        if name not in base.YAHOO or time.time() - os.path.getmtime(f) <= 6 * 3600: continue
+        keep = f + ".keep"; os.replace(f, keep)
+        try: base.fetch(name)
+        except Exception as e: raise RuntimeError(f"日足を取り直せないので、手元のファイルを残したまま止めた({name}・取得元の候補は docs/615)") from e
+        finally:
+            if os.path.exists(f): os.remove(keep)
+            else: os.replace(keep, f)
 
 
 def universe():

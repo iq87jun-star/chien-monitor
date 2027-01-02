@@ -27,7 +27,10 @@ def fetch_one(sym, year, month=None):
 def read_zip(path):
     z = zipfile.ZipFile(path); n = [x for x in z.namelist() if x.endswith(".csv")][0]
     d = pd.read_csv(z.open(n), sep=";", header=None, names=["ts", "open", "high", "low", "close", "v"]); lt = pd.to_datetime(d.ts, format="%Y%m%d %H%M%S")
-    d["t"] = lt.dt.tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT").dt.tz_convert("UTC").dt.tz_localize(None); return d.dropna(subset=["t"])
+    # 時計の切り替え日は年で違う(docs/615 §4): 2010・2011・2016 は米国の日、2026 は欧州の日。週明け(日曜)の最初の足が NY 17 時でなく 16 時になっていれば欧州の日と読む
+    g = lt[lt.diff() > pd.Timedelta(hours=30)]; eu = lt.iloc[0].year >= 2026 or bool(((g.dt.dayofweek == 6) & (g.dt.hour == 16)).any())
+    lt, tz = (lt + pd.Timedelta(hours=7), "Europe/Athens") if eu else (lt, "America/New_York")
+    d["t"] = lt.dt.tz_localize(tz, ambiguous="NaT", nonexistent="NaT").dt.tz_convert("UTC").dt.tz_localize(None); return d.dropna(subset=["t"])
 def build_hourly(sym):
     parts = [read_zip(os.path.join(RAW, f)) for f in sorted(os.listdir(RAW)) if f.startswith(sym + "_") and f.endswith(".zip")]
     d = pd.concat(parts).drop_duplicates("t").set_index("t").sort_index(); h = d.resample("1h").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna(); h["volume"] = (h.high > h.low).astype(float); h.index.name = "t"

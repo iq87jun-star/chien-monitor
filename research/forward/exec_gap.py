@@ -13,16 +13,14 @@
     real_cost = (commission+swap)/notional,  model_cost = 研究系列のコスト定数(FX 2pip / 指数 IDX_COST / XAU 5bps / 暗号 2pip≈0)
     timing   = paper_gross(実際の出口時刻) - paper_sched(予定の出口時刻)   SL・早期手仕舞い・遅延による差
   建て損ね率 = 1 - 実建て本数 / 予定本数(Mon の h4〜h10 = 月曜 × 4、Roll = 水曜 × 5、A案 S1/S2 = 月曜 × 1、S3 = 木曜 × 1。RSI2・v4・Hold は予定本数なし)
-前提: サーバ時刻 = EET/EEST(FN / FTMO / Fintokei(AXSE)とも)。時間足は data_dukascopy → forward/q20_monitor_data → forward/exec_gap_data(Dukascopy 月次取得)→ Yahoo 1h(中値のみ・フラグ)。"""
+前提: サーバ時刻 = ニューヨーク時刻 + 7 時間(FN / FTMO / Fintokei とも・夏時間は米国の切替日。docs/615 §4)。時間足は data_dukascopy → forward/q20_monitor_data → forward/exec_gap_data(Dukascopy 月次取得)→ Yahoo 1h(中値のみ・フラグ)。"""
 import os, sys, re, glob, json, time, datetime as dt, numpy as np, pandas as pd, warnings; warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); os.chdir(ROOT); sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "tools"))
 import recentfit_screen as base
 try: import dukascopy_fetch as dk
 except Exception: dk = None
-from zoneinfo import ZoneInfo
-SERVER_TZ = ZoneInfo("EET"); CACHE = "forward/exec_gap_data"; os.makedirs(CACHE, exist_ok=True)
+CACHE = "forward/exec_gap_data"; os.makedirs(CACHE, exist_ok=True)
 SYM_MAP = {"USOUSD": "WTI", "USOIL": "WTI", "GER40.cash": "GER40", "US500.cash": "US500", "NAS100.cash": "NAS100"}
-YAHOO = {"ETHUSD": "ETH-USD", "BTCUSD": "BTC-USD", "UK100": "^FTSE", "WTI": "CL=F", "XAUUSD": "GC=F", "GER40": "^GDAXI", "US500": "ES=F", "NAS100": "NQ=F", "JP225": "NIY=F"}
 DK_CODE = {"UK100": "GBRIDXGBP", "WTI": "LIGHTCMDUSD", "GER40": "DEUIDXEUR", "JP225": "JPNIDXJPY", "NAS100": "USATECHIDXUSD", "US500": "USA500IDXUSD"}
 # 配備の予定表(docs/241 の台帳から転記・建て損ね率の分母。EA を切り替えたら since/until/skip を更新する)
 SCHEDULE = {
@@ -32,6 +30,11 @@ SCHEDULE = {
 }
 SCHED_HOURS = {"Mon": 24, "Roll": 4, "Sess": 4, "S1": 12, "S2": 12, "S3": 6}      # 予定保有時間(h)。無い族は実際の出口を使う
 PER_WEEK = {"Mon": (0, None), "Roll": (2, None), "S1": (0, 1), "S2": (0, 1), "S3": (3, 1)}   # (曜日, 1 日あたり本数; None = ショット数を記録から数える)
+
+
+def server_to_utc(t):
+    """業者の時計 → UTC。3 業者とも「ニューヨーク時刻 + 7 時間」(夏時間は米国の切替日)。2027-01-02 に EET(欧州の切替日)から直した: 実約定 822 本で確認(docs/615 §4)。違いは 3 月と 10 月末の計 3 週だけ。"""
+    return (t - pd.Timedelta(hours=7)).dt.tz_localize("America/New_York", ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC").dt.tz_localize(None)
 
 
 def norm_sym(s):
@@ -88,20 +91,9 @@ def hourly(sym, months):
             res["open"] = out[["open_bid", "open_ask"]].mean(axis=1); res["close"] = out[["close_bid", "close_ask"]].mean(axis=1)
         else: res["open"] = out["open_bid"]; res["close"] = out["close_bid"]
         res["src"] = "dukascopy"
-    # Yahoo 1h で不足月を補う(中値のみ)
+    # 2027-01-02: Yahoo での補い(yfinance)は外した。ブラウザーを名乗って取る作りのため(docs/615 §6)。足りない月は「なし」と出すだけ
     need = [(y, m) for (y, m) in months if not len(res) or (res.index <= pd.Timestamp(y, m, 1) + pd.offsets.MonthEnd(0)).sum() == 0 or res[(res.index.year == y) & (res.index.month == m)].shape[0] < 100]
-    if need and sym in YAHOO or (need and len(sym) == 6):
-        try:
-            import yfinance as yf
-            tk = YAHOO.get(sym, f"{sym}=X"); y0 = min(need); y1 = max(need)
-            h = yf.download(tk, start=f"{y0[0]}-{y0[1]:02d}-01", end=(pd.Timestamp(y1[0], y1[1], 1) + pd.offsets.MonthEnd(0) + pd.Timedelta(days=1)).strftime("%Y-%m-%d"), interval="1h", progress=False, auto_adjust=False)
-            if len(h):
-                if isinstance(h.columns, pd.MultiIndex): h.columns = h.columns.get_level_values(0)
-                h.index = pd.DatetimeIndex(h.index).tz_convert("UTC").tz_localize(None) if h.index.tz is not None else pd.DatetimeIndex(h.index)
-                h = h[["Open", "Close"]].rename(columns={"Open": "open", "Close": "close"}); h["src"] = "yahoo"
-                h = h[[(t.year, t.month) in need for t in h.index]]
-                res = pd.concat([res, h]) if len(res) else h; res = res[~res.index.duplicated(keep="first")].sort_index()
-        except Exception as e: print(f"  [{sym}] yahoo 失敗 {e!r}")
+    if need: print(f"  [{sym}] 時間足なし {need}(新しい取得元への切替待ち・docs/615)")
     _HOURLY[key] = res; return res
 
 
@@ -129,7 +121,7 @@ def load_positions():
     for c in ("open_time", "close_time"): d[c] = pd.to_datetime(d[c].astype(str).str.strip(), format="%Y.%m.%d %H:%M:%S", errors="coerce")
     d = d[d["close_time"].notna()].copy()
     for c in ("open_time", "close_time"):
-        d[c + "_utc"] = d[c].dt.tz_localize(SERVER_TZ, ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC").dt.tz_localize(None)
+        d[c + "_utc"] = server_to_utc(d[c])
     cls = d["comment"].map(classify); d["fam"] = [c[0] for c in cls]; d["sym"] = [c[1] or norm_sym(s) for c, s in zip(cls, d["symbol"])]; d["shot"] = [c[2] for c in cls]
     d["sign"] = np.where(d["type"].str.lower().str.startswith("sell"), -1.0, 1.0)
     d["sl_hit"] = d.get("sl_hit", False).astype(str).str.lower().eq("true") if "sl_hit" in d.columns else False
