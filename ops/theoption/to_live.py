@@ -35,12 +35,14 @@
       v1.38(追補208・209): USDJPY 05:00 を定刻ちょうどに発注する(定刻の 30 秒前から契約と条件を読んでおく)。これまでは定刻の +30〜45 秒。他の脚は変えない。
       v1.64(追補420): 同じ回が 2 つ起動した時に、発注するのを 1 つだけにする(火曜 23:58 はタスクが 2 つあり、水曜 00:00 の脚を 2 回買う形だった)。
               あわせて、仲値の注文で返事が届かなかった時に同じ注文を出し直さない(買えているかもしれない)。返事が無い・商品の一覧が読めない・印を作れない時は知らせる。
+      v1.65(追補455・ユーザー決定 2027-01-02「おすすめで」): 50 万円版への切り替えを取りやめ、30 万円版のまま(V50_ON = False)。脚・条件・強弱・仲値の額・お試し口座の額は変えない。
+              1/2 正午からこの版が入るまでの間に 50 万円版の大きさで保存された落ち込みの累計(状態の版 4)は、30 万円版の大きさ(版 3)に直して引き継ぐ。
 使い方: python to_live.py            # 定刻の脚を実行(タスクから)
         python to_live.py --settle   # 直近 3 日の取引結果を取り込む(毎日 06:40 のタスク)
         python to_live.py --plan     # 今日これから実行する脚を表示して終了(発注しない)
 """
 import argparse, asyncio, base64, csv, datetime as dt, json, os, random, sys, time, urllib.request, urllib.error
-VERSION = "1.64"
+VERSION = "1.65"
 HERE = os.path.dirname(os.path.abspath(__file__))
 UTC = dt.timezone.utc; JST = dt.timezone(dt.timedelta(hours=9))
 HOSTS = {"demo": ("https://apidemo.theoption.com/v1", "wss://gatewaydemo.theoption.com/v1/ws"),
@@ -146,7 +148,7 @@ DEMO_V147 = True; DEMO_STAKE_SCALE = 2.67   # お試し口座に回した脚(DEM
 MON_MULT = 0.28125; NK_MULT = 1.25; UJG_MULT = 1.25; XJ_IDS = tuple(f"{p}_{h}" for p in ("EURJPY", "GBPJPY") for h in ("00", "02", "05"))   # v1.61: 夜の EURJPY・GBPJPY(USDJPY の夜と同じ群の倍率)
 GRP_MULT = {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}   # グループごとの配分(月曜 3 本 = id が _N6 で終わる脚 / 仲値 = gotobi の脚)
 def group_mult(leg): return GRP_MULT[leg["id"]] if leg["id"] in GRP_MULT else MON_MULT if leg["id"].endswith("_N6") else (NK_MULT if leg.get("gotobi") else (UJG_MULT if leg["id"] in ("USDJPY_00", "USDJPY_02", "USDJPY_05") or leg["id"] in XJ_IDS else 1.0))
-# v1.63(追補387・ユーザー決定 2026-12-23「仲値は据え置きでお願いします」): 年始に 50 万円版へ切り替えた後も、仲値の脚(gotobi)だけは 30 万円版の額のまま。
+# v1.63(追補387・ユーザー決定 2026-12-23「仲値は据え置きでお願いします」): 年始に 50 万円版へ切り替えた後も、仲値の脚(gotobi)だけは 30 万円版の額のまま。(切り替えそのものは v1.65 で取りやめた。下の V50_ON)
 #   理由: 仲値の 2026 年 1〜8 月に理由の分からない落ち込みがあった(追補381・382)。NK_SCALE は apply_schedule が切り替えの時に入れる(None = 全体と同じ)。戻す時は NK_HOLD を False に。
 NK_HOLD = True; NK_SCALE = None
 def real_scale(leg): return NK_SCALE if (NK_SCALE and leg is not None and leg.get("gotobi")) else STAKE_SCALE
@@ -1270,11 +1272,17 @@ DD_RULE = True; DD_HALF_AT = 163200; DD_RESTORE_AT = 81600; DD_MULT = 0.5
 DD_START = "2026-12-09T15:00:00"   # v1.50: 日本時間 12/10 00:00(UTC)。v1.49 は UTC の日付で比べていて、12/10 の 02:00・05:00 JST 建て(UTC では 12/9)を数えなかった
 DD_STATE_VER = 3                    # 状態の版。違えば累計と「数えた取引」を作り直す(掛けた倍率の記録は残す。取引履歴は直近 3 日ぶんを読み直す)
 DD_V2_SCALE_FROM = 2.23; DD_V2_SCALE_TO = 1.34   # v1.54: 状態の版 2(50 万円版)→ 3(30 万円版)の換算
-# ---- v1.62(追補365・ユーザー決定 2026-12-22「年始は50版で」「1/4までにマージ」): 決めた日時から 50 万円版に戻す ----
+# ---- v1.62(追補365・ユーザー決定 2026-12-22「年始は50版で」「1/4までにマージ」): 決めた日時から 50 万円版に戻す(v1.65 で取りやめた。すぐ下を参照) ----
 # マージの日に関係なく、V50_FROM(年始の最初の発注の前。週末で持ち高の無い時刻)を過ぎた起動から、全体の倍率 1.34 → 2.23、半分にする線 163,200 → 272,000 円、
 # 戻す線 81,600 → 136,000 円に切り替える。脚・条件・強弱は変えない。落ち込みの累計と最高値は 2.23 / 1.34 倍に直して引き継ぐ(状態の版 3 → 4)。
 # 15 年の計算(v1.61 の形・決まり込み)は 30 万円版の 1.66 倍: 最大の落ち込み 約 56 万円(幅 40〜70 万円)。お試し口座の額は変えない。それまでは今の 30 万円版のまま。
-V50_ON = True; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000; V50_DD_VER = 4; V30_SCALE = 1.34; V30_DD_VER = 3
+# ---- v1.65(追補455・ユーザー決定 2027-01-02「おすすめで」): 上の切り替えを取りやめ、30 万円版のまま ----
+# V50_ON を False にした(仕組みと数字は残す。理由は追補454・455)。全体の倍率 1.34、半分にする線 163,200 円、戻す線 81,600 円、仲値の額、お試し口座の額のどれも変えない。
+# 1/2 正午からこの版が入るまでの起動(v1.64)は 50 万円版の数字で動くので、その間に保存された落ち込みの状態(版 4)は、dd_load が 1.34 / 2.23 倍に直して引き継ぐ(版 4 → 3)。
+# 入れるのは 1/4 23:58 の起動より前(余裕を見て 22:00 まで)。過ぎたら、夜の発注の前から朝の取り込みまで(23:40〜翌 06:45)を避ける。50 万円版の額で買った夜の脚が未判定のうちにこの版に替わり、同じ通貨の次の脚(同じ商品・
+# 同じ判定時刻)を買うと、倍率の控えが上書きされ、その夜の分だけ累計がずれる。50 万円版の間に取り込みまで済んだ仲値の分も、4 割小さく数える(どちらも追補455)。
+# 上げ直す時は、V50_FROM を決め直して版を上げる(V50_ON を True に戻すだけだと、次の起動からすぐ 50 万円版になる)。
+V50_ON = False; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000; V50_DD_VER = 4; V30_SCALE = 1.34; V30_DD_VER = 3
 def apply_schedule(now=None):
     """決めた日時を過ぎていれば 50 万円版の数字に切り替える(起動ごとに 1 回、main の最初で呼ぶ)。切り替えたら True。"""
     global STAKE_SCALE, DD_HALF_AT, DD_RESTORE_AT, DD_STATE_VER, NK_SCALE
@@ -1294,6 +1302,11 @@ def dd_load(out_dir):
     if st.get("ver") == V30_DD_VER and DD_STATE_VER == V50_DD_VER:   # v1.62: 30 万円版(1.34)の累計を 50 万円版(2.23)の大きさに直して引き継ぐ。切り替え前に買って未判定の取引も、取り込む時に同じ割合で直す
         k = V50_SCALE / V30_SCALE
         st = dict(st, ver=DD_STATE_VER, cum=float(st.get("cum") or 0) * k, peak=float(st.get("peak") or 0) * k, mults={a: float(b or 1.0) / k for a, b in (st.get("mults") or {}).items()})
+        dd = st["peak"] - st["cum"]; st["half"] = True if dd > DD_HALF_AT else False if dd <= DD_RESTORE_AT else bool(st.get("half"))
+    if st.get("ver") == V50_DD_VER and DD_STATE_VER == V30_DD_VER:   # v1.65: 切り替えを取りやめた。50 万円版(2.23)の大きさで保存された累計を 30 万円版(1.34)の大きさに戻して引き継ぐ
+        k = V30_SCALE / V50_SCALE; since = dt.datetime.fromisoformat(V50_FROM).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")
+        held = lambda a: NK_HOLD and "|15M|" in a and a.rsplit("@", 1)[-1] >= since   # 切り替えの後に買った仲値は、v1.63 の据え置きで 30 万円版の額のままだった → 倍率を直さない
+        st = dict(st, ver=DD_STATE_VER, cum=float(st.get("cum") or 0) * k, peak=float(st.get("peak") or 0) * k, mults={a: float(b or 1.0) / (1.0 if held(a) else k) for a, b in (st.get("mults") or {}).items()})
         dd = st["peak"] - st["cum"]; st["half"] = True if dd > DD_HALF_AT else False if dd <= DD_RESTORE_AT else bool(st.get("half"))
     if st.get("ver") != DD_STATE_VER: st = {"mults": st.get("mults") or {}}
     return dict({"ver": DD_STATE_VER, "cum": 0.0, "peak": 0.0, "half": False, "mults": {}, "seen": []}, **st)
@@ -1643,7 +1656,7 @@ def run_settle(account, key, out_dir, log):
 def main(argv=None):
     ap = argparse.ArgumentParser(); ap.add_argument("--settle", action="store_true"); ap.add_argument("--plan", action="store_true"); ap.add_argument("--ratesnap", action="store_true"); ap.add_argument("--envcheck", action="store_true"); ap.add_argument("--preflight", action="store_true"); ap.add_argument("--discord-test", action="store_true"); ap.add_argument("--claim", action="store_true"); ap.add_argument("--demo-here", choices=["on", "off"])
     ap.add_argument("--out", default=os.environ.get("THEOPTION_OUT") or os.path.join(HERE, "out")); a = ap.parse_args(argv)
-    apply_schedule()   # v1.62: 決めた日時を過ぎていれば 50 万円版の数字にする
+    apply_schedule()   # v1.62: 決めた日時を過ぎていれば 50 万円版の数字にする(v1.65: V50_ON = False なので、何も変えない)
     now = dt.datetime.now(JST); account, key = load_account(a.out); cfg = load_config()
     role = machine_role(cfg); base_out = a.out
     if role == "primary" and not a.claim and not a.plan:   # v1.55: 別の機械が後から本番を宣言していたら、自分で予備に下がる
