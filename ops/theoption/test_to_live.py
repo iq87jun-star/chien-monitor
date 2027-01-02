@@ -775,7 +775,7 @@ def test_v129_usdjpy_00_and_05(monkeypatch):
 
 def test_v130_half_scale_with_double_usdjpy(monkeypatch):
     """v1.30(追補170): 50 万円版(倍率 1.67・1 日上限 300,000)+ USDJPY 00:00・02:00・05:00 の基準額 2 倍(10,000 → 16,700 円)。最大の日が上限に収まる。"""
-    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.64" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
+    assert "\nSTAKE_SCALE = 1.34\n" in open(L.__file__, encoding="utf-8").read() and L.VERSION == "1.65" and L.DAILY_STAKE_CAP == 600000 and L.MAX_STAKE == 200000
     monkeypatch.setattr(L, "STAKE_SCALE", 1.67); by = {l["id"]: L.base_stake(l) for l in L.MENU + L.ME_LEGS}; r = lambda x: round(x / 100) * 100
     assert (by["USDJPY_00"], by["USDJPY_02"], by["USDJPY_05"], by["AUDJPY_02"], by["USDJPY_NK"], by["EURJPY_N6"], by["EURUSD_ME"]) == (16700, 16700, 16700, 8000, 11700, 35600, 16700)
     mon = sum(r(by[k] * 1.25) for k in ("EURJPY_N6", "AUDJPY_N6", "NZDJPY_N6")); nk25 = r(r(11700 * 1.5) * 1.5); night = 3 * 16700 + r(8000 * 1.25)
@@ -835,7 +835,7 @@ def test_uj_driver_v131():
     import pytest
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, -22.0, 1.0) | {"GBPJPY": {"error": "x"}})
     with pytest.raises(ValueError): L.uj_driver_state(mk(-20.0, -18.0, 900.0, 1.0))
-    assert L.VERSION == "1.64" and L.UJ_SIZING
+    assert L.VERSION == "1.65" and L.UJ_SIZING
 
 
 def test_v133_reweight(monkeypatch):
@@ -1628,7 +1628,7 @@ def test_v159_fast_retry_until_plus_30s(monkeypatch):
 def test_v161_night_eurjpy_gbpjpy_half(monkeypatch):
     """v1.61(追補350): 夜の円の戻りを EURJPY・GBPJPY にも。USDJPY の半額、00:00・02:00・05:00、直前 4 時間にその通貨が下げた日だけ。強弱(下げの主因)は付けない。"""
     src = open(L.__file__, encoding="utf-8").read(); real_menu = [eval("dict(" + ln.strip()[5:].split("),")[0] + ")") for ln in src.splitlines() if ln.startswith(' dict(id="EURJPY_0') or ln.startswith(' dict(id="GBPJPY_0')]
-    assert L.VERSION == "1.64" and sorted(l["id"] for l in real_menu) == sorted(L.XJ_IDS) == ["EURJPY_00", "EURJPY_02", "EURJPY_05", "GBPJPY_00", "GBPJPY_02", "GBPJPY_05"]
+    assert L.VERSION == "1.65" and sorted(l["id"] for l in real_menu) == sorted(L.XJ_IDS) == ["EURJPY_00", "EURJPY_02", "EURJPY_05", "GBPJPY_00", "GBPJPY_02", "GBPJPY_05"]
     uj = next(l for l in L.MENU if l["id"] == "USDJPY_02")
     for l in real_menu: assert (l["sel"], l["judge"], l["wds"], l["kind"], l["next"], l["stake"] * 2) == ("HIGH", "06:00", [1, 2, 3, 4], "23H", False, uj["stake"]) and l["entry"] == l["id"][-2:] + ":00" and l["pair"] == l["id"][:6]
     assert '\nPREP_LEGS = {"USDJPY_05", "EURJPY_05", "GBPJPY_05"}; PREP_SECS = 45' in src and L.XJ_LEGS == set(L.XJ_IDS) and not (L.XJ_LEGS & L.UJ_LEGS) and L.NY_COND_LEGS == L.UJ_LEGS | L.XJ_LEGS
@@ -1662,9 +1662,10 @@ def test_v161_night_eurjpy_gbpjpy_half(monkeypatch):
     b, f, rows = run(t00, "EURJPY_00", [H(11, 181.50, 181.4), H(15, 181.20, 181.2)], payout_ok=False); assert b == []   # 契約が無ければ買わない
 
 def test_v162_50man_from_new_year(monkeypatch, tmp_path):
-    """v1.62(追補365): 2027-01-02 12:00 JST を過ぎた起動から 50 万円版(2.23、線 272,000 / 136,000)。それまでは 30 万円版のまま。落ち込みの累計は 2.23 / 1.34 倍で引き継ぐ。"""
+    """v1.62(追補365): 2027-01-02 12:00 JST を過ぎた起動から 50 万円版(2.23、線 272,000 / 136,000)。それまでは 30 万円版のまま。落ち込みの累計は 2.23 / 1.34 倍で引き継ぐ。
+    v1.65 で切り替えは取りやめた(V50_ON = False)。ここは、V50_ON を True にした時の仕組みが壊れていないことの検査として残す。"""
     src = open(L.__file__, encoding="utf-8").read(); J = L.JST
-    assert L.VERSION == "1.64" and "\nSTAKE_SCALE = 1.34\n" in src and 'V50_ON = True; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000' in src
+    assert L.VERSION == "1.65" and "\nSTAKE_SCALE = 1.34\n" in src and '\nV50_ON = False; V50_FROM = "2027-01-02T12:00:00+09:00"; V50_SCALE = 2.23; V50_HALF_AT = 272000; V50_RESTORE_AT = 136000; V50_DD_VER = 4; V30_SCALE = 1.34; V30_DD_VER = 3\n' in src
     assert "    apply_schedule()   # v1.62" in src.split("def main(argv=None):")[1][:2500]
     for k, v in (("V50_ON", True), ("NK_HOLD", False), ("NK_SCALE", None), ("STAKE_SCALE", 1.34), ("DD_HALF_AT", 163200), ("DD_RESTORE_AT", 81600), ("DD_STATE_VER", 3), ("NK_MULT", 1.25), ("UJG_MULT", 1.25), ("MON_MULT", 0.28125), ("DD_RULE", True)): monkeypatch.setattr(L, k, v)
     uj = next(l for l in L.MENU if l["id"] == "USDJPY_02"); nk = next(l for l in L.MENU if l["id"] == "USDJPY_NK")
@@ -1785,7 +1786,7 @@ _SLOTS = {"0000_two_tasks_on_tuesday": (2027, 1, 5, 23, 58), "0200": (2027, 1, 6
           "0000_month_end": (2027, 11, 30, 23, 58), "0100_month_end": (2028, 2, 1, 0, 58), "0700_monday_demo": (2027, 1, 18, 6, 58), "2300_month_end_demo_and_real": (2027, 8, 31, 22, 58)}
 def _v164_main(monkeypatch, out, t, starts, spx):
     """時刻 t の起動。starts = 2 なら、1 つ目が定刻を待つ間に 2 つ目が最初から最後まで動く。"""
-    now = dt.datetime(*t, 2, tzinfo=L.JST); legs = _LFS(now); buys = []; rcs = []; second = []; out = str(out); os.makedirs(out)
+    now = dt.datetime(*t, 2, tzinfo=L.JST); legs = _LFS(now); buys = []; rcs = []; second = []; out = str(out); os.makedirs(out, exist_ok=True)
     for k, v in _PROD.items(): monkeypatch.setattr(L, k, v)
     legs = _LFS(now); day = legs[0]["_day"]; e0 = L.jst(day, legs[0]["entry"]).astimezone(dt.timezone.utc).replace(tzinfo=None)
     monkeypatch.setattr(L, "legs_for_slot", lambda n, *a, **k: _LFS(now, *a, **k)); monkeypatch.setattr(L, "SHADOW_DEMO", False); monkeypatch.setattr(L, "load_config", lambda: {"live_real": True})
@@ -1805,6 +1806,13 @@ def _v164_main(monkeypatch, out, t, starts, spx):
         for f in fs:
             if f.endswith(".csv") or f == "live_state.json": files[os.path.relpath(os.path.join(q, f), out)] = open(os.path.join(q, f), encoding="utf-8").read()
     return {"buys": buys, "files": files, "rc": rcs, "want": sorted((L.account_for_leg(l, "real", {"live_real": True}), l["pair"], l["kind"]) for l in legs)}
+
+def _v164_main_in(monkeypatch, out, t, spx):
+    """v1.65 の検査用: 先に置いた状態のファイル(_diag)を残したまま、1 回だけ起動する。全体の倍率・配分・落ち込みの決まりは、呼ぶ側が入れた本番の数字のまま。"""
+    keep = {k: getattr(L, k) for k in ("STAKE_SCALE", "MON_MULT", "NK_MULT", "UJG_MULT", "GRP_MULT", "DD_RULE", "DEMO_V147", "NK_SCALE", "NK_HOLD", "DD_HALF_AT", "DD_RESTORE_AT", "DD_STATE_VER", "V50_ON", "V50_FROM")}
+    r = _v164_main(monkeypatch, out, t, 1, spx)
+    for k, v in keep.items(): monkeypatch.setattr(L, k, v)
+    return r
 
 @pytest.mark.parametrize("spx", [3.0, -2.0])
 @pytest.mark.parametrize("name", list(_SLOTS))
@@ -2001,3 +2009,158 @@ def test_v164_short_deadline_legs_are_retried_before_the_alert(monkeypatch, tmp_
     monkeypatch.setattr(L, "fetch_spx_daily", lambda timeout=12: []); monkeypatch.setattr(L, "spx_mtd_state", lambda bars, ldn: {"up": True, "mtd_pct": 3.0})
     r = _v164_run(monkeypatch, tmp_path, (2027, 1, 30, 0, 58), lambda p, k: _LOST if p == "EURUSD" else _NO(216) if p == "GBPUSD" and k < 4 else None); s = [x[1] for x in r["seq"]]
     assert r["n"]["GBPUSD"] == 4 and r["rows"]["GBPUSD_MP"]["stake"] != "0" and s[-1] == "no_answer_EURUSD_MP" and len(r["tells"]) == 1
+
+
+# ---- v1.65: 50 万円版への切り替えを取りやめ、30 万円版のまま ----
+_V165_30 = (("NK_HOLD", True), ("NK_SCALE", None), ("STAKE_SCALE", 1.34), ("DD_HALF_AT", 163200), ("DD_RESTORE_AT", 81600), ("DD_STATE_VER", 3), ("NK_MULT", 1.25), ("UJG_MULT", 1.25), ("MON_MULT", 0.28125),
+            ("GRP_MULT", {"EURGBP_N6L": 0.5, "EURAUD_08": 1.5, "AUDJPY_02": 1.5}), ("DD_RULE", True), ("DEMO_V147", True))
+class _Lg165:
+    def write(self, *a): pass
+    def say(self, *a): pass
+
+def test_v165_the_shipped_file_never_switches(monkeypatch):
+    """配る to_live.py そのものの数字で確かめる(テスト用の差し替えを外して、ファイルを読み直す)。どの日時でも 30 万円版のまま。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("to_live_as_shipped", L.__file__); M = importlib.util.module_from_spec(spec); spec.loader.exec_module(M); J = M.JST
+    assert M.VERSION == "1.65" and M.V50_ON is False and (M.STAKE_SCALE, M.NK_SCALE, M.NK_HOLD, M.DD_HALF_AT, M.DD_RESTORE_AT, M.DD_STATE_VER, M.DD_MULT, M.DEMO_STAKE_SCALE) == (1.34, None, True, 163200, 81600, 3, 0.5, 2.67)
+    want = {l["id"]: M.base_stake(l) for l in M.MENU + M.ME_LEGS + M.MP_LEGS}
+    assert (want["USDJPY_NK"], want["USDJPY_00"], want["EURJPY_02"], want["AUDJPY_02"], want["EURAUD_08"], want["EURUSD_ME"], want["USDCHF_ME"], want["EURUSD_MP"]) == (11700, 16800, 8400, 9600, 20100, 13400, 20100, 26800)
+    for t in ((2027, 1, 2, 11, 59), (2027, 1, 2, 12, 0), (2027, 1, 2, 22, 58), (2027, 1, 4, 23, 58), (2027, 1, 5, 9, 53), (2027, 1, 29, 23, 58), (2027, 6, 30, 4, 58), (2028, 1, 4, 0, 0), (2035, 12, 31, 23, 59)):
+        assert M.apply_schedule(dt.datetime(*t, tzinfo=J)) is False
+        assert (M.STAKE_SCALE, M.NK_SCALE, M.DD_HALF_AT, M.DD_RESTORE_AT, M.DD_STATE_VER) == (1.34, None, 163200, 81600, 3) and {l["id"]: M.base_stake(l) for l in M.MENU + M.ME_LEGS + M.MP_LEGS} == want
+    assert M.apply_schedule() is False and M.STAKE_SCALE == 1.34                                        # いまの時計でも同じ
+    nk = next(l for l in M.MENU if l["id"] == "USDJPY_NK"); uj = next(l for l in M.MENU if l["id"] == "USDJPY_02")
+    assert M.shadow_amount({"stake": 11700, "dd_mult": 1.0}, nk) == 23300 and M.shadow_amount({"stake": 16800, "dd_mult": 1.0}, uj) == 33500   # お試し口座の写しの額も 30 万円版の時のまま
+
+def test_v165_state_saved_at_50man_size_comes_back(monkeypatch, tmp_path):
+    """v1.64 が切り替えの後に保存した状態(版 4)を、v1.65 は 30 万円版の大きさ(版 3)に戻して読む。行って帰ると元の数字になる。"""
+    for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+    J = L.JST; out = str(tmp_path); os.makedirs(os.path.join(out, "_diag")); old = {"N|FE|23H|HIGHLOW|HIGH@2026-12-22T21:00": 1.0, "U|FE|15M|HIGHLOW|LOW@2026-12-30T01:05": 0.5}
+    first = {"ver": 3, "cum": -60000.0, "peak": 12345.5, "half": False, "mults": dict(old), "seen": ["7", "8", "9"]}
+    json.dump(first, open(L.dd_path(out), "w", encoding="utf-8")); assert L.dd_load(out) == first                                     # 版 3 はそのまま(換算しない)
+    monkeypatch.setattr(L, "V50_ON", True); assert L.apply_schedule(dt.datetime(2027, 1, 3, 6, 10, tzinfo=J)) is True and L.DD_STATE_VER == 4   # v1.64 の 1/3 朝の取り込みと同じ形で保存させる
+    st4 = L.dd_update(out, [], _Lg165()); k = 2.23 / 1.34; saved = json.load(open(L.dd_path(out), encoding="utf-8"))
+    assert saved["ver"] == 4 and abs(saved["cum"] + 60000.0 * k) < 1e-6 and abs(saved["peak"] - 12345.5 * k) < 1e-6 and st4["half"] is False
+    for a, b in _V165_30: monkeypatch.setattr(L, a, b)
+    monkeypatch.setattr(L, "V50_ON", False); assert L.apply_schedule(dt.datetime(2027, 1, 4, 23, 58, tzinfo=J)) is False and L.DD_STATE_VER == 3    # ここからが v1.65
+    st = L.dd_load(out)
+    assert st["ver"] == 3 and abs(st["cum"] + 60000.0) < 1e-6 and abs(st["peak"] - 12345.5) < 1e-6 and st["half"] is False and st["seen"] == ["7", "8", "9"]
+    assert set(st["mults"]) == set(old) and all(abs(st["mults"][a] - old[a]) < 1e-9 for a in old)                                        # 切り替えより前の取引の倍率も元どおり
+    assert json.load(open(L.dd_path(out), encoding="utf-8"))["ver"] == 4 and L.dd_load(out) == st and L.dd_mult(out) == 1.0               # 読むだけでは書き換えない。何回読んでも同じ
+    st2 = L.dd_update(out, [], _Lg165()); again = json.load(open(L.dd_path(out), encoding="utf-8"))
+    assert again["ver"] == 3 and abs(again["cum"] + 60000.0) < 1e-6 and L.dd_load(out) == again and abs(st2["cum"] + 60000.0) < 1e-6      # 保存した後は版 3。2 回目は換算しない
+
+@pytest.mark.parametrize("dd50,was,want", [(282900.0, True, True), (282900.0, False, True), (200000.0, True, True), (200000.0, False, False), (100000.0, True, False), (100000.0, False, False), (0.0, True, False)])
+def test_v165_half_flag_follows_the_30man_lines(monkeypatch, tmp_path, dd50, was, want):
+    """半分の印は、30 万円版の線(163,200 / 81,600)で決め直す。線の間にある時は、保存されていた印のまま。"""
+    for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+    out = str(tmp_path); os.makedirs(os.path.join(out, "_diag")); json.dump({"ver": 4, "cum": 50000.0 - dd50, "peak": 50000.0, "half": was, "mults": {}, "seen": ["1"]}, open(L.dd_path(out), "w", encoding="utf-8"))
+    st = L.dd_load(out); k = 1.34 / 2.23
+    assert st["ver"] == 3 and st["half"] is want and abs((st["peak"] - st["cum"]) - dd50 * k) < 1e-6 and L.dd_mult(out) == (0.5 if want else 1.0)
+
+def test_v165_trades_bought_at_50man_size_before_the_merge(monkeypatch, tmp_path):
+    """マージが遅れて、50 万円版の額の取引が残っていた時。夜の脚(2.23)は 1.34 / 2.23 倍に直して数え、仲値(据え置きで 1.34 のまま買った)はそのまま数える。"""
+    for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+    out = str(tmp_path); os.makedirs(os.path.join(out, "_diag")); k = 1.34 / 2.23
+    night = L.dd_key("USDJPY|FE|23H|HIGHLOW|HIGH", "2027-01-04T21:00:00.000Z"); nk = L.dd_key("USDJPY|FE|15M|HIGHLOW|LOW", "2027-01-05T01:05:00.000Z"); nkh = L.dd_key("EURJPY|FE|15M|HIGHLOW|LOW", "2027-01-05T01:05:00.000Z")
+    oldnk = L.dd_key("GBPJPY|FE|15M|HIGHLOW|LOW", "2026-12-30T01:05:00.000Z"); edge = L.dd_key("CHFJPY|FE|15M|HIGHLOW|LOW", "2027-01-02T03:00:00.000Z")   # edge: 判定がちょうど切り替えの分(実際にはその時刻の取引は無い。後として扱う)
+    json.dump({"ver": 4, "cum": -100000.0, "peak": 0.0, "half": False, "mults": {night: 1.0, nk: 1.0, nkh: 0.5, oldnk: 1.0 / (2.23 / 1.34), edge: 1.0}, "seen": []}, open(L.dd_path(out), "w", encoding="utf-8"))
+    st = L.dd_load(out)
+    assert abs(st["mults"][night] - 1.0 / k) < 1e-9 and st["mults"][nk] == 1.0 and st["mults"][nkh] == 0.5 and abs(st["mults"][oldnk] - 1.0) < 1e-9 and st["mults"][edge] == 1.0
+    rows = [{"trade_action_id": 1, "status": "Closed", "start_time": "2027-01-04T15:00:05", "amount": 27900, "income": 0, "contract": "USDJPY|FE|23H|HIGHLOW|HIGH", "expiration_time": "2027-01-04T21:00:00.000Z"},
+            {"trade_action_id": 2, "status": "Closed", "start_time": "2027-01-05T00:54:53", "amount": 11700, "income": 0, "contract": "USDJPY|FE|15M|HIGHLOW|LOW", "expiration_time": "2027-01-05T01:05:00.000Z"},
+            {"trade_action_id": 3, "status": "Closed", "start_time": "2027-01-05T00:54:54", "amount": 5900, "income": 10915, "contract": "EURJPY|FE|15M|HIGHLOW|LOW", "expiration_time": "2027-01-05T01:05:00.000Z"}]
+    st2 = L.dd_update(out, rows, _Lg165())
+    assert abs(st2["cum"] - (-100000.0 * k - 27900 * k - 11700 + (10915 - 5900) / 0.5)) < 1e-6 and L.dd_load(out)["ver"] == 3
+    monkeypatch.setattr(L, "NK_HOLD", False); json.dump({"ver": 4, "cum": 0.0, "peak": 0.0, "half": False, "mults": {nk: 1.0}, "seen": []}, open(L.dd_path(out), "w", encoding="utf-8"))
+    assert abs(L.dd_load(out)["mults"][nk] - 1.0 / k) < 1e-9                                                                            # 据え置きが無い形なら、仲値も同じ割合で直す
+
+def test_v165_other_states_are_handled_as_before(monkeypatch, tmp_path):
+    for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+    out = str(tmp_path); os.makedirs(os.path.join(out, "_diag")); blank = {"ver": 3, "cum": 0.0, "peak": 0.0, "half": False, "mults": {}, "seen": []}
+    assert L.dd_load(out) == blank                                                                                                      # ファイルが無い
+    for bad in ("", "{", "[1, 2]", "null", '{"ver": 5, "cum": -1.0, "mults": {"a@b": 1.0}}', '{"cum": -1.0}'):
+        open(L.dd_path(out), "w", encoding="utf-8").write(bad); st = L.dd_load(out)
+        assert (st["ver"], st["cum"], st["peak"], st["half"], st["seen"]) == (3, 0.0, 0.0, False, [])                                   # 読めない・知らない版は、これまでどおり作り直す
+    json.dump({"ver": 4}, open(L.dd_path(out), "w", encoding="utf-8")); assert L.dd_load(out) == blank                                   # 版 4 で中身が無い
+    json.dump({"ver": 4, "cum": None, "peak": None, "half": True, "mults": {"a@2027-01-04T21:00": None}, "seen": ["5"]}, open(L.dd_path(out), "w", encoding="utf-8"))
+    st = L.dd_load(out); assert (st["ver"], st["cum"], st["peak"], st["half"], st["seen"]) == (3, 0.0, 0.0, False, ["5"]) and abs(st["mults"]["a@2027-01-04T21:00"] - 2.23 / 1.34) < 1e-9
+
+@pytest.mark.parametrize("half", [False, True])
+@pytest.mark.parametrize("name", ["0000_two_tasks_on_tuesday", "0200", "0500_prepared", "0800", "0955_fixing", "0000_month_end", "0100_month_end"])
+def test_v165_orders_are_those_of_the_30man_size(monkeypatch, tmp_path, name, half):
+    """main() を偽の業者で通す。v1.65 の注文は、切り替えの日時が来ていない時の注文とまったく同じ。切り替えた時の注文とは違う(検査が違いを見分けられることの確かめ)。
+    half = True は、落ち込みが 2 本の線の間にあって半分になっている状態。換算せずに作り直すと半分でなくなるので、換算が効いていることも分かる。"""
+    def run(sub, on, frm, ver, cum):
+        for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+        monkeypatch.setattr(L, "V50_ON", on); monkeypatch.setattr(L, "V50_FROM", frm); out = tmp_path / sub; os.makedirs(os.path.join(str(out), "_diag"))
+        json.dump({"ver": ver, "cum": cum, "peak": 0.0, "half": half, "mults": {}, "seen": []}, open(L.dd_path(str(out)), "w", encoding="utf-8"))
+        return _v164_main_in(monkeypatch, out, _SLOTS[name], 3.0)
+    new = run("new", False, "2027-01-02T12:00:00+09:00", 4, -120000.0 * 2.23 / 1.34)       # v1.65。状態は v1.64 が切り替えの後に保存した版 4
+    old = run("old", True, "2099-01-01T00:00:00+09:00", 3, -120000.0)                      # 切り替えの日時が来ていない時(= 年内の v1.64)
+    big = run("big", True, "2020-01-01T00:00:00+09:00", 3, -120000.0)                      # 切り替えた時(= 何もしなかった時の年始)
+    real = [b for b in new["buys"] if b[0] == "real"]; gone = run("gone", False, "2027-01-02T12:00:00+09:00", 5, -120000.0)   # 知らない版 = 作り直し(半分でなくなる)
+    assert (gone["buys"] != new["buys"]) is half
+    assert new["rc"] == [0] and real and new["buys"] == old["buys"] and new["files"] == old["files"]
+    assert [b[:2] for b in big["buys"]] == [b[:2] for b in new["buys"]]
+    if name == "0955_fixing": assert big["buys"] == new["buys"]                            # 仲値は据え置きなので、切り替えても同じ額だった
+    else: assert all(x[2] > y[2] for x, y in zip(big["buys"], new["buys"]) if x[0] == "real") and big["buys"] != new["buys"]
+
+def test_v165_half_is_kept_through_main(monkeypatch, tmp_path):
+    """版 4 で半分になっていた状態は、v1.65 でも半分のまま発注する(30 万円版の額の半分)。"""
+    def run(sub, st):
+        for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+        out = tmp_path / sub; os.makedirs(os.path.join(str(out), "_diag")); json.dump(st, open(L.dd_path(str(out)), "w", encoding="utf-8")); return _v164_main_in(monkeypatch, out, _SLOTS["0200"], 3.0)
+    full = run("f", {"ver": 4, "cum": -100000.0, "peak": 0.0, "half": False, "mults": {}, "seen": []}); half = run("h", {"ver": 4, "cum": -300000.0, "peak": 0.0, "half": True, "mults": {}, "seen": []})
+    fr = [b for b in full["buys"] if b[0] == "real"]; hr = [b for b in half["buys"] if b[0] == "real"]
+    assert fr and len(fr) == len(hr) and all(abs(h[2] - f[2] / 2) <= 50 for f, h in zip(fr, hr))
+
+# ---- v1.65: 点検で足した検査(いまの時計によらない・円の数字そのもの・保存された状態・境目) ----
+@pytest.mark.parametrize("name,want", [
+    ("0000_two_tasks_on_tuesday", [("USDJPY", 21000), ("EURJPY", 8400), ("GBPJPY", 8400)]), ("0200", [("AUDJPY", 12000), ("USDJPY", 21000), ("EURJPY", 8400), ("GBPJPY", 8400)]),
+    ("0800", [("EURAUD", 20100)]), ("0955_fixing", [(p, 11700) for p in ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")]),
+    ("2300_month_end_demo_and_real", [("EURUSD", 13400), ("GBPUSD", 13400), ("AUDUSD", 13400), ("USDCHF", 20100)]), ("0100_month_end", [(p, 26800) for p in ("EURUSD", "GBPUSD", "AUDUSD", "USDCHF", "USDJPY")])])
+def test_v165_amounts_in_yen_after_the_switch_time(monkeypatch, tmp_path, name, want):
+    """main() の実口座の注文を、円の数字そのもので確かめる。V50_FROM を過去にするので、いまの時計(1/2 正午の前か後か)に関係なく「切り替えの日時を過ぎた起動」になる。
+    21,000 = 16,800 × 1.25(主因が円)、12,000 = 9,600 × 1.25。買った後の状態のファイルは版 3 で、買う前の取引の倍率は直り、いま買った取引は 1.0。"""
+    for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+    monkeypatch.setattr(L, "V50_ON", False); monkeypatch.setattr(L, "V50_FROM", "2020-01-01T00:00:00+09:00"); out = str(tmp_path); os.makedirs(os.path.join(out, "_diag")); before = "N|FE|23H|HIGHLOW|HIGH@2027-01-01T21:00"
+    json.dump({"ver": 4, "cum": -223000.0, "peak": 22300.0, "half": False, "mults": {before: 1.0}, "seen": ["9"]}, open(L.dd_path(out), "w", encoding="utf-8"))
+    r = _v164_main_in(monkeypatch, out, _SLOTS[name], 3.0); real = [b for b in r["buys"] if b[0] == "real"]
+    assert r["rc"] == [0] and [(c.split("|")[0], a) for _, c, a in real] == want
+    st = json.load(open(L.dd_path(out), encoding="utf-8")); new = {k: v for k, v in st["mults"].items() if k != before}
+    assert st["ver"] == 3 and abs(st["cum"] + 134000.0) < 1e-6 and abs(st["peak"] - 13400.0) < 1e-6 and st["half"] is False and st["seen"] == ["9"]
+    assert abs(st["mults"][before] - 2.23 / 1.34) < 1e-9 and sorted(k.split("@")[0] for k in new) == sorted(c for _, c, _ in real) and set(new.values()) == {1.0}
+
+def test_v165_settle_through_main(monkeypatch, tmp_path):
+    """python to_live.py --settle を版 4 の状態から 2 回。1 回目で版 3 になり、2.23 で買った夜の脚は 1.34 の大きさ、仲値はそのままで数える。2 回目は何も変わらない。"""
+    for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+    monkeypatch.setattr(L, "V50_ON", False); monkeypatch.setattr(L, "load_config", lambda: {"live_real": True}); monkeypatch.setenv("THEOPTION_API_KEY_REAL", REAL); monkeypatch.setenv("THEOPTION_API_KEY", DEMO); monkeypatch.setattr(L, "keep_awake", lambda: None)
+    N, K = "USDJPY|FE|23H|HIGHLOW|HIGH", "USDJPY|FE|15M|HIGHLOW|LOW"; row = lambda i, c, a, e: {"trade_action_id": i, "status": "Closed", "start_time": e[:10] + "T00:00:00", "amount": a, "income": 0, "contract": c, "expiration_time": e}
+    rows = [row(1, N, 22300, "2027-01-04T21:00:00.000Z"), row(2, K, 11700, "2027-01-05T01:05:00.000Z"), row(3, N, 16800, "2027-01-05T21:00:00.000Z")]
+    monkeypatch.setattr(L, "rest", lambda base, path, key, body=None, timeout=15: (200, {"status": "success", "data": {"results": rows if "demo" not in base else []}}))
+    out = str(tmp_path); os.makedirs(os.path.join(out, "_diag")); json.dump({"ver": 4, "cum": -223000.0, "peak": 0.0, "half": False, "mults": {N + "@2027-01-04T21:00": 1.0, K + "@2027-01-05T01:05": 1.0}, "seen": []}, open(L.dd_path(out), "w", encoding="utf-8"))
+    L.dd_note_trade(out, N, "2027-01-05T21:00:00.000Z", 1.0)                                  # v1.65 が版 4 の状態のまま買った 1 本目。保存で版 3 になり、この取引は 1.0 のまま
+    st = json.load(open(L.dd_path(out), encoding="utf-8")); assert st["ver"] == 3 and st["mults"][N + "@2027-01-05T21:00"] == 1.0 and abs(st["mults"][N + "@2027-01-04T21:00"] - 2.23 / 1.34) < 1e-9
+    for _ in range(2):
+        assert L.main(["--settle", "--out", out]) == 0; st = json.load(open(L.dd_path(out), encoding="utf-8"))
+        assert st["ver"] == 3 and abs(st["cum"] - (-134000.0 - 13400.0 - 11700.0 - 16800.0)) < 1e-6 and st["half"] is True and st["seen"] == ["1", "2", "3"]   # 17.59 万 > 16.32 万 → 半分(50 万円版の線 27.2 万なら半分にならない)
+
+def test_v165_the_edge_of_the_switch_minute(monkeypatch, tmp_path):
+    """据え置きの仲値かどうかの境目は 2027-01-02 03:00 UTC(= 12:00 JST)。1 分前までは直し、その分からは直さない。いまの時計にはよらない。"""
+    for k, v in _V165_30: monkeypatch.setattr(L, k, v)
+    out = str(tmp_path); os.makedirs(os.path.join(out, "_diag")); c = "USDJPY|FE|15M|HIGHLOW|LOW@"; k = 2.23 / 1.34
+    json.dump({"ver": 4, "cum": 0.0, "peak": 0.0, "half": False, "mults": {c + t: 1.0 for t in ("2026-12-30T01:05", "2027-01-01T23:59", "2027-01-02T00:00", "2027-01-02T02:59", "2027-01-02T03:00", "2027-01-02T11:59", "2027-01-05T01:05", "2027-01-08T01:05")}, "seen": []}, open(L.dd_path(out), "w", encoding="utf-8"))
+    assert {a.split("@")[1]: round(b, 9) for a, b in L.dd_load(out)["mults"].items()} == {"2026-12-30T01:05": round(k, 9), "2027-01-01T23:59": round(k, 9), "2027-01-02T00:00": round(k, 9), "2027-01-02T02:59": round(k, 9), "2027-01-02T03:00": 1.0, "2027-01-02T11:59": 1.0, "2027-01-05T01:05": 1.0, "2027-01-08T01:05": 1.0}
+
+def test_v165_the_shipped_file_reads_a_version_4_state(tmp_path):
+    """配るファイルそのもの(差し替え無し)で、版 4 の状態を読む。決まりが動いていること(DD_RULE)と、全部の脚の基準額も円で確かめる。"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("to_live_as_shipped2", L.__file__); M = importlib.util.module_from_spec(spec); spec.loader.exec_module(M); M.apply_schedule(dt.datetime(2027, 1, 4, 23, 58, tzinfo=M.JST))
+    assert M.DD_RULE is True and M.DEMO_V147 is True and M.real_scale({"gotobi": True}) == M.real_scale({}) == 1.34
+    assert {l["id"]: M.base_stake(l) for l in M.MENU + M.ME_LEGS + M.MP_LEGS if l["id"] not in M.DEMO_LEGS_FORCED} == {**{p + "_NK": 11700 for p in ("USDJPY", "EURJPY", "GBPJPY", "CHFJPY", "CADJPY")}, **{"USDJPY_" + h: 16800 for h in ("00", "02", "05")}, **{p + "_" + h: 8400 for p in ("EURJPY", "GBPJPY") for h in ("00", "02", "05")},
+        "AUDJPY_02": 9600, "EURAUD_08": 20100, "EURUSD_ME": 13400, "GBPUSD_ME": 13400, "AUDUSD_ME": 13400, "USDCHF_ME": 20100, **{p + "_MP": 26800 for p in ("EURUSD", "GBPUSD", "AUDUSD", "USDCHF", "USDJPY")}}
+    out = str(tmp_path); os.makedirs(os.path.join(out, "_diag"))
+    for cum, half in ((-223000.0, False), (-280000.0, True)):                                # 13.4 万(線の間 → 元のまま)/ 16.8 万(163,200 を超える → 半分)
+        json.dump({"ver": 4, "cum": cum, "peak": 0.0, "half": False, "mults": {}, "seen": []}, open(M.dd_path(out), "w", encoding="utf-8")); st = M.dd_load(out)
+        assert st["ver"] == 3 and abs(st["cum"] - cum * 1.34 / 2.23) < 1e-6 and st["half"] is half and M.dd_mult(out) == (0.5 if half else 1.0)
