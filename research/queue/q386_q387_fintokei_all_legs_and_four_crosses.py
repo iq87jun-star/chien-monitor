@@ -18,9 +18,10 @@ def day_file(n):                                                              # 
     t = os.path.join(TMP, f"q386_{os.getpid()}_{n}.csv")
     if not os.path.exists(t): pd.read_csv(f"data_dukascopy/{n}_hour.csv.gz", parse_dates=["timestamp"]).set_index("timestamp").resample("1D").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna().to_csv(t)
     return t
+V4SRC = os.environ.get("Q386_V4SRC", "yahoo")                                  # 参考: duka = 逆張りの合図を Dukascopy の日足(UTC 区切り・〜2025-12-31)で作る
 def ledger(p="USDJPY"):
     """recentfit_screen.v4_cell と同じ規則(Q321 の v4_trades と同じ)で、取引ごとに 日付・日次の損益・その日の最悪 を返す。"""
-    base.fetch = lambda n: f"data_live/{n}_rf.csv"; df = base.load_daily(p); ref = base.v4_cell(p); base.fetch = _fetch0
+    base.fetch = lambda n: f"data_live/{n}_rf.csv" if V4SRC == "yahoo" else f"data_dukascopy/{n}_day.csv"; df = base.load_daily(p); ref = base.v4_cell(p); base.fetch = _fetch0
     o, hh, ll, c = (df[k].values for k in ("open", "high", "low", "close")); idx = df.index; n = len(c); rsi = base.rsi_w(c); atr = base.atr_d(hh, ll, c); bb = 20; cost = 2 * base.pip_size(p); T = []; i = bb + 2
     while i < n - 1:
         win = c[i - bb:i]; mean = win.mean(); sd = win.std(ddof=1); z = (c[i] - mean) / sd if sd > 0 else 0; down = up = 0
@@ -102,7 +103,7 @@ elif PART == "v4":                                                            # 
                     c += x
                 cut.append(c * m if res is None else res)
             cut = np.array(cut); rows.append(dict(window=wn, mult=m, trades=len(S), per_year=round(len(S) / (4.99 if wn[0] == "①" else 4.75), 1), guard_hits=nf, hit_pct=round(nf / len(S) * 100), sum_no_guard_pct=round(full.sum() * 100, 1), sum_with_guard_pct=round(cut.sum() * 100, 1), win_pct_no_guard=round((full > 0).mean() * 100), win_pct_with_guard=round((cut > 0).mean() * 100), worst_trade_no_guard_pct=round(full.min() * 100, 1)))
-    V = pd.DataFrame(rows); V.to_csv("results/q386_v4_trades_vs_guard.csv", index=False); pd.set_option("display.width", 260); pd.set_option("display.max_columns", 20); print(V.to_string(index=False))
+    V = pd.DataFrame(rows); V.to_csv(f"results/q386_v4_trades_vs_guard{'' if V4SRC == 'yahoo' else '_v4duka'}.csv", index=False); pd.set_option("display.width", 260); pd.set_option("display.max_columns", 20); print(V.to_string(index=False))
     Y = pd.Series({t["dates"][0]: sum(t["pnl"]) for t in T}); print("年別(1 倍・取引の初日の年・%):", (Y.groupby(Y.index.year).sum() * 100).round(2).to_dict())
 elif PART == "p":
     nm, H = _ARGV[2], int(_ARGV[3]); key, now, gd, mm, fi, v4, nk = ACC[nm]; M, _, _ = load(H); _, _, mm0, skew, tilt, smin, mode, fi0, s0, tg, pad, sw = [s for s in M["SC"] if s[1] == key][0]; assert (mm0, fi0) == (mm, fi); ns = None
@@ -129,7 +130,7 @@ elif PART == "p":
     for form, vx, rw in (("参考: 基準 + ロールだけ", 0.0, ROLL_X), ("参考: 基準 + 逆張りだけ", 1.0, 0.0)):
         if v4 == 0: continue
         rows.append(row(form, 1.0, vx, False, rw, 0, "参考"))
-    pd.DataFrame(rows).to_csv(f"results/q386_part_{key}_{H}{'' if HALT == 2 else '_halt3'}.csv", index=False)
+    pd.DataFrame(rows).to_csv(f"results/q386_part_{key}_{H}{'' if HALT == 2 else '_halt3'}{'' if V4SRC == 'yahoo' else '_v4duka'}.csv", index=False)
 else:
     cum = int(_ARGV[2]); B = pd.concat([pd.read_csv(f"results/q386_part_{v[0]}_{h}.csv") for v in ACC.values() for h in (52, 104)], ignore_index=True); rows = []
     for nm in ACC:
